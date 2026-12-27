@@ -1,0 +1,170 @@
+{
+  "schema_version": 6,
+  "run_id": "0b9d4f8e-1c2a-4b7e-9f10-2a3b4c5d6e7f",
+  "intent_id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+  "tenant_id": "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f60",
+  "project_id": "3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b",
+  "correlation_id": "4f5a6b7c-8d9e-4f0a-9b1c-2d3e4f5a6b7c",
+  "repo": "hoanghainh1188/provex",
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "branch": "agent/INT-2026-0001",
+  "repo_path": "",
+  "plan_id": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+  "plan_sha256": "64879f7d6b960a01909762d911a32d4582c20010c5641ee90278b644a9e3b525",
+  "planned_files": [
+    "contracts/schema/*.json",
+    "engine/crates/provex-contract/src/lib.rs"
+  ],
+  "agent": {
+    "agent_id": "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e",
+    "agent_version": "0.1.0",
+    "adapter": "provex-engine",
+    "trust_tier": "first_party",
+    "fingerprint": "409e8c00066d12e7bab677056356a82df4e73ac10129365636fb2a15bd787f6d",
+    "fingerprint_components": {
+      "runtime_image_digest": "sha256:3d1604841298c26d827b9c87673cbe16c2cf03f10dd855391ac9c4f7bbca2fe2",
+      "model_ref": "jp.anthropic.claude-sonnet-5-5",
+      "instructions_sha256": "238fa28a94976c7da14563bc873c2729bd5cd325389085bb4c6dd0de28923590",
+      "root_instructions_sha256": null,
+      "skills": [
+        {
+          "skill_key": "rust-review",
+          "skill_version": "1.2.0",
+          "sha256": "7433e964fba36047459d4a7090ef1f395a4cadfa485927a092706ec37268a65a"
+        },
+        {
+          "skill_key": "ts-style",
+          "skill_version": "0.4.1",
+          "sha256": "44ff3d26da714b266c95c932e3ca4445aaf31b95eae6a8484b13aedc0a56bb13"
+        }
+      ],
+      "tools": [
+        {
+          "tool_key": "knowledge",
+          "tool_version": "1.0.0",
+          "image_digest": "sha256:2de3f17369eaeb8544c555c1b8f1a96cbb5a647937b78fd4c9953acaaf9b985f"
+        }
+      ]
+    }
+  },
+  "allowed_tools": [
+    "edit_file",
+    "read_file",
+    "run_tests",
+    "tool:knowledge"
+  ],
+  "tool_grants": [
+    {
+      "tool_key": "knowledge",
+      "tool_version": "1.0.0",
+      "transport": "http",
+      "image_digest": "sha256:2de3f17369eaeb8544c555c1b8f1a96cbb5a647937b78fd4c9953acaaf9b985f",
+      "permissions": [
+        "search_knowledge"
+      ],
+      "call_rules_sha256": "6c621d1a05138a7888d37d9269a9da8e2e11e4aced2f6cfd24b05ab1b9e61bb0",
+      "backing_services": [
+        "postgres:5432"
+      ],
+      "max_calls": 40
+    }
+  ],
+  "interceptors": [
+    {
+      "interceptor_key": "pii-redact",
+      "interceptor_version": "1.0.0",
+      "sha256": "bd75b3e080945674c0351f75e0db33d1e90986fa07b318ea7edf776f5eef38d4",
+      "hook": "pre_llm",
+      "order": 10,
+      "on_failure": "fail_closed",
+      "timeout_ms": 300
+    },
+    {
+      "interceptor_key": "secret-scan",
+      "interceptor_version": "1.1.0",
+      "sha256": "add93534eeb463800fe0ed0946048d33636dd2a014fab92e8a37f77ce98c740b",
+      "hook": "post_llm",
+      "order": 10,
+      "on_failure": "fail_closed",
+      "timeout_ms": 300
+    },
+    {
+      "interceptor_key": "tool-authz",
+      "interceptor_version": "1.0.0",
+      "sha256": "29ba2f462dd2e120565744739cc3573ea123915fa3bbff90b998de8cbd6d0a0f",
+      "hook": "pre_tool",
+      "order": 0,
+      "on_failure": "fail_closed",
+      "timeout_ms": 100
+    }
+  ],
+  "memory": {
+    "reason": "disabled",
+    "version": null,
+    "set_sha256": null
+  },
+  "knowledge": {
+    "collections": [
+      {
+        "collection_id": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+        "index_version": 3,
+        "embedding_model": "bge-m3"
+      }
+    ],
+    "max_results": 8
+  },
+  "governance": {
+    "risk_tier": "medium",
+    "environment": "dev",
+    "data_class": "internal",
+    "policy_sha256": "823412d1eacb67956220e532959f0104603057c88704863ca38e7cd188fda812",
+    "action_modes": [
+      {
+        "action": "deploy",
+        "mode": "hitl",
+        "block_window_min": null
+      },
+      {
+        "action": "merge",
+        "mode": "hitl",
+        "block_window_min": null
+      },
+      {
+        "action": "open_pr",
+        "mode": "auto",
+        "block_window_min": null
+      },
+      {
+        "action": "post_comment",
+        "mode": "hotl",
+        "block_window_min": 30
+      },
+      {
+        "action": "push_branch",
+        "mode": "auto",
+        "block_window_min": null
+      }
+    ]
+  },
+  "model_policy": {
+    "kind": "allowed_prefixes",
+    "prefixes": [
+      "jp."
+    ]
+  },
+  "allowed_models": [
+    "jp.anthropic.claude-sonnet-5-5",
+    "jp.anthropic.claude-haiku-5-5"
+  ],
+  "max_budget_usd": "2.5",
+  "max_iterations": 60,
+  "max_duration_min": 45,
+  "loop_threshold": 5,
+  "egress_allowlist": [
+    "api.github.com",
+    "litellm:4000"
+  ],
+  "issued_at": "2026-12-27T08:00:00.000Z",
+  "expires_at": "2026-12-27T10:00:00.000Z",
+  "_expect": "I1"
+}

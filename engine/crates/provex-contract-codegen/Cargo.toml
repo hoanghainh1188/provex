@@ -1,0 +1,17 @@
+[package]
+name = "provex-contract-codegen"
+description = "Writes the generated types of provex-contract; never part of the engine build"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+prettyplease = "0.3"
+serde_json.workspace = true
+syn = { version = "3", features = ["full"] }
+typify = { version = "0.11", default-features = false }
+
+[lints]
+workspace = true

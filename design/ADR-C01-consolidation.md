@@ -197,7 +197,7 @@ M0 không tạo tính năng nào cho người dùng. Mục tiêu là dựng mono
 - [x] Liệt kê tác giả commit của governed, rồi đổi license code sang Apache-2.0; `handbook/` giữ CC BY 4.0.
 - [ ] CI chung: một workflow cho pnpm và cargo, chạy theo thư mục thay đổi; Trivy, cargo-deny, pnpm audit, OSV.
 - [x] `CLAUDE.md` gốc: cấu trúc thư mục, chính sách ngôn ngữ (D2), danh sách đóng băng (mục 4).
-- [ ] `contracts/`: JSON Schema cho Run Contract `schema_version 6` và Run Events; sinh type TypeScript và crate Rust; fixture chạy trong CI cho cả hai phía.
+- [x] `contracts/`: JSON Schema cho Run Contract `schema_version 6` và Run Events; sinh type TypeScript và crate Rust; fixture chạy trong CI cho cả hai phía.
 - [ ] Thêm cờ `governed` vào engine: đọc contract, bỏ intake riêng, đọc budget từ contract. Chưa cần chạy thật.
 - [ ] Một quy trình release theo tag; tên image GHCR và package npm mới; deprecate package cũ. Có thể dời sang đầu M1.
 - [ ] Viết plan cho spike 1: prompt cache của `aegis-provider` qua LiteLLM (D7).

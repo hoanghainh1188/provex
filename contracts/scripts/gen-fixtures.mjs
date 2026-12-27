@@ -83,6 +83,37 @@ bad('contract-prod-fail-open.json', 'I8', (c) => { c.governance.environment = 'p
 bad('contract-model-outside-prefix.json', 'I10', (c) => { c.allowed_models = ['anthropic.claude-sonnet-5-5', 'jp.anthropic.claude-sonnet-5-5']; });
 bad('contract-restricted-cloud-model.json', 'I11', (c) => { c.governance.data_class = 'restricted'; });
 bad('contract-expires-before-issue.json', 'I12', (c) => { c.expires_at = '2026-12-27T07:00:00.000Z'; });
+bad('contract-expires-after-24h.json', 'I12', (c) => { c.expires_at = '2026-12-28T08:00:00.001Z'; });
+// Date.parse reads February 30 as March 2, which would make this window look valid.
+bad('contract-impossible-date.json', 'I12', (c) => { c.issued_at = '2026-03-02T00:00:00.000Z'; c.expires_at = '2026-02-30T10:00:00.000Z'; });
+bad('contract-unsorted-interceptors.json', 'I2', (c) => { c.interceptors.reverse(); });
+bad('contract-duplicate-action.json', 'I2', (c) => { c.governance.action_modes[1].action = 'deploy'; });
+bad('contract-model-not-allowed.json', 'I9', (c) => {
+  c.agent.fingerprint_components.model_ref = 'jp.anthropic.claude-opus-5-6';
+  c.agent.fingerprint = h(canonicalize(c.agent.fingerprint_components));
+});
+
+// One case per clause of an invariant, so that neither side can lose a clause unnoticed.
+bad('contract-unsorted-models.json', 'I1', (c) => { c.allowed_models.reverse(); });
+bad('contract-unsorted-egress.json', 'I1', (c) => { c.egress_allowlist.reverse(); });
+bad('contract-unsorted-permissions.json', 'I1', (c) => { c.tool_grants[0].permissions = ['search_knowledge', 'read_code']; });
+bad('contract-unsorted-backing-services.json', 'I1', (c) => { c.tool_grants[0].backing_services = ['redis:6379', 'postgres:5432']; });
+bad('contract-unsorted-grants.json', 'I2', (c) => { c.tool_grants.push({ ...c.tool_grants[0], tool_key: 'docs' }); });
+bad('contract-unsorted-skills.json', 'I2', (c) => { c.agent.fingerprint_components.skills.reverse(); });
+bad('contract-unsorted-fingerprint-tools.json', 'I2', (c) => {
+  const { tools } = c.agent.fingerprint_components;
+  tools.push({ ...tools[0], tool_key: 'docs' });
+});
+bad('contract-unsorted-collections.json', 'I2', (c) => {
+  const { collections } = c.knowledge;
+  collections.push({ ...collections[0], collection_id: base.run_id });
+});
+bad('contract-grant-digest-mismatch.json', 'I4', (c) => { c.tool_grants[0].image_digest = D('another-image'); });
+bad('contract-tool-without-grant.json', 'I4', (c) => { c.allowed_tools.push('tool:zebra'); });
+bad('contract-empty-tool-key.json', 'I4', (c) => { c.allowed_tools = ['read_file', 'tool:']; c.tool_grants = []; c.knowledge = null; });
+bad('contract-grant-without-knowledge.json', 'I5', (c) => { c.knowledge = null; });
+bad('contract-prod-auto-deploy.json', 'I7', (c) => { c.governance.environment = 'prod'; c.governance.action_modes[0].mode = 'auto'; });
+bad('contract-expires-at-issue.json', 'I12', (c) => { c.expires_at = c.issued_at; });
 
 const ev = (seq, type, source, payload) => ({
   event_schema: 1, event_id: `8d9e0f1a-2b3c-4d4e-9f5a-${String(seq).padStart(12, '0')}`,

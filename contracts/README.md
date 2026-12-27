@@ -9,9 +9,15 @@ ADR-C01 D3: no side reads the other's database; everything crosses here.
 | `schema/run-contract.v6.schema.json` | Run Contract, schema 6; envelope in `$defs/envelope` | Control → Engine |
 | `schema/run-event.v1.schema.json` | Run Event, schema 1, 21 types | Engine, gateways → Control |
 | `fixtures/valid`, `fixtures/invalid` | Shared test cases; both sides must agree on every one | — |
-| `scripts/check.mjs` | Reference checker: schema + invariants | — |
+| `scripts/check.mjs`, `scripts/invariants.mjs` | Reference checker: schema + invariants | — |
+| `generated/types.d.ts` | TypeScript types, exported by `@provex/contracts` | — |
+| `generated/codegen.schema.json` | What the type generators read (ADR-C02). Never validate with it | — |
 
-Run `npm install && npm run check`.
+The Rust types, parser and invariants are in `engine/crates/provex-contract`.
+
+After a change to `schema/`, run `just gen-contracts` and commit the result; `just check` fails when
+the generated files are stale. The types describe the shape only. Data that crosses the boundary is
+always checked against `schema/` and the invariants first.
 
 ## 1. Why schema 6, not 4
 
@@ -45,7 +51,13 @@ the engine accepts 6 only, and refuses others with `schema_unsupported`.
 ## 4. Invariants checked in code (normative)
 
 JSON Schema checks shape. These rules need code; the TypeScript and Rust implementations must both
-check all of them, and `fixtures/invalid` holds one case per rule.
+check all of them in this order, and report the first broken one. `fixtures/invalid` holds a case for
+each rule except I6: the schema and I2 already refuse every contract that breaks it, so I6 has a unit
+test on each side instead.
+
+Both sides agree on documents as the control plane and `JSON.stringify` write them. The Rust parser
+also refuses spellings that never occur there: an integer written as `6.0` or `6e1`, and a string
+with half of a surrogate pair. TypeScript accepts these, so never rely on it to refuse them.
 
 | Code | Rule |
 |---|---|
@@ -60,7 +72,7 @@ check all of them, and `fixtures/invalid` holds one case per rule.
 | I9 | `fingerprint_components.model_ref` is in `allowed_models` |
 | I10 | With `allowed_prefixes`, every allowed model starts with one of the prefixes |
 | I11 | `restricted` data uses `local_only` models |
-| I12 | `expires_at` is after `issued_at`, at most 24 hours later |
+| I12 | `issued_at` and `expires_at` are real instants (no February 30, no hour 24), and `expires_at` is after `issued_at`, at most 24 hours later |
 
 Agents never approve: `approval_decided` has source `control` only, and the control plane records
 the person who decided.
@@ -73,9 +85,6 @@ run, including refused ones.
 
 ## 6. Open points before merge
 
-- Generate TypeScript types (json-schema-to-typescript) and the Rust crate `provex-contract`
-  (typify) and check that `if/then/else` and `discriminator` come out usable. If not, keep the
-  schema and hand-write the small parts that the generators cannot express.
 - Port the remaining governed run event types that are internal to the control plane (memory,
   CI, kill, publish) into the same catalog, with the same payload rule.
 - Confirm the 24-hour ceiling in I12 against the longest real run.

@@ -20,5 +20,10 @@ check-rust:
 contracts:
     pnpm check:contracts
 
+# Regenerate the types after a change to contracts/schema (ADR-C02).
+gen-contracts:
+    pnpm --filter @provex/contracts gen-types
+    cargo run -p provex-contract-codegen
+
 fmt:
     cargo fmt --all
