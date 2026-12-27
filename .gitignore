@@ -11,3 +11,12 @@ target/
 .vscode/*
 !.vscode/extensions.json
 .claude/settings.local.json
+
+# The engine's local state, eval runs and coverage. Anchored: platform/ has source folders named runs/.
+/.workspace/
+/engine/.workspace/
+/runs/
+/engine/runs/
+*.sqlite
+lcov.info
+__pycache__/

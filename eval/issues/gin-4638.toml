@@ -1,0 +1,22 @@
+# Unsafe type assertions in Hijack() and CloseNotify() cause panic with http.TimeoutHandler
+id = "gin-4638"
+language = "go"
+repo = "gin-gonic/gin"
+issue = 4638
+url = "https://github.com/gin-gonic/gin/issues/4638"
+title = "Unsafe type assertions in Hijack() and CloseNotify() cause panic with http.TimeoutHandler"
+closed_at = "2026-06-02T14:02:17Z"
+labels = ["type/bug"]
+base_commit = "8d0468f72897652485933b845253386f9147a8bf"
+fix_commit = "d75fcd4c9ab260e5225de590f1f0f8c0e0e12d11"
+fix_pr = 4645
+source_files = ["response_writer.go"]
+test_files = ["response_writer_test.go"]
+hidden_tests = ["TestResponseWriterHijack"]
+upstream_bound = "Test requires errors.Is(err, http.ErrNotSupported); the issue only says to return an error, and the sibling error at base is gin-specific."
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 4

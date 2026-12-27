@@ -1,0 +1,105 @@
+# The PoC's Rust repo (#2, #4): typst, same models and budget as poc.toml.
+
+[provider]
+kind = "claude_api"
+api_key_env = "ANTHROPIC_API_KEY"
+
+[models.light]
+id = "claude-haiku-5-5"
+
+[models.core]
+id = "claude-sonnet-5-5"
+
+[models.expert]
+id = "claude-opus-5-5"
+effort = "high"
+
+[run]
+state_dir = ".workspace/state"
+pricing = "config/pricing.toml"
+step_timeout_s = 3600
+# Gate steps in the Rust image, --network none (#5); dependencies come from
+# the fetch step behind the egress proxy (#66), build dirs from the repo's
+# cache (#104).
+sandbox = true
+
+# The Docker VM has 8 GB: typst's test binaries do not link with 12 jobs
+# and full debug info (#5).
+[run.sandbox_env]
+CARGO_BUILD_JOBS = "2"
+CARGO_PROFILE_DEV_DEBUG = "line-tables-only"
+CARGO_PROFILE_TEST_DEBUG = "line-tables-only"
+
+[budget]
+max_cost_usd = 4.0
+# The call cap is the Rust profile's, 80 (#471, ADR 0014).
+
+# Codebase-Memory (design §3.2, #185): the call graph next to the ACI.
+# Before the first gate run the platform asks it for the code linked to the
+# patch outside its files and shows it to the agent (#203). The agent gets
+# none of its tools: it made no graph query in the 32 runs of #185.
+# Each job indexes its tree under `<state_dir>/index` (`{index_dir}`, the
+# server's HOME), shared by every repo: the server's daemon is one per
+# user and serves one cache.
+# `codebase-memory-mcp` is on PATH: in docker/server, and locally as
+# eval/README.md says. `--ui=false`: no graph UI on port 9749.
+[codebase_memory]
+program = "codebase-memory-mcp"
+args = ["--ui=false"]
+env = [["HOME", "{index_dir}"]]
+
+[repo]
+path = ".workspace/repos/typst"
+language = "rust"
+base = "main"
+key = "typst"
+# Hidden tests of eval runs (#98): eval/issues lists typst's by name, run by
+# its own test harness.
+hidden_test = ["cargo", "test", "--workspace", "--test", "tests", "--", "{tests_regex}"]
+# Where the agent puts its reproduction test (#140): typst tests behaviour in
+# its suite, and the gate copies only the test's files onto the base.
+conventions = """
+- Put the reproduction test in typst's suite, in a new file
+  `tests/suite/<area>/issue-<topic>.typ` next to the files of the code you
+  fix, never in a `#[cfg(test)]` module of a source file you change. Each
+  test is a section that starts with `--- <name> <attributes> ---`.
+- A new test cannot have a reference image: write it with the `eval`
+  attribute and `#test(..)` or `#assert.eq(..)`, or with `// Error:`
+  annotations, not as a `paged` test whose output is compared with an image.
+- Give it a name unique in the suite, for example `issue-place-in-columns`.
+  The suite runs it with `--exact <name>`; report that name as
+  `repro_test.name` and the `.typ` file as its only file.
+"""
+
+# typst takes hayagriva, codex and typst-assets from git on GitHub: the
+# fetch step's proxy must let github.com through too (#66). The gate's
+# dependency check still refuses a git source the patch adds.
+# typst is edition 2024 (let chains); rustfmt on one file does not read it
+# from Cargo.toml. On stdin, like the profile's, so it leaves `mod` files
+# alone (#88).
+[repo.overrides]
+fetch_hosts = ["github.com"]
+edit_format = ["rustfmt", "--edition", "2024", "--emit", "stdout"]
+edit_stdin = true
+
+# typst's suite (`tests`) has its own harness: `❌ <name> (<file>:<line>)`
+# per failing test, then `<n> passed, <n> failed, <n> skipped`. Read on top
+# of libtest, or a broken suite test looks like the base's (#104).
+[repo.overrides.gate]
+test_failure = '^❌ (\S+)'
+test_finished = '^\d+ passed, \d+ failed, \d+ skipped$'
+# A fix that changes what an existing test draws must update its reference
+# (an image in tests/ref/render, a line of hashes.txt); the agent cannot
+# write images. For the tests it declares as allowed changes, the gate runs
+# the harness's own --update, which may write tests/ref only (#105).
+update_references = ["cargo", "test", "--workspace", "--test", "tests", "--", "--update", "{test}"]
+reference_dirs = ["tests/ref"]
+
+[repo.fork]
+owner = "hoanghainh1188"
+name = "typst"
+token_env = "GITHUB_TOKEN"
+
+[identity]
+name = "aegis-bot"
+email = "aegis-bot@users.noreply.github.com"

@@ -1,0 +1,21 @@
+# RFC2616 cache policy checks max-age against wrong date after revalidation
+id = "scrapy-3778"
+language = "python"
+repo = "scrapy/scrapy"
+issue = 3778
+url = "https://github.com/scrapy/scrapy/issues/3778"
+title = "RFC2616 cache policy checks max-age against wrong date after revalidation"
+closed_at = "2026-09-03T18:49:51Z"
+labels = ["bug"]
+base_commit = "40c5ad9389ca859c4ed5d24af26202c0ca7bf951"
+fix_commit = "23e3c18c164d9bda6be4c69902a243f48b5506d5"
+fix_pr = 8068
+source_files = ["scrapy/downloadermiddlewares/httpcache.py"]
+test_files = ["tests/test_downloadermiddleware_httpcache.py"]
+hidden_tests = ["tests/test_downloadermiddleware_httpcache.py"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 2

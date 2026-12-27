@@ -1,0 +1,49 @@
+# Scrapy fails to crawl emoji domains, raises idna.core.InvalidCodepoint
+id = "scrapy-4330"
+language = "python"
+repo = "scrapy/scrapy"
+issue = 4330
+url = "https://github.com/scrapy/scrapy/issues/4330"
+title = "Scrapy fails to crawl emoji domains, raises idna.core.InvalidCodepoint"
+closed_at = "2026-08-18T08:42:38Z"
+labels = ["bug", "upstream issue"]
+base_commit = "3c6a62db47536df89676ab9d7347acf5c5c8a2e4"
+fix_commit = "d12db698454fa9a01444c41a2b6b8f2c3cc759f2"
+fix_pr = 7846
+source_files = ["scrapy/core/downloader/_idna_patch.py", "scrapy/core/downloader/handlers/http11.py", "scrapy/core/downloader/handlers/http2.py"]
+test_files = ["tests/__init__.py", "tests/test_core_downloader.py", "tests/test_downloader_handler_httpx.py", "tests/utils/bases/download_handlers_http.py"]
+hidden_tests = ["tests/test_core_downloader.py", "tests/test_downloader_handler_httpx.py"]
+# Need the mitmdump program, which scrapy fetches with uv at test time:
+# no network in the sandbox, so they fail with the upstream fix too (#104).
+hidden_known_failures = [
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy[HTTP dest-http]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy[HTTP dest-https]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy[HTTP dest-socks5]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy[HTTPS dest-http]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy[HTTPS dest-https]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy[HTTPS dest-socks5]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_auth_error[HTTP dest-http]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_auth_error[HTTP dest-https]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_auth_error[HTTP dest-socks5]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_auth_error[HTTPS dest-http]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_auth_error[HTTPS dest-https]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_auth_error[HTTPS dest-socks5]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_dont_leak_auth_header[HTTP dest-http]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_dont_leak_auth_header[HTTP dest-https]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_dont_leak_auth_header[HTTP dest-socks5]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_dont_leak_auth_header[HTTPS dest-http]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_dont_leak_auth_header[HTTPS dest-https]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_dont_leak_auth_header[HTTPS dest-socks5]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_redirect[HTTP dest-http]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_redirect[HTTP dest-https]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_redirect[HTTP dest-socks5]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_redirect[HTTPS dest-http]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_redirect[HTTPS dest-https]",
+    "tests/test_downloader_handler_httpx.py::TestMitmProxy::test_proxy_redirect[HTTPS dest-socks5]",
+]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 44

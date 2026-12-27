@@ -1,0 +1,21 @@
+# autoCorrect not working without "buildUponDefaultConfig = true"
+id = "detekt-7333"
+language = "kotlin"
+repo = "detekt/detekt"
+issue = 7333
+url = "https://github.com/detekt/detekt/issues/7333"
+title = "autoCorrect not working without \"buildUponDefaultConfig = true\""
+closed_at = "2026-11-13T17:41:49Z"
+labels = ["bug", "never gets stale"]
+base_commit = "b9b11c44de15a7ccd3dc288deed1ad22cd546463"
+fix_commit = "dcf7c570fe8a0b49540d41a0c094daa63de54a0a"
+fix_pr = 9689
+source_files = ["detekt-api/src/main/kotlin/dev/detekt/api/AutoCorrectable.kt", "detekt-api/src/main/kotlin/dev/detekt/api/Rule.kt"]
+test_files = ["detekt-api/src/test/kotlin/dev/detekt/api/RuleSpec.kt", "detekt-rules-ktlint-wrapper/src/test/kotlin/dev/detekt/rules/ktlintwrapper/AutoCorrectLevelSpec.kt", "detekt-rules-ktlint-wrapper/src/test/kotlin/dev/detekt/rules/ktlintwrapper/NoUnusedImportsSpec.kt"]
+hidden_tests = [":detekt-api:dev.detekt.api.RuleSpec", ":detekt-rules-ktlint-wrapper:dev.detekt.rules.ktlintwrapper.AutoCorrectLevelSpec", ":detekt-rules-ktlint-wrapper:dev.detekt.rules.ktlintwrapper.NoUnusedImportsSpec"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-11-23"
+seconds = 101

@@ -1,0 +1,66 @@
+{#- A KPI against its threshold (#789): a check or a cross beside the
+    colour, and the words for a screen reader. Nothing when there is no
+    verdict ("na"). Lucide's check and x. -#}
+{% macro verdict(class) %}
+{%- if class == "ok" %}<span class="verdict"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"></path></svg><span class="visually-hidden">{{ crate::t("meets the target") }}</span></span>
+{%- else if class == "bad" %}<span class="verdict"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg><span class="visually-hidden">{{ crate::t("misses the target") }}</span></span>
+{%- endif %}
+{%- endmacro %}
+
+{% macro kpi_table(heading, rows) %}
+<div class="scroll">
+<table class="kpi">
+  <thead>
+    <tr>
+      <th scope="col">{{ heading }}</th>
+      <th scope="col" class="num">{{ crate::t("Runs") }}</th>
+      <th scope="col" class="num">{{ crate::t("PRs opened") }}</th>
+      <th scope="col" class="num">{{ crate::t("Awaiting review") }}</th>
+      <th scope="col" class="num">{{ crate::t("Accepted PRs") }}</th>
+      <th scope="col" class="num">{{ crate::t("Stopped") }}</th>
+      <th scope="col" class="num">{{ crate::t("Broke tests") }}</th>
+      <th scope="col" class="num">{{ crate::t("Cost / issue") }}</th>
+      <th scope="col" class="num">{{ crate::t("Review time") }}</th>
+      <th scope="col" class="num">{{ crate::t("Cache read") }}</th>
+      <th scope="col" class="num">{{ crate::t("Escalated") }}</th>
+      <th scope="col" class="num" title="{{ crate::t("Average review fix rounds per accepted PR") }}">{{ crate::t("Review rounds / PR") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <th scope="row">{{ r.label }}</th>
+      <td class="num">{{ r.runs }}</td>
+      <td class="num">{{ r.prs_opened }}</td>
+      <td class="num">{{ r.awaiting_review }}</td>
+      <td class="num {{ r.accept_class }}">{{ r.accept }}{% call verdict(r.accept_class) %}{% endcall %}</td>
+      <td class="num">{{ r.stopped }}</td>
+      <td class="num">{{ r.broke_tests }}</td>
+      <td class="num {{ r.cost_class }}">{{ r.cost }}{% call verdict(r.cost_class) %}{% endcall %}</td>
+      <td class="num {{ r.review_class }}">{{ r.review }}{% call verdict(r.review_class) %}{% endcall %}</td>
+      <td class="num {{ r.cache_class }}">{{ r.cache }}{% call verdict(r.cache_class) %}{% endcall %}</td>
+      <td class="num">{{ r.expert }}</td>
+      <td class="num">{{ r.rounds }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="12" class="empty">{{ crate::t("No runs yet.") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% macro bars(rows, min, caption) %}
+{%- if !rows.is_empty() %}
+<svg class="bars" viewBox="0 0 340 {{ rows.len() * 26 + 22 }}" role="img" aria-label="{{ caption }}">
+  {%- for r in rows %}
+  <text class="label" x="0" y="{{ loop.index0 * 26 + 17 }}">{{ r.label }}</text>
+  <rect class="track" x="120" y="{{ loop.index0 * 26 + 5 }}" width="200" height="16"></rect>
+  <rect class="bar {{ r.accept_class }}" x="120" y="{{ loop.index0 * 26 + 5 }}" width="{{ r.accept_bar }}" height="16"></rect>
+  {%- endfor %}
+  <line class="threshold" x1="{{ 120 + min }}" x2="{{ 120 + min }}" y1="0" y2="{{ rows.len() * 26 + 6 }}"></line>
+  <text class="tick" x="{{ 120 + min }}" y="{{ rows.len() * 26 + 19 }}">{{ crate::t("target") }}</text>
+</svg>
+{%- endif %}
+
+{% endmacro %}

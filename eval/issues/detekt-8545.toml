@@ -1,0 +1,21 @@
+# `CouldBeSequence` false negative when adding operations after `toList()`
+id = "detekt-8545"
+language = "kotlin"
+repo = "detekt/detekt"
+issue = 8545
+url = "https://github.com/detekt/detekt/issues/8545"
+title = "`CouldBeSequence` false negative when adding operations after `toList()`"
+closed_at = "2026-11-07T18:57:53Z"
+labels = ["rules", "false-negative", "never gets stale"]
+base_commit = "ae9990b4b887ddd00f6b98fda4fa42eda700182e"
+fix_commit = "ca1d64eb4b9cb957938f69174aa570b04f9df419"
+fix_pr = 9870
+source_files = ["detekt-rules-standard-library/src/main/kotlin/dev/detekt/rules/standardlibrary/CouldBeSequence.kt"]
+test_files = ["detekt-rules-standard-library/src/test/kotlin/dev/detekt/rules/standardlibrary/CouldBeSequenceSpec.kt"]
+hidden_tests = [":detekt-rules-standard-library:dev.detekt.rules.standardlibrary.CouldBeSequenceSpec"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-11-23"
+seconds = 91

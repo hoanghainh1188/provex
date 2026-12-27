@@ -4,19 +4,81 @@ ADR-C01 D5: a new monorepo, no commit history carried over. The source repositor
 public in maintenance mode after the import (archiving is reviewed at exit M1, #18), and each
 imported area records its source commit here.
 
-| Area | From | Source commit | PR | Notes |
+| Area | From | Source commit | Issue / PR | Notes |
 |---|---|---|---|---|
 | `contracts/` | new | — | #1 | Run Contract v6, Run Event v1 |
 | `platform/` | governed-adlc-fw `platform/` | | | Rename `@sdlc/*` → `@provex/*` |
-| `engine/` | aegis-code `crates/` | | | Rename `aegis-*` crates → `provex-*` when touched |
+| `engine/` | aegis-code `crates/` and what the crates read | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | Rename `aegis-*` crates → `provex-*` when touched. Details: [Engine](#engine) |
 | `handbook/` | governed-adlc-fw `handbook/` | | | CC BY 4.0 |
 | `diagrams/` (undecided) | governed-adlc-fw `diagrams/` | | | CC BY 4.0 there; the handbook and `design/` both link to it. Decide the place in #4: under `handbook/` it stays CC BY 4.0, elsewhere it becomes Apache-2.0 |
-| `design/` | both | | | ADR-Mxx kept; aegis ADR 00xx → ADR-Exx |
-| `deploy/` | both | | | |
-| `eval/` | both | | | |
+| `design/ADR-E*` | aegis-code `docs/adr/` | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | Mapping: [ADR numbers](#adr-numbers) |
+| `design/ADR-M*` | governed-adlc-fw `design/` | | | ADR-Mxx kept |
+| `deploy/presets/` | aegis-code `deploy/presets/` | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | The engine's tests load every preset |
+| `deploy/` (rest) | both | | | aegis-code: #30 |
+| `eval/` | aegis-code `eval/` | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | Upstream issue text: [Third-party material](#third-party-material) |
+| `eval/` (rest) | governed-adlc-fw | | | |
 
 The source repositories take bug fixes and security patches only (ADR-C01 section 6). Areas that are
 also frozen in this monorepo: ADR-C01 section 4.
+
+## Engine
+
+Every file was copied byte for byte in one commit and adapted in the next ones, so the pull request
+shows the two apart.
+
+| Here | In aegis-code | Why there |
+|---|---|---|
+| `engine/crates/`, `config/`, `policies/`, `profiles/`, `prompts/`, `docker/`, `tests/`, `docs/runbook/` (all under `engine/`) | the same path without `engine/` | The crates embed or test these files by a path relative to their own; error messages name the runbooks |
+| `engine/scripts/check-test-targets.sh` | `scripts/` | Every integration test file is compiled |
+| `.sqlx/` | `.sqlx/` | sqlx reads its query cache from the workspace root |
+| `Cargo.toml`, `Cargo.lock`, `deny.toml` | the same | Merged. aegis-code's locked versions win, so the engine runs on what it was tested with: 30 of the 112 packages provex had locked moved down to them (for example tokio 1.55.0 → 1.53.3). Only `regex`, `regex-automata`, `regex-syntax`, `toml_datetime` and `toml_parser` moved up a patch version, which provex needs |
+
+- Crate versions are the workspace's `0.0.0` until the first release (#9), not aegis-code's 0.20.1.
+- `#N` in an imported file is an issue of aegis-code. `ADR 00NN` in code and comments is ADR-ENN.
+- In an imported comment or runbook, `docs/...` (except `docs/runbook/`), `scripts/...` (except
+  `scripts/check-test-targets.sh`) and `deploy/...` (except `deploy/presets/`) are paths in aegis-code.
+
+Not imported, still in aegis-code at the same tag:
+
+| What | Where it goes |
+|---|---|
+| `scripts/eval/*.py`, `scripts/{gate-bench,kpi-bench,gvisor,vector-bench}/` | Stays there: Python (ADR-C01 D2) and one-off measurements |
+| `scripts/trial/`, `docker/server/`, `deploy/` except the presets, `docs/local-trial.md` | #30 |
+| `docker/ci-runner/`, `scripts/release/`, `npm/`, `release-please` files | #9 decides |
+| CI jobs `helm`, `alerts`, `compose` | With `deploy/` |
+| CI job `deny` | #7. Until then only `just deny`, by hand. #7 also has to check `engine/policies/deny.toml`, which fails on this workspace as it is: provex's `typify` brings in `version-ranges` (MPL-2.0) |
+| CI jobs `coverage`, `sqlx-prepare`, `iac-images` | Not ported. Without `sqlx-prepare`, a migration that no longer matches `.sqlx/` is caught only if a test runs that query |
+| The rest of `docs/`, `assets/` | Links point to the tag |
+
+### ADR numbers
+
+aegis-code's ADR 00NN is ADR-ENN here. Only the numbers and the links changed.
+
+| aegis-code | Here | Title |
+|---|---|---|
+| ADR 0001 | [ADR-E01](ADR-E01-platform-in-rust.md) | Platform Implementation in Rust with Custom Agent Loop |
+| ADR 0002 | [ADR-E02](ADR-E02-full-platform-mvp-as-checkpoint.md) | Full Platform Vision with MVP/PoC as KPI Evaluation Milestone |
+| ADR 0003 | [ADR-E03](ADR-E03-platform-service-architecture.md) | Platform Service Architecture (Phase 2) |
+| ADR 0004 | [ADR-E04](ADR-E04-multi-language-profiles.md) | Multi-Language Target Repositories via Language Profiles |
+| ADR 0005 | [ADR-E05](ADR-E05-kpi-thresholds-after-phase-1.md) | Finalized KPI Thresholds After Phase 1 Evaluation |
+| ADR 0006 | [ADR-E06](ADR-E06-developer-client.md) | Developer CLI: `aegis` |
+| ADR 0007 | [ADR-E07](ADR-E07-on-premise-deployment.md) | On-Premise Self-Hosted Deployment |
+| ADR 0008 | [ADR-E08](ADR-E08-gate-sandbox-on-kubernetes.md) | Gate Verification Sandboxes on Kubernetes |
+| ADR 0009 | [ADR-E09](ADR-E09-prompt-injection-threat-model.md) | Prompt Injection Threat Model |
+| ADR 0010 | [ADR-E10](ADR-E10-docker-socket-proxy.md) | A Filtering Proxy Between aegis and the Docker Daemon |
+| ADR 0011 | [ADR-E11](ADR-E11-ams-direction.md) | Application Maintenance Services (AMS): Phase 3 Readiness and Phase 4 Enterprise Scale |
+| ADR 0012 | [ADR-E12](ADR-E12-triage-and-diagnostic-lane.md) | L1/L2 Triage and Non-Code Diagnostic Lane |
+| ADR 0013 | [ADR-E13](ADR-E13-ephemeral-database-sidecars.md) | Ephemeral Database Sidecars in Gate Sandbox |
+| ADR 0014 | [ADR-E14](ADR-E14-per-language-call-cap.md) | Per-Language Default Call Cap, 80 for Rust |
+| ADR 0015 | [ADR-E15](ADR-E15-cve-remediation-lane.md) | CVE Remediation Lane: the Platform Upgrades, the Agent Adapts |
+| ADR 0016 | [ADR-E16](ADR-E16-platform-bias-scope-and-measurement.md) | Platform Bias Scope, Instrumentation, and Measurement (WORTH – R) |
+| ADR 0017 | [ADR-E17](ADR-E17-github-app.md) | GitHub App: One Installation Instead of a Bot, a Fork and Tokens per Repo |
+| ADR 0018 | [ADR-E18](ADR-E18-multi-provider-and-residency-failover.md) | Multi-Provider LLM Abstraction and Residency-Safe Failover |
+| ADR 0019 | [ADR-E19](ADR-E19-feature-lane.md) | Spec-Driven Hierarchical Feature Lane (Small & Large Features) |
+| ADR 0020 | [ADR-E20](ADR-E20-upgrade-lane-and-cross-repo-campaigns.md) | Upgrade Lane and Cross-Repo Maintenance Campaigns (GO / NO-GO) |
+| ADR 0021 | [ADR-E21](ADR-E21-iac-maintenance-profile.md) | Infrastructure as Code (OpenTofu/Terraform & Helm) Maintenance Profile (GO / NO-GO) |
+| ADR 0022 | [ADR-E22](ADR-E22-data-pipeline-maintenance.md) | Data Pipeline Maintenance (dbt, Airflow) (GO / NO-GO) |
+| ADR 0023 | [ADR-E23](ADR-E23-sandbox-backends-and-kubernetes-pods.md) | Sandbox Backends, and Gate Steps as Kubernetes Pods |
 
 ## Licenses
 
@@ -30,6 +92,7 @@ Authorship, checked on 2026-12-27 for #6. This is a record, not legal advice.
 |---|---|---|---|
 | governed-adlc-fw | `a523e9a` | MIT; `handbook/`, `design/`, `diagrams/` CC BY 4.0 | Harry Nguyen 431, Claude 8, dependabot 8 |
 | aegis-code | `0991441` | Apache-2.0 | Harry Nguyen 488 |
+| aegis-code | `8062927` (one release commit later, for #5) | Apache-2.0 | Harry Nguyen 489 |
 
 - Harry is the only human author, also in the pull request authors and the `Co-Authored-By`
   trailers (the others there are AI tools and bots). Harry confirmed being the sole copyright holder.
@@ -48,7 +111,9 @@ license. A folder ends with `/`.
 |---|---|---|
 | `engine/crates/aegis-web/static/htmx-2.0.11.min.js` | 0BSD | `htmx-LICENSE.txt` |
 | `engine/crates/aegis-web/static/fonts/` | OFL-1.1 | Be Vietnam Pro, Bricolage Grotesque; `OFL-*.txt`. Keep the files unmodified; neither font declares a Reserved Font Name |
+| `eval/issues/` | None given: the text belongs to its authors | Title and description of 57 public issues. Each file names its `repo`, `issue` and `url` |
+| `eval/candidates/` | None given: the text belongs to its authors | Titles of public issues, with `repo` and `url` |
 
-Undecided: `eval/` in aegis-code quotes issue text from upstream projects (typst, scrapy, zod, gin
-and others). It belongs to its authors. Decide before the import PR (#5) whether to ship it or
-fetch it.
+`eval/` quotes issues of typst, scrapy, zod, gin, gson, detekt, Polly, NSubstitute and
+StackExchange.Redis, so that every run gets the same input. It is imported while this repository is
+private. Whether it ships publicly is decided in #29, before the repository becomes public (#20).

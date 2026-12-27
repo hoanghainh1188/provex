@@ -1,0 +1,22 @@
+# [Bug]: Timeout strategy does not propagate correct CancellationToken
+id = "Polly-3086"
+language = "csharp"
+repo = "App-vNext/Polly"
+issue = 3086
+url = "https://github.com/App-vNext/Polly/issues/3086"
+title = "[Bug]: Timeout strategy does not propagate correct CancellationToken"
+closed_at = "2026-06-04T16:21:13Z"
+labels = ["bug"]
+base_commit = "27eb2bbb4d45a9570bc35c5ee70419fff4376b25"
+fix_commit = "e984839b8324a163270f0bc686929a1066de69e0"
+fix_pr = 3094
+source_files = ["src/Polly.Core/Hedging/HedgingResilienceStrategy.cs", "src/Polly.Core/Timeout/TimeoutResilienceStrategy.cs", "src/Polly.Core/Utils/OutcomeUtilities.cs"]
+test_files = ["test/Polly.Core.Tests/Hedging/HedgingResilienceStrategyTests.cs", "test/Polly.Core.Tests/Issues/IssuesTests.CancellationTokenPropagation_3086.cs", "test/Polly.Core.Tests/Timeout/TimeoutResilienceStrategyTests.cs", "test/Polly.Core.Tests/Utils/OutcomeUtilitiesTests.cs"]
+hidden_tests = ["Polly.Core.Tests.Hedging.HedgingResilienceStrategyTests", "Polly.Core.Tests.Issues.IssuesTests", "Polly.Core.Tests.Timeout.TimeoutResilienceStrategyTests", "Polly.Core.Tests.Utils.OutcomeUtilitiesTests"]
+upstream_bound = "Tests compile against the new internal helper OutcomeUtilities.WithCallerCancellationToken, which the issue does not name."
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 13

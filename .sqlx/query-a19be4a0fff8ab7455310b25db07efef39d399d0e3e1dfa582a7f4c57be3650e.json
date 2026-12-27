@@ -1,0 +1,175 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.ledger_key AS \"ledger_key!\",\n                      r.record AS \"record?\",\n                      EXISTS (SELECT 1 FROM ledger_events e\n                              WHERE e.ledger_key = j.ledger_key\n                                AND e.kind IN ('finished', 'reviewed')\n                                AND (r.ledger_key IS NULL OR e.recorded_at > r.updated_at))\n                        AS \"stale!\",\n                      j.repo_id AS \"repo_id?\", p.slug AS \"slug?\", p.language AS \"language?\",\n                      t.slug AS \"tenant?\",\n                      j.source AS \"source?\",\n                      j.created_at AS \"created_at?\",\n                      root.ledger_key AS \"review_of?\", j.review_round AS \"review_round?\",\n                      j.issue_ref AS \"issue_ref?\", j.shadow AS \"shadow?\",\n                      (SELECT max(u.ended_at) FROM runs u WHERE u.job_id = j.id) AS \"ended_at?\"\n               FROM jobs j\n               JOIN repos p ON p.id = j.repo_id\n               LEFT JOIN tenants t ON t.id = p.tenant_id\n               LEFT JOIN issue_records r ON r.ledger_key = j.ledger_key\n               LEFT JOIN jobs root ON root.id = j.review_of\n               WHERE ($1::bigint[] IS NULL OR j.repo_id = ANY($1))\n                 AND ($2::timestamptz IS NULL OR j.created_at >= $2)\n                 AND EXISTS (SELECT 1 FROM ledger_events e WHERE e.ledger_key = j.ledger_key)\n               ORDER BY j.ledger_key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ledger_key!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "ledger_key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "record?",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "issue_records",
+            "name": "record"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "stale!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "repo_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "slug?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repos",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "language?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repos",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "tenant?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tenants",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "source?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "review_of?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "ledger_key"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "review_round?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "review_round"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "issue_ref?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "issue_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "shadow?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "shadow"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "ended_at?",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "a19be4a0fff8ab7455310b25db07efef39d399d0e3e1dfa582a7f4c57be3650e"
+}

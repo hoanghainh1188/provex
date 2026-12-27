@@ -1,0 +1,21 @@
+# [Bug]: Concurrent registry initialization leaves discarded pipelines undisposed
+id = "Polly-3286"
+language = "csharp"
+repo = "App-vNext/Polly"
+issue = 3286
+url = "https://github.com/App-vNext/Polly/issues/3286"
+title = "[Bug]: Concurrent registry initialization leaves discarded pipelines undisposed"
+closed_at = "2026-10-26T16:02:36Z"
+labels = ["bug"]
+base_commit = "87a2e4a0074f01b4b9a430d2f67b28f39f01274d"
+fix_commit = "97acd91b52541664f961888d7655ba9b92ba6252"
+fix_pr = 3288
+source_files = ["src/Polly.Core/Registry/RegistryPipelineComponentBuilder.cs", "src/Polly.Core/Registry/ResiliencePipelineRegistry.TResult.cs", "src/Polly.Core/Registry/ResiliencePipelineRegistry.cs", "src/Polly.Core/Utils/Pipeline/ReloadableComponent.cs"]
+test_files = ["test/Polly.Core.Tests/Issues/IssuesTests.DiscardedRegistryPipelines_3286.cs"]
+hidden_tests = ["Polly.Core.Tests.Issues.IssuesTests"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 20

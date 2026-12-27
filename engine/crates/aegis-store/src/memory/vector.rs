@@ -1,0 +1,290 @@
+//! The semantic channel of memory recall (#655): memories' embeddings, kept
+//! as `real[]` in `repo_memory_embeddings`, and the nearest of them to an
+//! issue's embedding through pgvector, where the extension is installed.
+//!
+//! The search is exact over the memories a repo may recall, with no vector
+//! index (#854): a repo's own and its tenant's shared memories are a few
+//! percent of a space at most, and an approximate index searched first and
+//! filtered after loses most of them, or scans far more to find them
+//! (`docs/measurements/2026-12-15-vector-recall-100k.md`).
+
+use std::sync::Mutex;
+
+use sqlx::AssertSqlSafe;
+
+use super::MemoryId;
+use crate::{RepoId, Store, StoreError};
+
+/// Nearest memories the vector channel gives the fusion, as the other
+/// channels do.
+pub(super) const VECTOR_DEPTH: i64 = 50;
+
+/// An embedding model and the length of its vectors: vectors of two
+/// spaces are never compared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EmbeddingSpace<'a> {
+    pub model: &'a str,
+    pub dimensions: u32,
+}
+
+impl EmbeddingSpace<'_> {
+    fn check(&self, vector: &[f32]) -> Result<(), StoreError> {
+        if self.dimensions == 0 || self.dimensions > 2_000 {
+            return Err(StoreError::Invalid {
+                field: "dimensions",
+                message: "must be 1 to 2000".into(),
+            });
+        }
+        if vector.len() != self.dimensions as usize {
+            return Err(StoreError::Invalid {
+                field: "embedding",
+                message: format!("{} values for {} dimensions", vector.len(), self.dimensions),
+            });
+        }
+        if vector.iter().any(|v| !v.is_finite()) {
+            return Err(StoreError::Invalid {
+                field: "embedding",
+                message: "not a finite number".into(),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// An issue's embedding to search with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NearQuery<'a> {
+    pub space: EmbeddingSpace<'a>,
+    pub vector: &'a [f32],
+    /// Cosine similarity a memory needs, 0 to 1.
+    pub min_similarity: f32,
+}
+
+/// Per store: whether pgvector searches embeddings (the extension is
+/// there, or was made here). Read once: an extension installed later counts
+/// from the next start.
+#[derive(Debug, Default)]
+pub(crate) struct VectorSearch {
+    ready: Mutex<Option<bool>>,
+}
+
+/// A memory that needs an embedding in some space.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemoryToEmbed {
+    pub id: MemoryId,
+    /// Title, keywords and summary, one per line.
+    pub text: String,
+}
+
+impl Store {
+    /// Up to `limit` memories `repo_id` may recall (its own and its
+    /// tenant's shared ones) that have no embedding in `space`, newest
+    /// first: embedded before a recall, so memories written before the
+    /// model was set, or after it changed, catch up.
+    pub async fn memories_to_embed(
+        &self,
+        repo_id: RepoId,
+        space: EmbeddingSpace<'_>,
+        limit: i64,
+    ) -> Result<Vec<MemoryToEmbed>, StoreError> {
+        let rows = sqlx::query!(
+            r#"WITH tenant_repos AS (
+                   SELECT r.id
+                     FROM repos r
+                     JOIN repos me ON me.tenant_id = r.tenant_id
+                    WHERE me.id = $1
+               )
+               SELECT m.id, m.title, m.keywords, m.summary
+                 FROM repo_memories m
+                 LEFT JOIN repo_memory_embeddings e
+                        ON e.memory_id = m.id AND e.model = $2 AND e.dimensions = $3
+                WHERE (m.repo_id = $1
+                       OR (m.scope = 'tenant' AND m.repo_id IN (SELECT id FROM tenant_repos)))
+                  AND e.memory_id IS NULL
+                ORDER BY m.updated_at DESC, m.id DESC
+                LIMIT $4"#,
+            repo_id.0,
+            space.model,
+            space.dimensions as i32,
+            limit,
+        )
+        .fetch_all(&mut *self.db().await?)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| MemoryToEmbed {
+                id: MemoryId(r.id),
+                text: [r.title, r.keywords, r.summary]
+                    .into_iter()
+                    .filter(|t| !t.trim().is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            })
+            .collect())
+    }
+
+    /// Stores the embeddings of memories in `space`, replacing any other.
+    /// A memory deleted meanwhile is skipped.
+    pub async fn save_memory_embeddings(
+        &self,
+        space: EmbeddingSpace<'_>,
+        embeddings: &[(MemoryId, Vec<f32>)],
+    ) -> Result<(), StoreError> {
+        for (_, vector) in embeddings {
+            space.check(vector)?;
+        }
+        let mut tx = self.begin().await?;
+        for (id, vector) in embeddings {
+            sqlx::query!(
+                "INSERT INTO repo_memory_embeddings (memory_id, model, dimensions, embedding)
+                 SELECT id, $2, $3, $4 FROM repo_memories WHERE id = $1
+                 ON CONFLICT (memory_id) DO UPDATE SET
+                     model = EXCLUDED.model,
+                     dimensions = EXCLUDED.dimensions,
+                     embedding = EXCLUDED.embedding,
+                     created_at = now()",
+                id.0,
+                space.model,
+                space.dimensions as i32,
+                vector.as_slice(),
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Whether pgvector can search vectors of `dimensions`: they are within
+    /// the stored range, and the `vector` extension is installed (or this
+    /// user may install it). `false`, said once in the log, keeps recall
+    /// lexical.
+    pub async fn vector_search_ready(&self, dimensions: u32) -> bool {
+        if !(1..=2_000).contains(&dimensions) {
+            return false;
+        }
+        if let Some(ready) = self.vectors.ready.lock().ok().and_then(|r| *r) {
+            return ready;
+        }
+        let ready = match self.prepare_vector_extension().await {
+            Ok(ready) => ready,
+            Err(e) => {
+                tracing::warn!(error = %e, "pgvector search unavailable; recall stays lexical");
+                false
+            }
+        };
+        if let Ok(mut known) = self.vectors.ready.lock() {
+            *known = Some(ready);
+        }
+        ready
+    }
+
+    async fn prepare_vector_extension(&self) -> Result<bool, StoreError> {
+        let installed = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') AS "installed!""#
+        )
+        .fetch_one(&mut *self.db().await?)
+        .await?;
+        if installed {
+            return Ok(true);
+        }
+        let available = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM pg_available_extensions WHERE name = 'vector'
+               ) AS "available!""#
+        )
+        .fetch_one(&mut *self.db().await?)
+        .await?;
+        if !available {
+            tracing::info!(
+                "the `vector` extension (pgvector) is not available; recall stays lexical"
+            );
+            return Ok(false);
+        }
+        // pgvector is not a trusted extension: a database owner without
+        // superuser rights may not create it.
+        if let Err(e) = self.as_owner("CREATE EXTENSION IF NOT EXISTS vector").await {
+            tracing::warn!(error = %e, "cannot create the `vector` extension; recall stays lexical");
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    /// Runs `ddl` as the user itself, the tables' owner, not the pool's
+    /// `aegis_tenant` (#849): an extension is the schema's.
+    async fn as_owner(&self, ddl: &'static str) -> Result<(), StoreError> {
+        let mut tx = self.pool.begin().await?;
+        let done = sqlx::raw_sql(AssertSqlSafe(format!("SET LOCAL ROLE NONE; {ddl}")))
+            .execute(&mut *tx)
+            .await;
+        crate::tx::commit(tx, done.map(drop).map_err(StoreError::from)).await
+    }
+
+    /// The memories `repo_id` may recall whose embedding in `near.space`
+    /// is nearest `near.vector`, at least `near.min_similarity` alike,
+    /// with their rank (1 the nearest). Needs [`Self::vector_search_ready`].
+    pub(super) async fn near_memories(
+        &self,
+        repo_id: RepoId,
+        near: NearQuery<'_>,
+    ) -> Result<Vec<(MemoryId, i64)>, StoreError> {
+        near.space.check(near.vector)?;
+        let d = near.space.dimensions;
+        // Exact, and as costly as the memories the repo may recall, not the
+        // table (#854): the repo's own by its index, its tenant's shared
+        // ones by theirs, then each one's embedding by its primary key.
+        // The `OFFSET 0`s keep the planner from joining by a scan of every
+        // embedding of the model, and `ORDER BY distance LIMIT` from a
+        // vector index an older version left, searched before the repo's
+        // filter. `d` is a number checked above; the rest are bound.
+        let sql = format!(
+            "WITH candidates AS (
+                 SELECT m.id
+                   FROM repo_memories m
+                  WHERE m.repo_id = $1
+                    AND m.obsolete_at IS NULL
+                 UNION
+                 SELECT m.id
+                   FROM repos me
+                   JOIN repos r ON r.tenant_id = me.tenant_id
+                   JOIN repo_memories m ON m.repo_id = r.id AND m.scope = 'tenant'
+                  WHERE me.id = $1
+                    AND m.obsolete_at IS NULL
+             )
+             SELECT id, row_number() OVER (ORDER BY distance, id DESC) AS rank
+               FROM (
+                   SELECT id, distance
+                     FROM (
+                         SELECT c.id,
+                                (e.embedding::vector({d})) <=> ($2::real[]::vector({d})) AS distance
+                           FROM candidates c
+                          CROSS JOIN LATERAL (
+                                SELECT embedding
+                                  FROM repo_memory_embeddings
+                                 WHERE memory_id = c.id
+                                   AND dimensions = {d}
+                                   AND model = $3
+                                OFFSET 0
+                          ) AS e
+                         OFFSET 0
+                     ) AS scored
+                    ORDER BY distance
+                    LIMIT $4
+               ) AS near
+              WHERE distance <= $5"
+        );
+        let max_distance = f64::from(1.0 - near.min_similarity.clamp(0.0, 1.0));
+        let rows: Vec<(i64, i64)> = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(repo_id.0)
+            .bind(near.vector)
+            .bind(near.space.model)
+            .bind(VECTOR_DEPTH)
+            .bind(max_distance)
+            .fetch_all(&mut *self.db().await?)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, rank)| (MemoryId(id), rank))
+            .collect())
+    }
+}

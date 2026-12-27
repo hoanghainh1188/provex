@@ -1,0 +1,21 @@
+# z.record skips an own __proto__ key without running the key schema
+id = "zod-6641"
+language = "typescript"
+repo = "colinhacks/zod"
+issue = 6641
+url = "https://github.com/colinhacks/zod/issues/6641"
+title = "z.record skips an own __proto__ key without running the key schema"
+closed_at = "2026-10-13T18:15:17Z"
+labels = []
+base_commit = "b500a2ee95134f81d74da7911d7378dd2853d042"
+fix_commit = "311cd74b2765ff7c7b58add60e37c5a0ea7a1972"
+fix_pr = 6660
+source_files = ["packages/zod/src/v4/core/compile.ts", "packages/zod/src/v4/core/schemas.ts"]
+test_files = ["packages/zod/src/v4/classic/tests/record.test.ts", "packages/zod/src/v4/core/tests/compile.test.ts"]
+hidden_tests = ["packages/zod/src/v4/classic/tests/record.test.ts", "packages/zod/src/v4/core/tests/compile.test.ts"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 8

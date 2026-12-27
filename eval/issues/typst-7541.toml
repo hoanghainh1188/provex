@@ -1,0 +1,21 @@
+# Justification regression with zws
+id = "typst-7541"
+language = "rust"
+repo = "typst/typst"
+issue = 7541
+url = "https://github.com/typst/typst/issues/7541"
+title = "Justification regression with zws"
+closed_at = "2026-06-05T09:50:42Z"
+labels = ["bug", "layout", "text", "urgent", "regression"]
+base_commit = "ace322514971d0d7e36d2576b5be5dc6ac2fa5d5"
+fix_commit = "0a61a29212b094b83ec46f626c267c2fcf8757b7"
+fix_pr = 8415
+source_files = ["crates/typst-layout/src/inline/line.rs", "crates/typst-layout/src/inline/linebreak.rs"]
+test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/issue-7541-justify-with-zero-width-space.png", "tests/ref/svg/hashes.txt", "tests/suite/layout/inline/justify.typ"]
+hidden_tests = ["issue-7541-justify-with-zero-width-space"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 35

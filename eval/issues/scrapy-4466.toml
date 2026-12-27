@@ -1,0 +1,21 @@
+# HTTP11DownloadHandler: Cannot get certificate information when http body is empty
+id = "scrapy-4466"
+language = "python"
+repo = "scrapy/scrapy"
+issue = 4466
+url = "https://github.com/scrapy/scrapy/issues/4466"
+title = "HTTP11DownloadHandler: Cannot get certificate information when http body is empty"
+closed_at = "2026-09-07T16:28:24Z"
+labels = ["bug"]
+base_commit = "f44abb91f6a0d7666eba0d1d25a0f63503fb7c7a"
+fix_commit = "544f4d2d52377c7a5d6e12b51e219a310ec1b43d"
+fix_pr = 8048
+source_files = ["scrapy/core/downloader/handlers/http11.py"]
+test_files = ["tests/test_crawl.py", "tests/utils/bases/download_handlers_http.py"]
+hidden_tests = ["tests/test_crawl.py"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 28

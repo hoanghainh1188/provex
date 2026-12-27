@@ -1,0 +1,21 @@
+# Request priority not guaranteed with the default scheduler configurations due to different queues (memory/disk) used.
+id = "scrapy-3666"
+language = "python"
+repo = "scrapy/scrapy"
+issue = 3666
+url = "https://github.com/scrapy/scrapy/issues/3666"
+title = "Request priority not guaranteed with the default scheduler configurations due to different queues (memory/disk) used."
+closed_at = "2026-10-09T07:12:01Z"
+labels = ["bug"]
+base_commit = "0778a7411daccef99485d10791da2db9e99dccc9"
+fix_commit = "2c9804b93a90930403e8278c716e72d97033e4b0"
+fix_pr = 8237
+source_files = ["scrapy/core/scheduler.py", "scrapy/pqueues.py"]
+test_files = ["tests/test_pqueues.py", "tests/test_scheduler.py"]
+hidden_tests = ["tests/test_pqueues.py", "tests/test_scheduler.py"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 2

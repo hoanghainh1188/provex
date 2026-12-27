@@ -18,6 +18,14 @@ pnpm install
 just check
 ```
 
+Tests of the engine that need a missing tool, Docker image or database skip themselves; CI runs the
+ones for the language profiles and PostgreSQL always. To run the database tests locally:
+
+```sh
+docker run -d --name provex-test-pg -e POSTGRES_PASSWORD=aegis -p 127.0.0.1:5432:5432 postgres:17
+AEGIS_TEST_DATABASE_URL=postgres://postgres:aegis@localhost:5432/postgres just check
+```
+
 ## Frozen areas
 
 Some parts of the two source projects are frozen: bug fixes and security patches only, no new

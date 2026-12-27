@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM jobs\n                     WHERE repo_id = $1 AND issue_ref = $2\n                       AND (status IN ('queued', 'running') OR outcome = 'awaiting_approval')\n                     ORDER BY parent_job_id NULLS FIRST, id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "060bd0d84356118ceea09cf0eb007c63909cc01185cce5ec0111144003d97c4e"
+}

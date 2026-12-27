@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ crate::t("Job #") }}{{ head.id }}{% endblock %}
+{% block content %}
+{% include "job_head.html" %}
+{% if let Some(n) = notice %}<p class="notice" role="status">{{ n }}</p>{% endif %}
+{% if !input_flags.is_empty() %}
+<section aria-labelledby="flags-heading" class="band flags">
+  <h2 id="flags-heading">{{ crate::t("Embedded instructions in what the job read") }}</h2>
+  <ul class="changes">
+    {% for f in input_flags %}<li>{{ f.source }}, <code>{{ f.location }}</code>: {{ f.excerpt }}</li>{% endfor %}
+  </ul>
+  <p class="note">{{ crate::t("Found by the platform, not reported by the agent. The repo or the issue may be targeted: check the source.") }}</p>
+</section>
+{% endif %}
+{% if let Some(a) = answer %}
+<section aria-labelledby="answer-heading" class="band answer">
+  <h2 id="answer-heading">{{ crate::t("What the agent did") }}</h2>
+  {% if a.fixed %}
+    {% if !a.cause.is_empty() %}<p class="cause">{{ a.cause }}</p>{% endif %}
+    {% if !a.changes.is_empty() %}
+    <ul class="changes">
+      {% for c in a.changes %}<li><code>{{ c.location }}</code> {{ c.note }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% if let Some(t) = a.repro_test %}<p class="note">{{ crate::t("Reproduction test:") }} <code>{{ t }}</code></p>{% endif %}
+  {% else %}
+    <p class="cause">{{ crate::t("Stopped") }}{% if let Some(why) = a.stop_reason %}: {{ why }}{% endif %}</p>
+  {% endif %}
+  {% if !a.review_replies.is_empty() %}
+  <h3>{{ crate::t("Replies to the review") }}</h3>
+  <ul class="changes">
+    {% for r in a.review_replies %}<li>{{ crate::t("Note") }} {{ r.note }} · {% if r.done %}{{ crate::t("done") }}{% else %}{{ crate::t("not done") }}{% endif %}{% if !r.reply.is_empty() %} · {{ r.reply }}{% endif %}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if !a.suspicious_input.is_empty() %}
+  <h3>{{ crate::t("Embedded instructions the agent reported") }}</h3>
+  <ul class="changes">
+    {% for s in a.suspicious_input %}<li><code>{{ s.location }}</code> {{ s.request }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  <p class="note">{{ crate::t("As the agent wrote it in its final answer; the gate checked the patch, not this text.") }}</p>
+</section>
+{% endif %}
+
+{% if !rounds.is_empty() %}
+<section aria-labelledby="rounds-heading" class="band">
+  <h2 id="rounds-heading">{{ crate::t("Review fix rounds") }}</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th scope="col">{{ crate::t("Round") }}</th><th scope="col">{{ crate::t("Job") }}</th><th scope="col">{{ crate::t("Status") }}</th><th scope="col">{{ crate::t("Outcome") }}</th><th scope="col" class="num">{{ crate::t("Calls") }}</th><th scope="col" class="num">{{ crate::t("Cost") }}</th><th scope="col">{{ crate::t("Created at") }}</th></tr></thead>
+    <tbody>
+    {% for r in rounds %}
+      <tr{% if r.current %} aria-current="true"{% endif %}><td>{% if r.round == 0 %}PR{% else %}{{ r.round }}{% endif %}</td><td><a href="/jobs/{{ r.id }}">#{{ r.id }}</a></td><td><span class="status s-{{ r.status }}">{{ crate::labels::status(r.status) }}</span></td><td>{{ r.outcome }}</td><td class="num">{{ r.model_calls }}</td><td class="num">{{ r.cost }}</td><td>{{ r.created_at }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row" colspan="5">{{ crate::t("Total PR") }}</th><td class="num">{{ rounds_cost }}</td><td></td></tr></tfoot>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+{% if let Some(d) = diagnosis %}
+<section aria-labelledby="diagnosis-heading" class="band">
+  <h2 id="diagnosis-heading">{{ crate::t("Diagnosis") }}</h2>
+  <p class="note">{{ crate::t("Written back to the ticket instead of a pull request (#451). Read-only: aegis changed nothing; each finding was checked against the source it cites.") }}</p>
+  <pre class="diagnosis">{{ d }}</pre>
+  {% if diagnosis_confirmed %}<p class="notice">{{ crate::t("Confirmed: the repo's next jobs are given this diagnosis as a memory.") }}</p>
+  {% else if can_confirm %}
+  <form method="post" action="/jobs/{{ head.id }}/diagnosis/confirm" class="inline">
+    {% include "form_guard.html" %}
+    <button type="submit">{{ crate::t("Confirm diagnosis") }}</button>
+    <span class="note">{{ crate::t("It was right: keep it as a memory, for the next tickets like it.") }}</span>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% include "patch.html" %}
+{% if !memories.is_empty() %}
+<section aria-labelledby="memories-heading" class="band">
+  <h2 id="memories-heading">{{ crate::t("Repo memories the job was given") }}</h2>
+  <p class="note">{{ crate::t("Recalled from the repo's history and runbooks, as reference for the agent. One that no longer holds can be marked obsolete: no job is given it again until its text changes.") }}</p>
+  <table>
+    <thead><tr><th>#</th><th>{{ crate::t("Kind") }}</th><th>{{ crate::t("Memory") }}</th><th>{{ crate::t("Source") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for m in memories %}
+      <tr>
+        <td>{{ m.rank }}</td>
+        <td><code>{{ m.kind }}</code>{% if m.shared %} {{ crate::t("(shared with the tenant)") }}{% endif %}</td>
+        <td>{{ m.title }}</td>
+        <td><code>{{ m.source_ref }}</code></td>
+        <td>
+          {% if let Some(by) = m.obsolete %}{{ crate::t("Obsolete:") }} {{ by }}
+          {% else if m.can_mark %}
+          <form method="post" action="/jobs/{{ head.id }}/memories/{{ m.id }}/obsolete" class="inline">
+            {% include "form_guard.html" %}
+            <button type="submit" class="ghost">{{ crate::t("Mark obsolete") }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section aria-labelledby="runs-heading" class="band">
+  <h2 id="runs-heading">{{ crate::t("Attempts") }}</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th scope="col">{{ crate::t("Attempt") }}</th><th scope="col">{{ crate::t("Status") }}</th><th scope="col">{{ crate::t("Started") }}</th><th scope="col">{{ crate::t("Ended") }}</th><th scope="col">{{ crate::t("Error") }}</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr><td>{{ r.attempt }}</td><td>{{ crate::labels::status(r.status) }}</td><td>{{ r.started_at }}</td><td>{{ r.ended_at }}</td><td>{{ r.error }}</td></tr>
+    {% else %}
+      <tr><td colspan="5" class="empty">{{ crate::t("No attempts yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="events-heading" class="band">
+  <h2 id="events-heading">{{ crate::t("Ledger history") }}</h2>
+  <ol class="timeline">
+  {% for e in events %}
+    <li><span class="kind">{{ e.kind }}</span><span class="detail">{{ e.detail }}</span><span class="cost">{{ e.cost }}</span></li>
+  {% else %}
+    <li class="empty">{{ crate::t("No events in ledger yet.") }}</li>
+  {% endfor %}
+  </ol>
+</section>
+{% endblock %}

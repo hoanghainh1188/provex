@@ -1,0 +1,21 @@
+# v4.6.6: a union whose array option exceeds .max() now reports invalid_union instead of too_big
+id = "zod-6659"
+language = "typescript"
+repo = "colinhacks/zod"
+issue = 6659
+url = "https://github.com/colinhacks/zod/issues/6659"
+title = "v4.6.6: a union whose array option exceeds .max() now reports invalid_union instead of too_big"
+closed_at = "2026-10-13T18:16:30Z"
+labels = []
+base_commit = "40a5dba080b065cc430e5b0e64a8058d68c1660d"
+fix_commit = "680d19f7d1e042e55934209caeb79bc843b94f44"
+fix_pr = 6662
+source_files = ["packages/zod/src/v4/core/schemas.ts"]
+test_files = ["packages/zod/src/v4/classic/tests/union.test.ts"]
+hidden_tests = ["packages/zod/src/v4/classic/tests/union.test.ts"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 7

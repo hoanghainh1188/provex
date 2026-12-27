@@ -1,0 +1,22 @@
+# Engine.Run starts an HTTP server without default timeouts
+id = "gin-4760"
+language = "go"
+repo = "gin-gonic/gin"
+issue = 4760
+url = "https://github.com/gin-gonic/gin/issues/4760"
+title = "Engine.Run starts an HTTP server without default timeouts"
+closed_at = "2026-09-19T06:41:54Z"
+labels = ["type/bug"]
+base_commit = "8ad9f9cbeab45887327608f393bb614187e06099"
+fix_commit = "d8f2d588d7573b3438cfc95b7a47f9ec8966273c"
+fix_pr = 4800
+source_files = ["gin.go"]
+test_files = ["gin_test.go"]
+hidden_tests = ["TestReadHeaderTimeoutDefault", "TestReadHeaderTimeoutCustom", "TestReadHeaderTimeoutZeroFallsBackToDefault"]
+upstream_bound = "Tests compile against new identifiers (defaultReadHeaderTimeout, Engine.ReadHeaderTimeout, getReadHeaderTimeout) that the issue does not name."
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 11

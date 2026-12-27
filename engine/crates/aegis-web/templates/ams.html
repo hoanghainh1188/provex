@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}{{ crate::t("AMS report") }}{% endblock %}
+{% block content %}
+<section class="hero" aria-labelledby="ams-heading">
+  <p class="eyebrow">{{ crate::t("Ledger · jobs created this month") }}</p>
+  <h1 id="ams-heading">{{ crate::t("AMS report") }}</h1>
+  <p class="note">{{ crate::t("By contract and SLA level (#526). MTTR runs from the ticket coming in to the end of its job's last run, for the jobs that ended with a result. On time: of those with an SLA deadline, the ones that ended by it. Triage: resolved by a diagnosis on the ticket, with no PR.") }}</p>
+</section>
+
+<section aria-labelledby="sla-heading" class="band">
+  <h2 id="sla-heading">{{ crate::t("MTTR and SLA") }}</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th scope="col">{{ crate::t("Contract") }}</th><th scope="col">{{ crate::t("Level") }}</th><th scope="col" class="num">{{ crate::t("Done") }}</th><th scope="col" class="num">MTTR</th><th scope="col" class="num">{{ crate::t("On time") }}</th><th scope="col" class="num">{{ crate::t("Open, overdue") }}</th><th scope="col" class="num">{{ crate::t("Triage") }}</th><th scope="col" class="num">PR</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr{% if r.total %} class="total"{% endif %}>
+        <th scope="row">{{ r.tenant }}</th>
+        <td>{{ r.priority }}</td>
+        <td class="num">{{ r.done }}</td>
+        <td class="num">{{ r.mttr }}</td>
+        <td class="num">{{ r.on_time }}</td>
+        <td class="num{% if r.overdue_open > 0 %} bad{% endif %}">{{ r.overdue_open }}</td>
+        <td class="num">{{ r.triage }}</td>
+        <td class="num">{{ r.prs }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="empty">{{ crate::t("No job created this month yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="cost-heading" class="band">
+  <h2 id="cost-heading">{{ crate::t("Cost per contract") }}</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th scope="col">{{ crate::t("Contract") }}</th><th scope="col" class="num">{{ crate::t("Spent this month") }}</th><th scope="col" class="num">{{ crate::t("Monthly cap") }}</th></tr></thead>
+    <tbody>
+    {% for c in contracts %}
+      <tr>
+        <th scope="row">{{ c.tenant }}</th>
+        <td class="num{% if !c.state.is_empty() %} {{ c.state }}{% endif %}">{{ c.spent }}
+          {%- if c.state == "warn" %} <span class="hint">{{ crate::t("near cap") }}</span>
+          {%- else if c.state == "spent" %} <span class="hint">{{ crate::t("cap reached") }}</span>{% endif %}</td>
+        <td class="num">{{ c.cap }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="eol-heading" class="band">
+  <h2 id="eol-heading">{{ crate::t("Runtime and framework EOL") }}</h2>
+  <p class="note">{{ crate::t("Components already past EOL or expiring within the configured warning window, grouped by contract and repository. Major runtime upgrades require explicit approval.") }} ({{ eol_warn_days }}d)</p>
+  <div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">{{ crate::t("Contract") }}</th>
+        <th scope="col">{{ crate::t("Repo") }}</th>
+        <th scope="col">{{ crate::t("Component") }}</th>
+        <th scope="col">{{ crate::t("Current") }}</th>
+        <th scope="col">{{ crate::t("EOL date") }}</th>
+        <th scope="col">{{ crate::t("Target") }}</th>
+        <th scope="col">{{ crate::t("Upgrade") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for e in eol_rows %}
+      <tr>
+        <th scope="row">{{ e.tenant }}</th>
+        <td>{{ e.repo_slug }}</td>
+        <td>{{ e.product }} <span class="note">({{ e.kind }})</span></td>
+        <td><code>{{ e.version }}</code> <span class="note">{{ e.source }}</span></td>
+        <td class="{% if e.expired %}bad{% else %}warn{% endif %}">{{ e.eol_date }} · {{ e.status_label }}</td>
+        <td>{% if !e.recommended_version.is_empty() %}<code>{{ e.recommended_version }}</code>{% else %}—{% endif %}</td>
+        <td>
+          {% if e.can_upgrade %}
+          <form method="post" action="/eol/upgrade">
+            <input type="hidden" name="repo_id" value="{{ e.repo_id }}">
+            <input type="hidden" name="product" value="{{ e.product }}">
+            <input type="hidden" name="cycle" value="{{ e.cycle }}">
+            <input type="hidden" name="package" value="{{ e.package }}">
+            <input type="hidden" name="version" value="{{ e.recommended_version }}">
+            <input type="hidden" name="kind" value="{{ e.kind }}">
+            <input type="hidden" name="is_major" value="{{ e.is_major }}">
+            {% if e.requires_approval %}
+            <label><input type="checkbox" name="approve_major" value="true" required> {{ crate::t("Approve major runtime upgrade") }}</label>
+            {% else if e.is_major %}
+            <label><input type="checkbox" name="approve_major" value="true"> {{ crate::t("Approve major upgrade") }}</label>
+            {% endif %}
+            {% if e.is_major %}
+            {% if e.recipes.is_empty() %}
+            <p class="note">{{ crate::t("No upgrade recipe is approved for this repo: an approved major upgrade is refused.") }}</p>
+            {% else %}
+            <label>{{ crate::t("Upgrade recipe") }}
+              <select name="recipe">
+                {% for r in e.recipes %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+              </select>
+            </label>
+            {% endif %}
+            {% endif %}
+            <button type="submit">{{ crate::t("Create upgrade job") }}</button>
+          </form>
+          {% else %}
+          —
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="empty">{{ crate::t("No expired or expiring runtime/framework found.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

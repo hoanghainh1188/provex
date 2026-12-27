@@ -1,0 +1,21 @@
+# Hanging-indent styling not applying to bibliography formats correctly
+id = "typst-2639"
+language = "rust"
+repo = "typst/typst"
+issue = 2639
+url = "https://github.com/typst/typst/issues/2639"
+title = "Hanging-indent styling not applying to bibliography formats correctly"
+closed_at = "2026-10-09T16:09:33Z"
+labels = ["bug", "bibliography"]
+base_commit = "3fe9fc05a7eb377521740dac83923ef07b2fed62"
+fix_commit = "d7dfb34ae79689ed78857ab38a3f6a24a1747770"
+fix_pr = 8712
+source_files = ["crates/typst-layout/src/rules.rs", "crates/typst-library/src/model/bibliography.rs"]
+test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/bibliography-hanging-indent.png", "tests/ref/svg/hashes.txt", "tests/suite/model/bibliography.typ"]
+hidden_tests = ["bibliography-hanging-indent"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 88

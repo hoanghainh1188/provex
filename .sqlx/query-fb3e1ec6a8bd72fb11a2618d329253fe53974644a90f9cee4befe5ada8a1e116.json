@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT approved_by, approved_at, delivery_mode FROM job_approvals WHERE job_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "approved_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "job_approvals",
+            "name": "approved_by"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "approved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "job_approvals",
+            "name": "approved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "delivery_mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "job_approvals",
+            "name": "delivery_mode"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "fb3e1ec6a8bd72fb11a2618d329253fe53974644a90f9cee4befe5ada8a1e116"
+}

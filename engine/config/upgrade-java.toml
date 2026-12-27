@@ -1,0 +1,152 @@
+# Live run of the upgrade lane (#735, ADR 0020): Spring Boot 2 -> 3 on
+# Spring PetClinic and spring-petclinic-rest, one branch per case with the
+# platform's pre-pass committed as the base, but for `pc-01` and `rest-01`,
+# which the platform's recipes below upgrade (#753, #754). Built by
+# `scripts/eval/upgrade_repos.py`. Same models and budget as poc.toml
+# (ADR 0005).
+
+[provider]
+kind = "claude_api"
+api_key_env = "ANTHROPIC_API_KEY"
+
+[models.light]
+id = "claude-haiku-5-5"
+
+[models.core]
+id = "claude-sonnet-5-5"
+
+[models.expert]
+id = "claude-opus-5-5"
+effort = "high"
+
+[run]
+state_dir = ".workspace/state"
+pricing = "config/pricing.toml"
+step_timeout_s = 1800
+# On the machine, as the data pipeline runs: the gate uses the PATH
+# `aegis-local` runs with; see eval/upgrade/README.md.
+sandbox = false
+
+[budget]
+max_cost_usd = 4.0
+
+[codebase_memory]
+program = "codebase-memory-mcp"
+args = ["--ui=false"]
+env = [["HOME", "{index_dir}"]]
+
+[repo]
+path = ".workspace/repos/upgrade-java"
+language = "java"
+base = "main"
+key = "upgrade-java"
+# The hidden check: the reference migration's tests put back, then all of
+# them.
+hidden_test = ["mvn", "-B", "-o", "-q", "test"]
+conventions = """
+- A Spring Boot application built with Maven (Java 17). The platform has
+  just upgraded it to Spring Boot 3: `pom.xml` holds the versions it chose.
+  Do not edit `pom.xml`; adapt the code to the new versions.
+- Spring Boot 3 is on Jakarta EE 10: `javax.persistence`, `javax.validation`,
+  `javax.servlet`, `javax.annotation`, `javax.transaction` and
+  `javax.xml.bind` are `jakarta.*` there. `javax.sql` and other JDK packages
+  stay `javax`.
+- A regression test you add is named as `Class#method` or `Class`, as
+  surefire's `-Dtest` takes it.
+"""
+
+# The approved pre-passes of the cases that run as upgrade jobs (#753,
+# #754, ADR 0020). The platform makes the bumps (the Spring Boot parent, a
+# property-managed version) itself, then runs the command for the rest; the
+# gate then holds the patch to the `pom.xml` they write.
+#
+# `pc-01-boot3-jakarta`: PetClinic's `pom.xml` to the Spring Boot 3.0
+# parent, Java 17 and the coordinates that moved.
+[[repo.upgrade_recipes]]
+name = "petclinic-boot3-pom"
+version = "1"
+bumps = [
+    { kind = "maven-parent", to = "3.0.13" },
+    { kind = "maven-property", name = "java.version", to = "17" },
+]
+command = ["python3", "-I", "-c", '''
+import pathlib
+pom = pathlib.Path("pom.xml")
+text = pom.read_text()
+edits = [
+    ("<artifactId>spring-petclinic</artifactId>\n  <version>2.7.3</version>",
+     "<artifactId>spring-petclinic</artifactId>\n  <version>3.0.0-SNAPSHOT</version>"),
+    ("    <dependency>\n      <groupId>com.h2database</groupId>",
+     "    <dependency>\n      <groupId>jakarta.xml.bind</groupId>\n"
+     "      <artifactId>jakarta.xml.bind-api</artifactId>\n    </dependency>\n"
+     "    <dependency>\n      <groupId>com.h2database</groupId>"),
+    ("<groupId>mysql</groupId>\n      <artifactId>mysql-connector-java</artifactId>",
+     "<groupId>com.mysql</groupId>\n      <artifactId>mysql-connector-j</artifactId>"),
+    ("<artifactId>ehcache</artifactId>\n    </dependency>",
+     "<artifactId>ehcache</artifactId>\n      <classifier>jakarta</classifier>\n    </dependency>"),
+]
+for old, new in edits:
+    if text.count(old) != 1:
+        raise SystemExit(f"pom.xml: expected one {old!r}")
+    text = text.replace(old, new)
+pom.write_text(text)
+''']
+
+# `rest-01-boot3-tail`: spring-petclinic-rest's `pom.xml` to Spring Boot
+# 3.0.2 and the springdoc and OpenAPI generator releases for it, then the
+# Jakarta EE package rename of OpenRewrite.
+[[repo.upgrade_recipes]]
+name = "petclinic-rest-boot3"
+version = "3.0.2"
+bumps = [
+    { kind = "maven-parent", to = "3.0.2" },
+    { kind = "maven-property", name = "springdoc-openapi-ui.version", to = "2.0.2" },
+    { kind = "maven-property", name = "openapi-generator-maven-plugin.version", to = "6.3.0" },
+]
+command = ["python3", "-I", "-c", '''
+import pathlib, re
+pom = pathlib.Path("pom.xml")
+text = pom.read_text()
+edits = [
+    ("<artifactId>spring-petclinic-rest</artifactId>\n    <version>2.6.2</version>",
+     "<artifactId>spring-petclinic-rest</artifactId>\n    <version>3.0.2</version>"),
+    ("    <dependencies>\n        <dependency>\n            <groupId>org.springframework.boot</groupId>\n"
+     "            <artifactId>spring-boot-starter-actuator</artifactId>",
+     "    <dependencies>\n        <dependency>\n            <groupId>org.springframework.boot</groupId>\n"
+     "            <artifactId>spring-boot-starter-tomcat</artifactId>\n            <scope>provided</scope>\n"
+     "        </dependency>\n        <dependency>\n            <groupId>org.springframework.boot</groupId>\n"
+     "            <artifactId>spring-boot-starter-actuator</artifactId>"),
+    ("<artifactId>springdoc-openapi-ui</artifactId>",
+     "<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>"),
+    ("<java8>true</java8>", "<useSpringBoot3>true</useSpringBoot3>"),
+]
+for old, new in edits:
+    if text.count(old) != 1:
+        raise SystemExit(f"pom.xml: expected one {old!r}")
+    text = text.replace(old, new)
+pom.write_text(text)
+# OpenRewrite's Jakarta EE 9 package rename.
+jakarta = re.compile(r"\bjavax\.(persistence|validation|servlet|annotation|transaction|xml\.bind)\b")
+for path in sorted(pathlib.Path(".").rglob("*.java")):
+    old = path.read_text()
+    new = jakarta.sub(r"jakarta.\1", old)
+    if new != old:
+        path.write_text(new)
+''']
+
+[repo.overrides]
+# osv-scanner is not on this machine.
+audit = false
+
+[repo.overrides.gate]
+coverage = false
+
+# Never reached: eval runs use --no-pr.
+[repo.fork]
+owner = "hoanghainh1188"
+name = "upgrade-java"
+token_env = "GITHUB_TOKEN"
+
+[identity]
+name = "aegis-bot"
+email = "aegis-bot@users.noreply.github.com"

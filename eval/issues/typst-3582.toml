@@ -1,0 +1,21 @@
+# Footnote in text after heading can cause orphan
+id = "typst-3582"
+language = "rust"
+repo = "typst/typst"
+issue = 3582
+url = "https://github.com/typst/typst/issues/3582"
+title = "Footnote in text after heading can cause orphan"
+closed_at = "2026-07-13T08:09:00Z"
+labels = ["bug", "layout"]
+base_commit = "921bb8318a54caf152acea6554d229f5596eb4a0"
+fix_commit = "4eee706a7374b7c4945e94155f6e0be102f3992f"
+fix_pr = 8592
+source_files = ["crates/typst-layout/src/flow/distribute.rs"]
+test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/flow-heading-no-orphan-with-footnote.png", "tests/ref/render/flow-heading-orphan-forced-with-footnote.png", "tests/ref/svg/hashes.txt", "tests/suite/layout/flow/orphan.typ"]
+hidden_tests = ["flow-heading-no-orphan-with-footnote", "flow-heading-orphan-forced-with-footnote"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 68

@@ -1,0 +1,479 @@
+/* aegis dashboard on the Bright Blue Base design system (#789): its colour
+   tokens, light and dark, under their shadcn names, and its two families,
+   served from /static/fonts because the CSP loads nothing from elsewhere.
+   The older names below are aliases, so each component can move to the
+   design system on its own. Colour only for meaning (pass / fail against
+   the ADR 0005 thresholds), never as the only sign of it. */
+
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 400; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-400-vietnamese.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 400; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-400-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 400; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-400-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 500; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-500-vietnamese.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 500; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-500-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 500; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-500-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 600; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-600-vietnamese.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 600; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-600-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 600; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-600-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 700; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-700-vietnamese.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 700; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-700-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Be Vietnam Pro"; font-style: normal; font-weight: 700; font-display: swap; src: url("/static/fonts/be-vietnam-pro-v12-700-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 700; font-display: swap; src: url("/static/fonts/bricolage-grotesque-v10-700-vietnamese.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 700; font-display: swap; src: url("/static/fonts/bricolage-grotesque-v10-700-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 700; font-display: swap; src: url("/static/fonts/bricolage-grotesque-v10-700-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+  color-scheme: light dark;
+
+  /* Bright Blue Base, light theme. */
+  --background: #F7F9FF;
+  --foreground: #0F1A33;
+  --card: #FFFFFF;
+  --card-foreground: #0F1A33;
+  --primary: #1D5BFF;
+  --primary-foreground: #FFFFFF;
+  --secondary: #EEF3FF;
+  --secondary-foreground: #0F1A33;
+  --muted: #EEF3FF;
+  --muted-foreground: #55607A;
+  --accent-bg: #E3ECFF; /* shadcn's `accent`: the name below is ours */
+  --accent-foreground: #0F1A33;
+  --destructive: #C8262D;
+  --destructive-foreground: #FFFFFF;
+  --border: #E1E7F5;
+  --input: #E1E7F5;
+  --ring: var(--primary);
+  --success: #12805C;
+  --warning: #A65B00;
+  --chart-1: #1D5BFF;
+  --chart-2: #E0245E;
+  --chart-3: #D4F53C;
+  --chart-4: #12805C;
+  --chart-5: #A65B00;
+
+  --font-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+
+  /* The names the rules still use, as aliases of the design system's. A
+     wash is a pale tint of its colour; text on it is the foreground, as the
+     semantic colours keep 4.5:1 only on the background and on cards. */
+  --paper: var(--background);
+  --surface: var(--card);
+  --ink: var(--foreground);
+  --ink-soft: var(--muted-foreground);
+  --rule: var(--border);
+  --rule-strong: var(--foreground);
+  --pass: var(--success);
+  --pass-wash: color-mix(in srgb, var(--success) 12%, var(--card));
+  --fail: var(--destructive);
+  --fail-wash: color-mix(in srgb, var(--destructive) 12%, var(--card));
+  --warn: var(--warning);
+  --warn-wash: color-mix(in srgb, var(--warning) 12%, var(--card));
+  --accent: var(--primary);
+  --track: var(--muted);
+
+  --font-text: var(--font-body);
+  --font-num: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --text-base: clamp(0.94rem, 0.9rem + 0.2vw, 1rem);
+  --text-small: 0.82rem;
+  /* Bright Blue Base spacing (#795): only these steps. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-section: var(--space-10);
+  --duration-fast: 120ms;
+
+  /* Bright Blue Base controls (#791). */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+  --control-height: 44px;
+  --control-height-sm: 36px;
+  --control-pad: 1.25rem;
+  --control-pad-sm: 1rem;
+  --press: 120ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Bright Blue Base, dark theme. */
+    --background: #0B1224;
+    --foreground: #F2F5FF;
+    --card: #131C33;
+    --card-foreground: #F2F5FF;
+    --primary: #6A93FF;
+    --primary-foreground: #0B1224;
+    --secondary: #1B2644;
+    --secondary-foreground: #F2F5FF;
+    --muted: #1B2644;
+    --muted-foreground: #A6B0CC;
+    --accent-bg: #1A2B5C;
+    --accent-foreground: #F2F5FF;
+    --destructive: #FF6B70;
+    --destructive-foreground: #0B1224;
+    --border: #2A3657;
+    --input: #2A3657;
+    --success: #3FD39A;
+    --warning: #FFB547;
+    --chart-1: #6A93FF;
+    --chart-2: #FF6B95;
+    --chart-3: #DDF95E;
+    --chart-4: #3FD39A;
+    --chart-5: #FFB547;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--text-base)/1.5 var(--font-text);
+}
+
+a { color: var(--accent); text-underline-offset: 0.2em; }
+a:hover { text-decoration-thickness: 2px; }
+/* One focus ring for whatever takes the keyboard (#791): links, buttons,
+   fields, textareas, summaries, anything with a tabindex. */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+code, .ref { font-family: var(--font-num); font-size: 0.92em; }
+.eyebrow .ref { text-transform: none; letter-spacing: 0; }
+
+.masthead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4) clamp(1rem, 4vw, 3rem);
+  border-bottom: 1px solid var(--border);
+}
+.brand { color: var(--ink); font-weight: 800; letter-spacing: -0.02em; text-decoration: none; font-size: 1.2rem; }
+.brand span { color: var(--ink-soft); font-weight: 400; margin-left: 0.15em; }
+.masthead nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); }
+.masthead nav a { color: var(--ink); text-decoration: none; font-weight: 600; }
+.masthead nav a:hover { color: var(--accent); }
+.masthead .session { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; min-width: 0; }
+.masthead .who { color: var(--ink-soft); font-size: var(--text-small); overflow-wrap: anywhere; }
+/* The language switch (#590): quiet, each language in its own name; the
+   current one is plain text, the others links. */
+.masthead nav.lang { gap: var(--space-1) var(--space-2); font-size: var(--text-small); }
+.masthead nav.lang a, .masthead nav.lang [aria-current] { display: inline-flex; align-items: center; min-height: 44px; }
+.masthead nav.lang a { font-weight: 400; color: var(--ink-soft); }
+.masthead nav.lang a:hover, .masthead nav.lang a:focus-visible { color: var(--accent); }
+.masthead nav.lang [aria-current] { font-weight: 700; color: var(--ink); }
+/* Japanese pages read in a Japanese face where the system has one: Be
+   Vietnam Pro and Bricolage Grotesque have no kana or kanji. */
+:root:lang(ja) {
+  --font-text: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo",
+    "Noto Sans JP", var(--font-body);
+  --font-display: var(--font-text);
+}
+
+/* Narrow screens (#365): the nav takes a row of its own so no link is pushed
+   off the edge; rows keep the source order, so Tab order matches the eye. */
+@media (max-width: 40rem) {
+  .masthead { padding-block: var(--space-2); gap: 0 var(--space-4); align-items: center; }
+  .masthead nav { flex-basis: 100%; gap: 0 var(--space-4); }
+  /* A link a thumb can hit (#795): 44px tall. */
+  .masthead nav a { display: inline-flex; align-items: center; min-height: 44px; }
+  /* Language and account share the last row (#799); the e-mail, which the
+     sign-out button already belongs to, gives way. */
+  .masthead nav.lang { flex-basis: auto; }
+  .masthead .session { margin-left: auto; flex-wrap: nowrap; }
+  .masthead .who { display: none; }
+}
+
+main { padding: var(--space-6) clamp(1rem, 4vw, 3rem) var(--space-section); max-width: 90rem; }
+
+/* Bright Blue Base type (#793): headings in the display face, sentence
+   case as written; the eyebrow is a caption. */
+h1 { font: 700 28px/34px var(--font-display); letter-spacing: -0.01em; margin: 0 0 var(--space-4); }
+h2 { font: 700 22px/28px var(--font-display); margin: 0 0 var(--space-2); }
+.eyebrow { color: var(--ink-soft); font: 500 12px/16px var(--font-text); margin: 0 0 var(--space-2); }
+.note { color: var(--ink-soft); font-size: var(--text-small); max-width: 60ch; }
+
+/* The screen's one display-xl: the hero's number. */
+.hero h1 strong { font: 700 48px/52px var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; display: block; }
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  border-top: 1px solid var(--border);
+  margin: var(--space-6) 0 var(--space-4);
+}
+.figures div { padding: var(--space-4) var(--space-4) var(--space-4) 0; border-bottom: 1px solid var(--rule); }
+.figures dt { font-size: var(--text-small); color: var(--ink-soft); }
+.figures dd { margin: 0; font: 600 1.6rem/1.2 var(--font-num); }
+.figures dd.threshold { font: var(--text-small) var(--font-text); color: var(--ink-soft); }
+
+.band { margin-top: var(--space-section); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.band-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+
+.scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+table { border-collapse: collapse; width: 100%; font-size: var(--text-small); }
+th, td { padding: var(--space-2) var(--space-4); text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+thead th { font-weight: 600; color: var(--ink-soft); white-space: nowrap; border-bottom: 1px solid var(--border); }
+tbody tr:last-child > * { border-bottom: 0; }
+tbody tr:hover { background: var(--paper); }
+.num { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Headers are words, in the text face even over a number column (#798).
+   From a laptop's width up they wrap, so a wide KPI table fits its card;
+   below it the table scrolls and they stay on one line. What a row is
+   named by, a repo slug, a week or a time, never breaks. */
+thead th.num { font-family: var(--font-text); }
+@media (min-width: 1024px) {
+  thead th, thead th.num { white-space: normal; vertical-align: bottom; }
+}
+table.kpi tbody th, td.slug, td.when { white-space: nowrap; }
+/* On a wash the text stays the foreground: the semantic colours keep
+   4.5:1 on the background and on cards only. The verdict says the rest. */
+td.ok { background: var(--pass-wash); }
+td.bad { background: var(--fail-wash); }
+td.warn { background: var(--warn-wash); }
+td.spent { background: var(--fail-wash); }
+td .hint { font: var(--text-small) var(--font-text); color: var(--ink-soft); }
+dd.ok, strong.ok { color: var(--pass); }
+dd.bad, strong.bad { color: var(--fail); }
+/* A KPI against its threshold (#789): an icon beside the colour, and words
+   for a screen reader, so the verdict never rests on colour alone. */
+.verdict { display: inline-flex; vertical-align: -0.12em; margin-left: var(--space-1); }
+.verdict svg { width: 0.95em; height: 0.95em; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+td.ok .verdict, .ok > .verdict { color: var(--pass); }
+td.bad .verdict, .bad > .verdict { color: var(--fail); }
+/* The issue named on the jobs form (#564), or why it is not. */
+.issue-preview { flex-basis: 100%; margin: 0; font-size: var(--text-small); min-height: 1.4em; }
+.issue-preview .ok { color: var(--pass); }
+.issue-preview .bad { color: var(--fail); }
+dd.warn { color: var(--warn); }
+/* The link to change a repo's cap, beside its name (#372). */
+.budget a.change { display: block; font-size: var(--text-small); font-weight: 400; }
+/* Bright Blue Base EmptyState (#795): centred, roomy, quiet. */
+.empty {
+  color: var(--muted-foreground);
+  text-align: center;
+}
+td.empty { padding: var(--space-8) var(--space-6); }
+td.empty p { max-width: 280px; margin: 0 auto; }
+.empty .button { margin-top: var(--space-3); }
+li.empty { padding: var(--space-8) var(--space-6); display: block; }
+
+.bars { width: min(100%, 26rem); height: auto; }
+.bars .label, .bars .tick { font: 500 12px var(--font-text); font-variant-numeric: tabular-nums; fill: var(--muted-foreground); }
+.bars .tick { text-anchor: middle; }
+.bars .track { fill: var(--track); }
+/* A bar with no verdict is chart-1 (#795); pass and fail keep their
+   meaning colours. */
+.bars .bar { fill: var(--chart-1); }
+.bars .bar.ok { fill: var(--pass); }
+.bars .bar.bad { fill: var(--fail); }
+.bars .threshold { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 2; }
+
+.spend { width: 8rem; height: 0.9rem; display: block; }
+.spend .track { fill: var(--track); }
+.spend .bar { fill: var(--chart-1); }
+.spend .bar.ok { fill: var(--pass); }
+.spend .bar.warn { fill: var(--warn); }
+.spend .bar.bad { fill: var(--fail); }
+.spend .threshold { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 2 2; }
+
+/* Bright Blue Base Badge (#793): a pill whose word is the signal; the
+   colour of a finished job's word repeats it. */
+.status, .check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--foreground);
+  font: 600 12px/16px var(--font-text);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.s-done, .check.pass { color: var(--success); }
+.s-failed, .s-cancelled, .check.fail { color: var(--destructive); }
+.s-running { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
+.s-queued, .check.skip { color: var(--muted-foreground); }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0; margin: 0 0 var(--space-4); border-top: 1px solid var(--rule); }
+.facts div { padding: var(--space-2) var(--space-4) var(--space-2) 0; border-bottom: 1px solid var(--rule); }
+.facts dt { font-size: var(--text-small); color: var(--ink-soft); }
+.facts dd { margin: 0; font-family: var(--font-num); overflow-wrap: anywhere; }
+
+.timeline { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); }
+.timeline li { display: grid; grid-template-columns: 9rem 1fr auto; gap: var(--space-4); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--rule); font-size: var(--text-small); }
+.timeline .kind { font-weight: 600; }
+.timeline .detail { font-family: var(--font-num); overflow-wrap: anywhere; }
+.timeline .cost { font-family: var(--font-num); color: var(--ink-soft); }
+
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); margin-bottom: var(--space-4); }
+/* Bright Blue Base Input and Label (#791): the label above the field, the
+   field 44px with 16px text so a phone does not zoom in. */
+label { display: grid; gap: 6px; font: 600 14px/20px var(--font-text); color: var(--foreground); }
+select, textarea,
+input:is([type="text"], [type="number"], [type="date"], [type="password"], [type="email"], [type="url"], [type="search"]) {
+  font: 400 16px/24px var(--font-text);
+  color: var(--card-foreground);
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  padding: 0 0.75rem;
+  box-sizing: border-box;
+}
+select, input:not([type="checkbox"], [type="radio"], [type="hidden"]) { min-height: var(--control-height); }
+textarea { padding: 0.625rem 0.75rem; }
+::placeholder { color: var(--muted-foreground); opacity: 1; }
+:is(select, textarea, input):focus-visible { border-color: var(--ring); }
+:is(select, textarea, input)[aria-invalid="true"] { border-color: var(--destructive); }
+:is(select, textarea, input):disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Bright Blue Base Button (#791). A plain button is the default variant,
+   `.ghost` the outline one, `.danger` the destructive one; in a table cell
+   or the masthead a button takes the small size. */
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--control-height);
+  padding: 0 var(--control-pad);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 600 14px/20px var(--font-text);
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform var(--press) ease, background-color var(--press) ease;
+}
+button:hover, .button:hover { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); }
+button:active, .button:active { transform: scale(0.97); }
+.button.ghost, button.ghost { background: var(--card); color: var(--foreground); border-color: var(--border); }
+.button.ghost:hover, button.ghost:hover { background: var(--accent-bg); color: var(--accent-foreground); }
+button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+td button, td .button, .masthead button { min-height: var(--control-height-sm); padding: 0 var(--control-pad-sm); }
+
+.review form { display: grid; gap: var(--space-6); max-width: 32rem; margin-top: var(--space-6); }
+fieldset { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-5); margin: 0; display: grid; gap: var(--space-2); }
+legend { font-weight: 700; padding: 0 var(--space-2); }
+label.choice { display: flex; gap: var(--space-2); align-items: center; font-weight: 400; font-size: var(--text-base); }
+input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); width: 1.1rem; height: 1.1rem; }
+
+.notice { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-5); }
+.notice.bad { border-color: var(--destructive); background: var(--fail-wash); }
+/* Every agent paused (#510): on every page, under the masthead. */
+.halted { border-bottom: 1px solid var(--destructive); background: var(--fail-wash); color: var(--foreground); padding: var(--space-4) clamp(1rem, 4vw, 3rem); }
+.halted p { margin: 0; max-width: 90rem; }
+.halted a { color: inherit; font-weight: 600; }
+.pager { margin-top: var(--space-4); }
+
+@media (max-width: 40rem) {
+  .timeline li { grid-template-columns: 1fr; gap: var(--space-1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* Bright Blue Base Skeleton (#795): while a filter or the next page
+   reloads the jobs table, its rows pulse; the live poll does not. */
+#jobs-table.htmx-request tbody { animation: skeleton-pulse 1.4s ease-in-out infinite; }
+#jobs-table.htmx-request { cursor: progress; }
+@keyframes skeleton-pulse { 50% { opacity: 0.55; } }
+
+/* Personal tokens (#231). */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+form.inline { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; }
+/* A long option never widens the page (#376). */
+form.inline label { min-width: 0; max-width: 100%; }
+form.inline select { max-width: 100%; }
+pre.token { overflow-x: auto; user-select: all; }
+
+/* Job actions (#309): a disclosure opens each form, no script. */
+details.create, details.confirm { margin: var(--space-4) 0; }
+/* One primary action per view (#799): the job buttons share a row, the
+   first primary, the rest ghost. An open form takes the whole row. */
+.actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); margin: var(--space-4) 0; }
+.actions > details.create { margin: 0; }
+.actions > details.create[open] { flex-basis: 100%; }
+details.create > summary, details.confirm > summary { list-style: none; }
+details.create > summary::-webkit-details-marker, details.confirm > summary::-webkit-details-marker { display: none; }
+details[open] > summary { margin-bottom: var(--space-4); }
+details.create form, details.confirm form { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-5); }
+button.danger { background: var(--destructive); color: var(--destructive-foreground); }
+button.danger:hover { background: color-mix(in srgb, var(--destructive) 88%, var(--foreground)); }
+
+/* What a job works on and what the agent did (#316). */
+.job-title { font-size: 1.1rem; margin: 0 0 var(--space-4); max-width: 70ch; }
+td .job-title { display: block; font-size: var(--text-small); color: var(--ink-soft); margin: var(--space-1) 0 0; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.answer .cause { max-width: 70ch; }
+.answer .changes { padding-left: 1.2rem; max-width: 70ch; }
+.answer .changes li { margin-bottom: var(--space-2); }
+
+/* The PR's patch (#312): one disclosure per file, lines coloured by kind. */
+.patch details.file { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); margin: var(--space-2) 0; overflow: hidden; }
+.patch details.file > summary { cursor: pointer; padding: var(--space-2) var(--space-4); display: flex; justify-content: space-between; gap: var(--space-4); }
+.patch .counts { font-family: var(--font-num); font-size: var(--text-small); }
+.patch .plus { color: var(--pass); }
+.patch .minus { color: var(--fail); }
+pre.diff { margin: 0; padding: var(--space-2) 0; overflow-x: auto; font: 0.8rem/1.45 var(--font-num); border-top: 1px solid var(--rule); }
+pre.diff > span { display: block; padding: 0 var(--space-4); white-space: pre; }
+pre.diff .add { background: var(--pass-wash); }
+pre.diff .del { background: var(--fail-wash); }
+pre.diff .hunk { color: var(--accent); }
+pre.diff .meta { color: var(--ink-soft); }
+
+/* Admin pages (#329). */
+.band form.inline { margin-bottom: var(--space-4); }
+
+/* Adding and changing repos (#330). */
+.repo-form form { display: grid; gap: var(--space-6); max-width: 48rem; margin-top: var(--space-6); }
+.repo-form .row { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.repo-form .row label { flex: 1 1 10rem; }
+.repo-form label .note { font-weight: 400; }
+textarea { width: 100%; }
+textarea.code, pre.log { font: 0.85rem/1.45 var(--font-num); }
+pre.log { margin: 0; padding: var(--space-4); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md); overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.clone-state { margin: 0 0 var(--space-2); }
+.clone-state.failed strong { color: var(--fail); }
+.clone-state.cloning strong { color: var(--accent); }
+
+/* A repo's connection to its forge (#331). */
+.row-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-6); }
+h3 { font-size: var(--text-base); margin: var(--space-4) 0 var(--space-2); }
+/* What to do about a webhook that made no job (#373). */
+.webhooks .hint { display: block; margin-top: var(--space-1); color: var(--ink-soft); font-size: var(--text-small); }
+/* #388: a row reads across: times, IDs and the outcome keep to one line,
+   and the reason keeps a readable width, the table scrolling instead. */
+.webhooks .when, .webhooks .ref, .webhooks .outcome { white-space: nowrap; }
+.webhooks .why { min-width: 22rem; }
+ul.checks { list-style: none; padding: 0; margin: var(--space-4) 0 0; display: grid; gap: var(--space-2); }
+ul.checks li { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-4); background: var(--card); overflow-wrap: anywhere; }
+ul.checks li.fail { border-color: var(--destructive); background: var(--fail-wash); }
+
+/* The audit log (#368). */
+table.audit td.detail { font: 0.8rem/1.4 var(--font-num); color: var(--ink-soft); overflow-wrap: anywhere; min-width: 16rem; max-width: 32rem; }
+table.audit td.num { white-space: nowrap; }
+
+/* Signing a person out everywhere (#370). */
+form.stack { display: grid; gap: var(--space-4); justify-items: start; max-width: 40rem; }
+details.confirm form.stack .note { margin: 0; }
+/* The diagnosis lane's report (#451): Markdown as written, wrapped. */
+pre.diagnosis { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The AMS report (#526): a contract's total under its levels. */
+tr.total th, tr.total td { font-weight: 600; border-top: 1px solid var(--border); }

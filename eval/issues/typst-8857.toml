@@ -1,0 +1,21 @@
+# `repr` of a fully-auto stroke denotes a different value than the stroke itself
+id = "typst-8857"
+language = "rust"
+repo = "typst/typst"
+issue = 8857
+url = "https://github.com/typst/typst/issues/8857"
+title = "`repr` of a fully-auto stroke denotes a different value than the stroke itself"
+closed_at = "2026-09-18T09:31:25Z"
+labels = ["bug"]
+base_commit = "6f6923dafb7659239a6cebf164e8223532a9f543"
+fix_commit = "5d5ed38af5316b305525a4fce54a336306a862f2"
+fix_pr = 8858
+source_files = ["crates/typst-library/src/visualize/stroke.rs"]
+test_files = ["tests/suite/foundations/repr.typ", "tests/suite/visualize/stroke.typ"]
+hidden_tests = ["stroke-repr"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 40

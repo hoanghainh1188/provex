@@ -1,0 +1,109 @@
+# Local / On-Premise configuration: zero cloud API cost, connects to local LLM runner (Ollama, vLLM, etc.) (#38).
+
+[provider]
+kind = "local"
+base_url = "http://localhost:11434/v1"
+protocol = "openai"
+
+# Model per tier (design §5.1, §9; #38).
+# Open-weights coding models, named by their Ollama tag (`ollama pull
+# qwen2.5-coder:7b`, `qwen2.5-coder:32b`); Ollama answers 404 to any other
+# name (#221). With vLLM, serve them under the same names
+# (`--served-model-name qwen2.5-coder:32b`) or change the ids here and
+# the keys in config/pricing.toml together.
+[models.light]
+id = "qwen2.5-coder:7b"
+
+[models.core]
+id = "qwen2.5-coder:32b"
+
+[models.expert]
+id = "qwen2.5-coder:32b"
+effort = "high"
+
+# Lifecycle of one issue (#16). Paths are relative to where `aegis` runs.
+[run]
+state_dir = ".workspace/state"
+pricing = "config/pricing.toml"
+step_timeout_s = 1800
+# Ollama runs a model with a short context (num_ctx 2048–4096) and the
+# OpenAI-style API cannot raise it per call; past it the prompt is cut
+# without an error (#233). Start the server with `OLLAMA_CONTEXT_LENGTH=32768
+# ollama serve`, or build a model with `PARAMETER num_ctx 32768` in a
+# Modelfile, and keep this the same number.
+context_window = 32768
+sandbox = true
+
+[run.sandbox_env]
+TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS = ""
+
+# $0 lets only free calls through, so a local model runs and a model with a
+# price in config/pricing.toml stops at its first call (#233).
+[budget]
+max_cost_usd = 0.0
+
+[codebase_memory]
+program = "codebase-memory-mcp"
+args = ["--ui=false"]
+env = [["HOME", "{index_dir}"]]
+
+[repo]
+path = ".workspace/repos/scrapy"
+language = "python"
+base = "master"
+key = "scrapy"
+hidden_test = ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-m", "not requires_internet", "{tests}"]
+conventions = """
+- Put the reproduction test in a new file `tests/test_<module>_<topic>.py`,
+  named after the module you fix, never in the module itself. Use the
+  helpers `tests/` already has (`tests/mockserver`, `tests/spiders.py`,
+  `scrapy.utils.test`) instead of writing new ones.
+- Report its pytest id, `tests/test_<module>_<topic>.py::test_name`, and
+  that file as its only file.
+"""
+
+# Dependencies as PyPI had them on 2026-10-21, as in poc.toml (#465).
+[repo.overrides]
+fetch = ["sh", "-c", """uv venv -q --allow-existing .venv && python3 -c '
+import configparser
+c = configparser.ConfigParser(interpolation=None)
+c.read("tox.ini")
+envs = ["test-requirements", "testenv", "testenv:extra-deps"]
+lines = [l for e in envs if e in c for l in c[e].get("deps", "").splitlines()]
+deps = (l.split("#")[0].strip() for l in lines)
+deps = {d for d in deps if d and not d.startswith("{")}
+import re
+hooks = open(".pre-commit-config.yaml").read()
+ruff = re.search(r"ruff-pre-commit\\s*\\n\\s*rev:\\s*v?([\\w.]+)", hooks)
+if ruff:
+    deps.add("ruff==" + ruff.group(1))
+print("\\n".join(sorted(deps)))
+' > .venv/test-requirements.txt && uv pip install -q --exclude-newer 2026-10-21T00:00:00Z --python .venv/bin/python -e . -r .venv/test-requirements.txt"""]
+
+[repo.overrides.gate]
+test = ["python", "-m", "pytest", "-n", "auto", "-p", "no:cacheprovider", "-m", "not requires_internet", "scrapy", "tests", "--doctest-modules"]
+test_output = "pytest"
+coverage = ["python", "-m", "pytest", "-n", "auto", "-p", "no:cacheprovider", "-m", "not requires_internet", "--cov=scrapy", "--cov-report=xml:coverage.xml", "scrapy", "tests", "--doctest-modules"]
+[repo.overrides.coverage]
+format = "cobertura"
+path = "coverage.xml"
+
+[repo.fork]
+owner = "hoanghainh1188"
+name = "scrapy"
+token_env = "GITHUB_TOKEN"
+
+[identity]
+name = "aegis-bot"
+email = "aegis-bot@users.noreply.github.com"
+
+# Semantic recall of repo memories (#655), with a PostgreSQL that has
+# pgvector: an embedding model on the same Ollama. Without this section,
+# recall is lexical (paths, full text, substrings).
+# [memory.embedding]
+# model = "nomic-embed-text"
+# dimensions = 768
+# min_similarity = 0.5
+# [memory.embedding.provider]
+# kind = "local"
+# base_url = "http://localhost:11434/v1"

@@ -1,0 +1,68 @@
+# Live run of the IaC cases (#735, ADR 0021): the Helm chart of
+# `tests/fixtures/iac-helm`, one branch per case, built by
+# `scripts/eval/iac_repos.py`, gated by the `helm` profile (#758). Same
+# models and budget as poc.toml (ADR 0005).
+
+[provider]
+kind = "claude_api"
+api_key_env = "ANTHROPIC_API_KEY"
+
+[models.light]
+id = "claude-haiku-5-5"
+
+[models.core]
+id = "claude-sonnet-5-5"
+
+[models.expert]
+id = "claude-opus-5-5"
+effort = "high"
+
+[run]
+state_dir = ".workspace/state"
+pricing = "config/pricing.toml"
+step_timeout_s = 1800
+# On the machine until the IaC images exist (#759): the gate's tools,
+# `aegis-helm-check` (docker/helm) included, come from the PATH
+# `aegis-local` runs with; see eval/iac/README.md.
+sandbox = false
+
+[budget]
+max_cost_usd = 4.0
+
+[codebase_memory]
+program = "codebase-memory-mcp"
+args = ["--ui=false"]
+env = [["HOME", "{index_dir}"]]
+
+[repo]
+path = ".workspace/repos/iac-helm"
+language = "helm"
+base = "main"
+key = "iac-helm"
+# The hidden check: the pipeline, the policy baseline and the test values
+# put back from the fix commit, then the pipeline again.
+hidden_test = ["sh", "ci/check.sh"]
+conventions = """
+- The Helm chart of the shop's storefront, under `chart/`. The team's own
+  pipeline is `ci/check.sh`, which also smoke-checks the rendered
+  manifests; never edit `ci/`. The test values are `ci/test-values.yaml`.
+- The storefront must keep working as deployed: it writes its page cache
+  under `CACHE_DIR`.
+"""
+
+[repo.overrides.gate]
+# The chart's test values and its release, as the team deploys it.
+lint = ["aegis-helm-check", "lint", "--values", "ci/test-values.yaml"]
+test = ["aegis-helm-check", "test", "--values", "ci/test-values.yaml", "--release", "shop", "--namespace", "shop"]
+test_output = "checkov_json"
+repro_test = ["aegis-helm-check", "policy", "--values", "ci/test-values.yaml", "--release", "shop", "--namespace", "shop", "{test}"]
+
+# Never reached: eval runs use --no-pr.
+[repo.fork]
+owner = "hoanghainh1188"
+name = "iac-helm"
+token_env = "GITHUB_TOKEN"
+
+[identity]
+name = "aegis-bot"
+email = "aegis-bot@users.noreply.github.com"

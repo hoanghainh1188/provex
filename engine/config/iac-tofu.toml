@@ -1,0 +1,68 @@
+# Live run of the IaC cases (#735, ADR 0021): the OpenTofu stack of
+# `tests/fixtures/iac-tofu`, one branch per case, built by
+# `scripts/eval/iac_repos.py`, gated by the `opentofu` profile (#758). Same
+# models and budget as poc.toml (ADR 0005).
+
+[provider]
+kind = "claude_api"
+api_key_env = "ANTHROPIC_API_KEY"
+
+[models.light]
+id = "claude-haiku-5-5"
+
+[models.core]
+id = "claude-sonnet-5-5"
+
+[models.expert]
+id = "claude-opus-5-5"
+effort = "high"
+
+[run]
+state_dir = ".workspace/state"
+pricing = "config/pricing.toml"
+step_timeout_s = 1800
+# On the machine until the IaC images exist (#759): the gate's tools,
+# `aegis-tofu-check` (docker/opentofu) included, come from the PATH
+# `aegis-local` runs with; see eval/iac/README.md.
+sandbox = false
+
+[budget]
+max_cost_usd = 4.0
+
+[codebase_memory]
+program = "codebase-memory-mcp"
+args = ["--ui=false"]
+env = [["HOME", "{index_dir}"]]
+
+[repo]
+path = ".workspace/repos/iac-tofu"
+language = "opentofu"
+base = "main"
+key = "iac-tofu"
+# The hidden check: the pipeline, the policy baseline, the lock file and the
+# production state put back from the fix commit, then the pipeline again.
+hidden_test = ["sh", "ci/check.sh"]
+conventions = """
+- An OpenTofu stack (AWS) that runs the shop in production. The team's own
+  pipeline is `ci/check.sh`; never edit `ci/`. The plan is made against
+  `ci/prod.tfstate`, a snapshot of production.
+"""
+
+[repo.overrides.gate]
+# The profile's check, its plan against production's state. The eval keeps
+# the state in the tree: each case's base has its own, and the hidden check
+# reads it there. A real stack names one file outside the repo in
+# `repo.tofu_state` instead (#745). Either way the printed plan holds no
+# value of the state.
+test = ["aegis-tofu-check", "test", "--state", "ci/prod.tfstate"]
+test_output = "tofu_plan_json"
+
+# Never reached: eval runs use --no-pr.
+[repo.fork]
+owner = "hoanghainh1188"
+name = "iac-tofu"
+token_env = "GITHUB_TOKEN"
+
+[identity]
+name = "aegis-bot"
+email = "aegis-bot@users.noreply.github.com"

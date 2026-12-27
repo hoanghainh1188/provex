@@ -1,0 +1,21 @@
+# error at telnet shutdown in Python 3
+id = "scrapy-2702"
+language = "python"
+repo = "scrapy/scrapy"
+issue = 2702
+url = "https://github.com/scrapy/scrapy/issues/2702"
+title = "error at telnet shutdown in Python 3"
+closed_at = "2026-08-09T09:03:59Z"
+labels = ["bug"]
+base_commit = "1e92635a188315255ae57c68eb05fa142cfcd713"
+fix_commit = "56f4afd84e4a2b5d3c2957332fa79d373cdfbf52"
+fix_pr = 7910
+source_files = ["scrapy/extensions/telnet.py"]
+test_files = ["tests/test_extension_telnet.py"]
+hidden_tests = ["tests/test_extension_telnet.py"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 2

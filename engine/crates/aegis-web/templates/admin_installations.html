@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ crate::t("GitHub App installations") }}{% endblock %}
+{% block content %}
+<section aria-labelledby="installations-heading">
+  <p class="eyebrow">{{ crate::t("Admin ·") }} <a href="/admin/repos">{{ crate::t("Repos") }}</a> · <a href="/admin/users">{{ crate::t("Users") }}</a> · <a href="/admin/audit">{{ crate::t("Audit log") }}</a> · <a href="/admin/ai">AI</a> · <a href="/admin/pause">{{ crate::t("Pause all") }}</a></p>
+  <h1 id="installations-heading">{{ crate::t("GitHub App installations") }}</h1>
+  {% if let Some(n) = notice %}<p class="notice">{{ n }}</p>{% endif %}
+  <p class="note">{{ crate::t("Each customer installs the app on their own org. Bind each installation to the tenant whose org it is: until then no token is minted for it, and once bound, only that tenant's repos get its tokens. A bound installation moves to another tenant only after it is unbound. The same as") }} <code>aegis-server tenant bind-installation &lt;id&gt; &lt;tenant&gt;</code>.</p>
+  {% if rows.is_empty() %}
+  <p class="note">{{ crate::t("No installation recorded yet: they arrive with the app's") }} <code>installation</code> {{ crate::t("events.") }}</p>
+  {% else %}
+  <table>
+    <thead><tr><th scope="col">{{ crate::t("Installation") }}</th><th scope="col">{{ crate::t("Account") }}</th><th scope="col">{{ crate::t("State") }}</th><th scope="col">{{ crate::t("Repos") }}</th><th scope="col">{{ crate::t("Tenant") }}</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td><code>{{ r.id }}</code></td>
+        <td>{{ r.account }}</td>
+        <td>{{ r.state }}</td>
+        <td>{{ r.repos }}</td>
+        <td>
+          {% if let Some(t) = r.tenant %}
+          <form method="post" action="/admin/installations/{{ r.id }}/tenant" class="inline">
+            {% include "form_guard.html" %}
+            <code>{{ t }}</code>
+            <input type="hidden" name="tenant" value="">
+            <button type="submit" class="ghost">{{ crate::t("Unbind") }}</button>
+          </form>
+          {% else %}
+          <form method="post" action="/admin/installations/{{ r.id }}/tenant" class="inline">
+            {% include "form_guard.html" %}
+            <label>{{ crate::t("Tenant") }}
+              <select name="tenant" required>
+                <option value="">{{ crate::t("choose…") }}</option>
+                {% for t in tenants %}<option value="{{ t.slug }}">{{ t.slug }} · {{ t.name }}</option>{% endfor %}
+              </select>
+            </label>
+            <button type="submit">{{ crate::t("Bind") }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

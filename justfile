@@ -4,17 +4,29 @@
 default:
     @just --list
 
-# Everything CI runs.
+# What CI runs, except the pgvector recall tests. Tests that miss a tool or database are skipped
+# here and required in CI (see check-rust).
 check: check-ts check-rust check-parity
 
 check-ts:
     pnpm install --frozen-lockfile
     pnpm check
 
+# Tests that need a missing tool, Docker image or database skip themselves. To run the database
+# tests, set AEGIS_TEST_DATABASE_URL to a PostgreSQL 17 superuser; CI runs them always.
+
+# Format, lints and tests of the Rust workspace.
 check-rust:
     cargo fmt --all --check
-    cargo clippy --all-targets --locked
+    engine/scripts/check-test-targets.sh
+    cargo clippy --all-targets --locked -- -D warnings
+    cargo clippy -p aegis-provider --all-targets --features bedrock --locked -- -D warnings
     cargo test --locked
+    cargo test -p aegis-provider --features bedrock --locked
+
+# Dependency advisories, licenses, bans and sources of the Rust workspace (deny.toml).
+deny:
+    cargo deny check
 
 # Both parsers of the contracts give the same verdict on every fixture and on random documents.
 check-parity:

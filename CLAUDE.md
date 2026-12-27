@@ -15,7 +15,8 @@ its provenance (who, what, with which agent fingerprint, under which policy) and
 
 ## Hard rules
 
-- Rust only under `engine/`. TypeScript everywhere else. No Python of our own.
+- Rust only under `engine/`. TypeScript everywhere else. No Python of our own;
+  one temporary exception, `engine/docker/egress/egress.py` (ADR-C01 D2, #28).
 - Platform and engine talk only through `contracts/`. Never read the other side's database.
 - A change to `contracts/schema/` needs: `just gen-contracts` run and its output committed, a
   fixture per new rule, `just contracts` green, and the README invariant table updated.

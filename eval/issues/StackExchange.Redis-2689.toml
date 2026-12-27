@@ -1,0 +1,21 @@
+# Execute should check for whitespace (was: ACL Management)
+id = "StackExchange.Redis-2689"
+language = "csharp"
+repo = "StackExchange/StackExchange.Redis"
+issue = 2689
+url = "https://github.com/StackExchange/StackExchange.Redis/issues/2689"
+title = "Execute should check for whitespace (was: ACL Management)"
+closed_at = "2026-07-10T10:57:25Z"
+labels = ["🪲 bug", "🙌 up-for-grabs", "⚙️ area:API"]
+base_commit = "51b2090b77404a1aed09fd569dfa5b63807b2dd8"
+fix_commit = "0b03ed1d12a6a783873a44cd1f6fad3acf54395f"
+fix_pr = 3122
+source_files = ["src/StackExchange.Redis/ExceptionFactory.cs", "src/StackExchange.Redis/RedisDatabase.cs"]
+test_files = ["tests/StackExchange.Redis.Tests/RoundTripUnitTests/AdhocMessageRoundTrip.cs"]
+hidden_tests = ["StackExchange.Redis.Tests.RoundTripUnitTests.AdHocMessageRoundTrip"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 25

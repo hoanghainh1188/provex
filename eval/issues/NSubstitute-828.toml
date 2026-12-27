@@ -1,0 +1,21 @@
+# Argument matchers fail if null passed in to an out parameter of a generic derived type
+id = "NSubstitute-828"
+language = "csharp"
+repo = "nsubstitute/NSubstitute"
+issue = 828
+url = "https://github.com/nsubstitute/NSubstitute/issues/828"
+title = "Argument matchers fail if null passed in to an out parameter of a generic derived type"
+closed_at = "2026-08-10T07:52:30Z"
+labels = ["bug", "help wanted"]
+base_commit = "b9c7fbe04835973d82456027a438e19f75c26526"
+fix_commit = "a466b7abdfe937ffbedc7300a7eb425589fbd580"
+fix_pr = 990
+source_files = ["src/NSubstitute/Core/CallSpecification.cs"]
+test_files = ["tests/NSubstitute.Acceptance.Specs/FieldReports/Issue828_ArgumentMatchersForGenericOutParametersOfDerivedType.cs"]
+hidden_tests = ["NSubstitute.Acceptance.Specs.FieldReports.Issue828_ArgumentMatchersForGenericOutParametersOfDerivedType"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 6

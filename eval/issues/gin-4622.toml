@@ -1,0 +1,21 @@
+# SaveUploadedFile: unexpected chmod on existing directories (breaks /tmp usage)
+id = "gin-4622"
+language = "go"
+repo = "gin-gonic/gin"
+issue = 4622
+url = "https://github.com/gin-gonic/gin/issues/4622"
+title = "SaveUploadedFile: unexpected chmod on existing directories (breaks /tmp usage)"
+closed_at = "2026-06-22T15:34:43Z"
+labels = ["type/bug"]
+base_commit = "da1e108614ecbbadfa5736b1b297b16121d23b9b"
+fix_commit = "d9307dbcbbe796a64d9e0ef23452da888dd7f904"
+fix_pr = 4702
+source_files = ["context.go"]
+test_files = ["context_test.go"]
+hidden_tests = ["TestSaveUploadedFileWithPermissionFailed", "TestSaveUploadedFileToExistingDir"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 5

@@ -1,0 +1,22 @@
+# JsonReader silently accepts \uXXXX escapes containing lone surrogates in string values and field names
+id = "gson-3113"
+language = "java"
+repo = "google/gson"
+issue = 3113
+url = "https://github.com/google/gson/issues/3113"
+title = "JsonReader silently accepts \\uXXXX escapes containing lone surrogates in string values and field names"
+closed_at = "2026-09-09T20:03:44Z"
+labels = []
+base_commit = "b3f4ca20087f9066de4c340522ff84e0558e1ad1"
+fix_commit = "8b4b55051489132190cb8d1c61eb9dc7f5381295"
+fix_pr = 3116
+source_files = ["gson/src/main/java/com/google/gson/stream/JsonReader.java"]
+test_files = ["gson/src/test/java/com/google/gson/stream/JsonReaderTest.java"]
+hidden_tests = ["JsonReaderTest"]
+upstream_bound = "Test asserts upstream's exact message prefix, which neither the issue nor the code at base states."
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 12

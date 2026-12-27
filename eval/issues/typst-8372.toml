@@ -1,0 +1,49 @@
+# Noto Color Emoji is shrinked in SVG with typst `main`
+id = "typst-8372"
+language = "rust"
+repo = "typst/typst"
+issue = 8372
+url = "https://github.com/typst/typst/issues/8372"
+title = "Noto Color Emoji is shrinked in SVG with typst `main`"
+closed_at = "2026-06-09T11:54:40Z"
+labels = ["bug", "svg", "regression"]
+base_commit = "d069c02c9426472cebb10893ee623cf515faf73f"
+fix_commit = "d6548454b243521271715aff0e72153696d9df7d"
+fix_pr = 8440
+source_files = ["crates/typst-library/src/text/font/color.rs", "crates/typst-render/src/text.rs", "crates/typst-svg/src/text.rs"]
+test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/issue-8372-stretched-glyphs.png", "tests/ref/svg/hashes.txt", "tests/suite/layout/inline/text.typ"]
+hidden_tests = ["issue-8372-stretched-glyphs"]
+# Existing tests whose reference output the fix changes (#105).
+changed_tests = [
+    "block-clip-svg-glyphs",
+    "escape",
+    "eval-in-show-rule",
+    "heading-show-where",
+    "issue-5930-symbol-label",
+    "issue-80-emoji-linebreak",
+    "loop-break-join-in-nested-blocks",
+    "math-font-fallback",
+    "math-frac-precedence",
+    "math-nested-normal-layout",
+    "math-text-grapheme-cluster-fallback",
+    "shaping-emoji-bad-zwj",
+    "shaping-emoji-basic",
+    "shaping-font-fallback",
+    "show-in-show",
+    "show-selector-realistic",
+    "show-text-in-other-show",
+    "show-text-regex-case-insensitive",
+    "show-text-regex-word-boundary",
+    "stack-fr",
+    "symbol",
+    "text-colr-svg-glyphs-different-size",
+    "text-copy-paste-ligatures",
+    "text-font-covers-riffle",
+    "text-font-properties",
+]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 30

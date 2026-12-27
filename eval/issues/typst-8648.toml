@@ -1,0 +1,21 @@
+# Gap inserted in enum
+id = "typst-8648"
+language = "rust"
+repo = "typst/typst"
+issue = 8648
+url = "https://github.com/typst/typst/issues/8648"
+title = "Gap inserted in enum"
+closed_at = "2026-07-16T16:41:33Z"
+labels = ["bug", "layout", "urgent", "regression"]
+base_commit = "14fa8cd16446e2be59a44468a649ca3d315766f1"
+fix_commit = "62ec6eb0a0c7ae07b10afc758d2391041da92eb3"
+fix_pr = 8649
+source_files = ["crates/typst-layout/src/lists.rs"]
+test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/issue-8648-enum-gap.png", "tests/ref/svg/hashes.txt", "tests/suite/model/list.typ"]
+hidden_tests = ["issue-8648-enum-gap"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 26

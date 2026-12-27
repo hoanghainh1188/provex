@@ -8,14 +8,39 @@ license = "Apache-2.0"
 edition = "2024"
 repository = "https://github.com/hoanghainh1188/provex"
 
-# External crates two or more members use, at one version. Versions move here from
-# aegis-code's workspace when its crates are imported (design/IMPORT.md).
+# External crates two or more members use, at one version.
 [workspace.dependencies]
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+aws-config = "1.13.0"
+aws-lc-rs = "1.18.2"
+axum = { version = "0.8.9", default-features = false, features = ["form", "http1", "json", "query", "tokio", "tracing"] }
+base64 = "0.22.1"
+getrandom = "0.4.3"
+hmac = "0.13.0"
+http-body-util = "0.1.5"
+libc = "0.2.191"
+openidconnect = { version = "4.1.0", default-features = false }
+regex = "1.13.1"
+reqwest = { version = "0.13.5", default-features = false }
+rmcp = { version = "3.9.0", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+subtle = "2.6.1"
+thiserror = "2.0.21"
+time = "0.3.55"
+tokio = "1.53.3"
+tokio-util = "0.7.20"
+toml = "1.1.8"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false }
+wiremock = "0.6.5"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
+
+# Keeps target/debug small: only file and line numbers in backtraces.
+[profile.dev]
+debug = "line-tables-only"

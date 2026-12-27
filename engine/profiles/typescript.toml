@@ -1,0 +1,76 @@
+# Language profile TypeScript / JavaScript (ADR 0004, #67). Lệnh là mảng
+# argv, không qua shell. Công cụ chạy bằng `npx --no-install` để chỉ dùng bản
+# đã có trong node_modules của repo (gate không có mạng).
+# Placeholder: `{file}` ở edit.format, `{test}` ở gate.repro_test (file hoặc
+# tên test, truyền cho test runner), `{lockfile}` / `{licenses}` / `{osv_config}` ở audit.
+# RepoConfig ghi đè từng lệnh bằng lệnh CI của chính repo.
+
+language = "typescript"
+display_name = "TypeScript / JavaScript"
+
+[detect]
+markers = ["package.json", "tsconfig.json"]
+extensions = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"]
+
+[aci]
+lsp = ["typescript-language-server", "--stdio"]
+
+[edit]
+format = ["npx", "--no-install", "prettier", "--write", "{file}"]
+
+[gate]
+format = ["npx", "--no-install", "prettier", "--check", "."]
+lint = ["npx", "--no-install", "eslint", "."]
+typecheck = ["npx", "--no-install", "tsc", "--noEmit"]
+repro_test = ["npm", "test", "--", "{test}"]
+test = ["npm", "test"]
+# Gate đọc tên test fail từ reporter mặc định của Jest và Vitest (#291);
+# runner khác (node:test, mocha) thì chỉ so exit code như trước.
+test_output = "jest_vitest"
+# c8 đo coverage V8 cho test runner chạy trên Node (node:test, mocha…).
+# Repo dùng Jest/Vitest thì ghi đè bằng lệnh coverage của runner đó.
+coverage = ["npx", "--no-install", "c8", "--reporter=lcov", "npm", "test"]
+
+[coverage]
+format = "lcov"
+path = "coverage/lcov.info"
+
+[dependencies]
+manifests = ["package.json"]
+# Đọc được package-lock.json (v2, v3), pnpm-lock.yaml (v9) và yarn.lock
+# (Yarn 1 và Berry); phiên bản lockfile khác thì báo lỗi, gate không cho qua.
+lockfiles = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"]
+official_source = "https://registry.npmjs.org"
+fetch = ["npm", "ci", "--ignore-scripts"]
+# Registry hosts the fetch container may reach (#66, #279): metadata and
+# tarballs both come from the registry.
+fetch_hosts = ["registry.npmjs.org"]
+# `node_modules` nằm trong cây và runner ghi vào đó (cache của Vitest), nên
+# không mount read-only được như `.venv`: gate chạy `npm ci` cả trong bản
+# sao nhánh gốc trước lệnh đầu tiên ở đó (#303).
+fetch_base = true
+audit = ["osv-scanner", "scan", "source", "--lockfile", "{lockfile}", "--licenses={licenses}", "--config={osv_config}"]
+# OSV advisories and deps.dev license data; nothing else (#159).
+audit_hosts = ["api.osv.dev", "api.deps.dev"]
+# The platform's upgrade of a CVE job (#501, ADR 0015), through fetch_hosts.
+upgrade = ["npm", "install", "{package}@{version}", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"]
+# Bản vá chạm vào là bị chặn (#83): .npmrc đổi registry mà lockfile vẫn
+# ghi registry.npmjs.org.
+protected = [
+    ".npmrc",
+    ".yarnrc",
+    ".yarnrc.yml",
+    ".pnpmfile.cjs",
+]
+
+[sandbox]
+image = "aegis-sandbox-node"
+cache_dirs = ["node_modules", "/home/aegis/.npm"]
+# Ngoài các thư mục trên, image chỉ đọc (#320); npm ghi log vào HOME.
+writable = ["/home/aegis"]
+
+[sonar.properties]
+"sonar.javascript.lcov.reportPaths" = "coverage/lcov.info"
+
+[prompt]
+conventions = "typescript.md"

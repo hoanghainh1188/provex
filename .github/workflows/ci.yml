@@ -54,13 +54,18 @@ jobs:
               - 'LICENSE'
               - 'NOTICE'
               - 'handbook/LICENSE.md'
+              - 'design/IMPORT.md' # check:licenses reads its third-party table
               - '**/package.json'
               - '**/Cargo.toml'
               - '**/Dockerfile*'
               - '.github/workflows/**'
+            # Not contracts/**: the parity job tests the contract crates, in far less time.
             rust:
               - 'engine/**'
-              - 'contracts/**'
+              - 'eval/**'
+              - 'deploy/presets/**'
+              - '.sqlx/**'
+              - '.github/workflows/ci.yml'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -79,17 +84,104 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
 
+  # The gate's tests run real toolchains on the fixtures in engine/tests/fixtures. Without
+  # AEGIS_REQUIRE_* a missing tool or database skips its tests; here it fails them.
   rust:
     needs: changes
     if: needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0
+      AEGIS_REQUIRE_PROFILE_TOOLS: "1"
+      AEGIS_REQUIRE_POSTGRES: "1"
+      AEGIS_TEST_DATABASE_URL: postgres://postgres:aegis@localhost:5432/postgres
+      # The JUnit 4 fixture fetches into a Maven repository of its own, cached below.
+      AEGIS_JUNIT4_MAVEN_REPO: /home/runner/.cache/aegis-junit4-m2
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: aegis
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      # Memory recall behaves differently with and without the extension, so both are tested.
+      pgvector:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: aegis
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
+      # The test build and the toolchains can fill the disk: drop SDKs this job does not use.
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      # Before the slow setup, so a formatting or lint error shows early.
       - run: cargo fmt --all --check
-      - run: cargo clippy --all-targets --locked
+      - run: engine/scripts/check-test-targets.sh
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy -p aegis-provider --all-targets --features bedrock --locked -- -D warnings
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python profile tools
+        run: python -m pip install ruff==0.17.1 pytest==9.1.1 pytest-cov==7.1.0
+      # In its own venv: its pins must not move the Python profile's tools.
+      - name: IaC profile tools
+        run: pipx install --python "$(command -v python)" checkov==3.4.3
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.10.7
+          tofu_wrapper: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: |
+            engine/tests/fixtures/java*/pom.xml
+            engine/profiles/java.toml
+      - name: Maven
+        run: mvn -v || (sudo apt-get update && sudo apt-get install -y maven)
+      # No restore-keys: a new fixture starts empty, so a fetch that misses something fails.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.AEGIS_JUNIT4_MAVEN_REPO }}
+          key: junit4-m2-${{ runner.os }}-${{ hashFiles('engine/tests/fixtures/java-junit4/pom.xml', 'engine/profiles/java.toml') }}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.8.2"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      # The Rust profile's audit step runs cargo-deny.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2
       - run: cargo test --locked
+      - run: cargo test -p aegis-provider --features bedrock --locked
+      - name: Memory recall with pgvector
+        env:
+          AEGIS_TEST_DATABASE_URL: postgres://postgres:aegis@localhost:5433/postgres
+        run: |
+          cargo test -p aegis-store --test it --locked -- memory::
+          cargo test -p aegis-server --test it --locked -- memory_vector::
 
   # Needs both toolchains, so it is a job of its own.
   parity:
@@ -107,6 +199,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @provex/contracts check:parity
+      - run: cargo test --locked -p provex-contract -p provex-contract-codegen
 
   ci-ok:
     if: always()

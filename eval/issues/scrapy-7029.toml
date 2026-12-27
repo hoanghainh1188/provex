@@ -1,0 +1,21 @@
+# The spider doesn't wait for pipelines of items produced from start()
+id = "scrapy-7029"
+language = "python"
+repo = "scrapy/scrapy"
+issue = 7029
+url = "https://github.com/scrapy/scrapy/issues/7029"
+title = "The spider doesn't wait for pipelines of items produced from start()"
+closed_at = "2026-08-17T17:57:10Z"
+labels = ["bug", "asyncio"]
+base_commit = "c7eacdbb30a4563bbbe04ed02781768f4e19eabb"
+fix_commit = "eab4c09ca1addd0fdbcd8a10350cf8ee55a7b3f8"
+fix_pr = 7891
+source_files = ["scrapy/core/engine.py", "scrapy/core/scraper.py"]
+test_files = ["tests/test_spider_start.py"]
+hidden_tests = ["tests/test_spider_start.py"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 7

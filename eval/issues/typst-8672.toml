@@ -1,0 +1,21 @@
+# SVG export produces invalid XML when a hyperlink URL contains an ampersand
+id = "typst-8672"
+language = "rust"
+repo = "typst/typst"
+issue = 8672
+url = "https://github.com/typst/typst/issues/8672"
+title = "SVG export produces invalid XML when a hyperlink URL contains an ampersand"
+closed_at = "2026-07-23T16:04:10Z"
+labels = ["bug", "svg"]
+base_commit = "98fec489a67551728aa52da43eaceadb72b1d962"
+fix_commit = "053f41d0e61a4b2da3c9aedf6e20fe633dbe21e0"
+fix_pr = 8510
+source_files = ["crates/typst-svg/src/write.rs"]
+test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/link-url-svg-escape.png", "tests/ref/svg/hashes.txt", "tests/suite/model/link.typ"]
+hidden_tests = ["link-url-svg-escape"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 29

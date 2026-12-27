@@ -1,0 +1,21 @@
+# Misaligned math equation - Regression from 14.2 to 15.0
+id = "typst-8560"
+language = "rust"
+repo = "typst/typst"
+issue = 8560
+url = "https://github.com/typst/typst/issues/8560"
+title = "Misaligned math equation - Regression from 14.2 to 15.0"
+closed_at = "2026-07-02T13:53:49Z"
+labels = ["bug", "math", "urgent", "regression"]
+base_commit = "7c76edca62ee16ca4c6dd4f5498fe57793f28517"
+fix_commit = "68cc52b60bee7de032625fef7db52f4814c6d291"
+fix_pr = 8566
+source_files = ["crates/typst-library/src/math/ir/process.rs", "crates/typst-library/src/math/ir/resolve.rs"]
+test_files = ["tests/ref/html/hashes.txt", "tests/ref/pdf/hashes.txt", "tests/ref/render/math-lr-single-line-align.png", "tests/ref/svg/hashes.txt", "tests/suite/math/delimited.typ"]
+hidden_tests = ["math-lr-single-line-align"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 29

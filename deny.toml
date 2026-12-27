@@ -1,0 +1,63 @@
+# cargo-deny for this workspace: `just deny`. The allow-list for the repositories the engine
+# maintains is engine/policies/deny.toml, not this file.
+
+[graph]
+all-features = true
+
+[advisories]
+# Every RustSec advisory (vulnerability, unmaintained, unsound, yanked) fails the check.
+# An exception needs its id and the reason in `ignore`.
+yanked = "deny"
+unmaintained = "all"
+ignore = [
+    # `rsa` 0.9 through `openidconnect` 4.1: Marvin, a timing leak when decrypting or signing with
+    # a private key; no fix on the 0.9 branch. The server only verifies ID token signatures with
+    # the SSO's public key and holds no RSA private key. Remove when `openidconnect` moves to
+    # `rsa` 0.10.
+    { id = "RUSTSEC-2023-0071", reason = "only verifies signatures with a public key" },
+    # `chrono` is unmaintained in every version. Not a vulnerability. Our code uses `time`; it
+    # only comes in through `oauth2`, `openidconnect`, `rmcp` and `schemars`. Remove when it is
+    # gone from Cargo.lock.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, only through oauth2/openidconnect/rmcp/schemars" },
+]
+
+[licenses]
+# Permissive licenses only. A new one needs a review.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.9
+exceptions = [
+    # Through `typify` in provex-contract-codegen, a developer tool that is never shipped.
+    { crate = "version-ranges", allow = ["MPL-2.0"] },
+]
+
+[licenses.private]
+# Workspace crates with `publish = false` need no license.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+# `serde_json/preserve_order` is not banned here: cargo-deny does not tell build dependencies
+# apart, and tree-sitter turns the feature on in build.rs, which is resolved separately and not
+# in the binary. The test `serde_json_map_keeps_keys_sorted` in aegis-provider guards the key
+# order at run time.
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

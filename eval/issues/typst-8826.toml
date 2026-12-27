@@ -1,0 +1,27 @@
+# Vector graphics inside figure() produce empty structure element in tagged PDF
+id = "typst-8826"
+language = "rust"
+repo = "typst/typst"
+issue = 8826
+url = "https://github.com/typst/typst/issues/8826"
+title = "Vector graphics inside figure() produce empty structure element in tagged PDF"
+closed_at = "2026-09-30T16:20:15Z"
+labels = ["bug", "pdf", "accessibility"]
+base_commit = "bb0b7c7065d923ebf7fc98a8642bc898f7e2e31c"
+fix_commit = "e58a63af09032a486b12241d08ebd04131483221"
+fix_pr = 8841
+source_files = ["crates/typst-pdf/src/convert.rs", "crates/typst-pdf/src/shape.rs", "crates/typst-pdf/src/tags/context/mod.rs", "crates/typst-pdf/src/tags/groups.rs", "crates/typst-pdf/src/tags/mod.rs", "crates/typst-pdf/src/tags/tree/mod.rs"]
+test_files = ["tests/ref/pdftags/hashes.txt", "tests/suite/pdftags/figure.typ"]
+hidden_tests = ["figure-tags-only-marked-content-with-alt", "figure-tags-equation-only-marked-content-with-alt", "figure-tags-equation-only-marked-content-with-alt-ua-1"]
+# Existing tests whose reference output the fix changes (#105).
+changed_tests = [
+    "figure-tags-bbox-of-square-with-stroke",
+    "figure-tags-with-alt-flatten-content-complex",
+    "issue-8703-single-page-figure-without-bbox",
+]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 13

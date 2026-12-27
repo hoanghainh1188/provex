@@ -1,0 +1,21 @@
+# `location.position()` returns the origin in HTML export, even inside `html.frame`
+id = "typst-8828"
+language = "rust"
+repo = "typst/typst"
+issue = 8828
+url = "https://github.com/typst/typst/issues/8828"
+title = "`location.position()` returns the origin in HTML export, even inside `html.frame`"
+closed_at = "2026-09-23T14:07:50Z"
+labels = ["bug", "introspection"]
+base_commit = "0b258bd7eebdd648ffefc529fdc9d5dc201ed528"
+fix_commit = "7e9a95d2f26b46101a40ec507c4dcc9cef40e576"
+fix_pr = 8832
+source_files = ["crates/typst-library/src/introspection/location.rs", "crates/typst-library/src/introspection/position.rs"]
+test_files = ["tests/ref/html/hashes.txt", "tests/suite/html/frame.typ", "tests/suite/introspection/convergence.typ", "tests/suite/introspection/locate.typ"]
+hidden_tests = ["html-frame-position"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 34

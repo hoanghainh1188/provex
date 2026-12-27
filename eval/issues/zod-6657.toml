@@ -1,0 +1,22 @@
+# Bug: es, fr, he, hr and lt locales are missing the map entry in Sizable, so z.map() size errors lose their unit
+id = "zod-6657"
+language = "typescript"
+repo = "colinhacks/zod"
+issue = 6657
+url = "https://github.com/colinhacks/zod/issues/6657"
+title = "Bug: es, fr, he, hr and lt locales are missing the map entry in Sizable, so z.map() size errors lose their unit"
+closed_at = "2026-10-13T18:15:59Z"
+labels = []
+base_commit = "311cd74b2765ff7c7b58add60e37c5a0ea7a1972"
+fix_commit = "40a5dba080b065cc430e5b0e64a8058d68c1660d"
+fix_pr = 6661
+source_files = ["packages/zod/src/v4/locales/es.ts", "packages/zod/src/v4/locales/fr.ts", "packages/zod/src/v4/locales/he.ts", "packages/zod/src/v4/locales/hr.ts", "packages/zod/src/v4/locales/lt.ts"]
+test_files = ["packages/zod/src/v4/core/tests/locales/he.test.ts", "packages/zod/src/v4/core/tests/locales/parity.test.ts"]
+hidden_tests = ["packages/zod/src/v4/core/tests/locales/he.test.ts", "packages/zod/src/v4/core/tests/locales/parity.test.ts"]
+upstream_bound = "he.test.ts asserts upstream's exact Hebrew wording; the issue asks for the missing unit, and the locales follow no single convention for it."
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 7

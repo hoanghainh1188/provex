@@ -1,0 +1,21 @@
+# Panic: slice bounds out of range in getValue with HandleMethodNotAllowed enabled
+id = "gin-4818"
+language = "go"
+repo = "gin-gonic/gin"
+issue = 4818
+url = "https://github.com/gin-gonic/gin/issues/4818"
+title = "Panic: slice bounds out of range in getValue with HandleMethodNotAllowed enabled"
+closed_at = "2026-09-19T13:11:34Z"
+labels = ["type/bug"]
+base_commit = "d8f2d588d7573b3438cfc95b7a47f9ec8966273c"
+fix_commit = "3b08cd7235bd5ad2f055aa9e38135f111f6c5926"
+fix_pr = 4819
+source_files = ["tree.go"]
+test_files = ["routes_test.go"]
+hidden_tests = ["TestEngineHandleMethodNotAllowedCornerCase", "TestIssue4818_skippedNodesOverflow_Panic", "TestIssue4818_MethodNotAllowedStillWorks", "TestIssue4818_MethodNotAllowedManyTrees"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 2

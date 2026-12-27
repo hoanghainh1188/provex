@@ -1,0 +1,21 @@
+# Configuring two returns on the same generic method with inheritance-related type arguments throws InvalidCastException
+id = "NSubstitute-974"
+language = "csharp"
+repo = "nsubstitute/NSubstitute"
+issue = 974
+url = "https://github.com/nsubstitute/NSubstitute/issues/974"
+title = "Configuring two returns on the same generic method with inheritance-related type arguments throws InvalidCastException"
+closed_at = "2026-08-09T11:33:06Z"
+labels = ["bug"]
+base_commit = "d989c320b7728e30aef08c18a9238715daa79f18"
+fix_commit = "b9bac2914881bc28a4fa8a14f2c348d4ccadd7dd"
+fix_pr = 989
+source_files = ["src/NSubstitute/Core/CallSpecification.cs", "src/NSubstitute/Core/Extensions.cs"]
+test_files = ["tests/NSubstitute.Acceptance.Specs/FieldReports/Issue974_ReturnsForGenericMethodWithRelatedReturnTypes.cs"]
+hidden_tests = ["NSubstitute.Acceptance.Specs.FieldReports.Issue974_ReturnsForGenericMethodWithRelatedReturnTypes"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-28"
+seconds = 6

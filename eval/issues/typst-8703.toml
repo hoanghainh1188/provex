@@ -1,0 +1,21 @@
+# PDF/UA-1 fails PAC (2026) checks on weird placement of raw code block figure
+id = "typst-8703"
+language = "rust"
+repo = "typst/typst"
+issue = 8703
+url = "https://github.com/typst/typst/issues/8703"
+title = "PDF/UA-1 fails PAC (2026) checks on weird placement of raw code block figure"
+closed_at = "2026-09-30T15:52:09Z"
+labels = ["bug", "pdf", "accessibility"]
+base_commit = "cad66a6c688635bda6f93e8619f166c7700b8fed"
+fix_commit = "17461c5ced61b00058acb24793f7a64dc1947ca6"
+fix_pr = 8796
+source_files = ["crates/typst-pdf/src/tags/mod.rs"]
+test_files = ["tests/ref/pdftags/hashes.txt", "tests/suite/pdftags/figure.typ"]
+hidden_tests = ["issue-8703-single-page-figure-without-bbox"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 28

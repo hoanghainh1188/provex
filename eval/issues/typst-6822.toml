@@ -1,0 +1,21 @@
+# Relative `dy` and vertical alignment of `place` are ignored inside `layout`
+id = "typst-6822"
+language = "rust"
+repo = "typst/typst"
+issue = 6822
+url = "https://github.com/typst/typst/issues/6822"
+title = "Relative `dy` and vertical alignment of `place` are ignored inside `layout`"
+closed_at = "2026-08-27T17:03:37Z"
+labels = ["bug", "layout"]
+base_commit = "04720133f0bed8716145da7daa2ca29458f6b8ad"
+fix_commit = "ce2cee5e39246dc70beac6e0ad58d9578c1c9233"
+fix_pr = 8789
+source_files = ["crates/typst-layout/src/flow/collect.rs"]
+test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/issue-6822-layout-expand.png", "tests/ref/render/issue-6822-layout-multiple.png", "tests/ref/svg/hashes.txt", "tests/suite/layout/layout.typ"]
+hidden_tests = ["issue-6822-layout-expand", "issue-6822-layout-multiple"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 42

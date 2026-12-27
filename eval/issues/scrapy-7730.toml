@@ -1,0 +1,21 @@
+# Exported item batches only finalized/uploaded at spider closing
+id = "scrapy-7730"
+language = "python"
+repo = "scrapy/scrapy"
+issue = 7730
+url = "https://github.com/scrapy/scrapy/issues/7730"
+title = "Exported item batches only finalized/uploaded at spider closing"
+closed_at = "2026-07-29T14:30:05Z"
+labels = ["bug"]
+base_commit = "01447f996500367fb999560d08a40cd2ff68815a"
+fix_commit = "b2d4eedea8873700b2597a44dabafe7c9d169275"
+fix_pr = 7733
+source_files = ["scrapy/extensions/feedexport.py"]
+test_files = ["tests/test_feedexport_batch.py"]
+hidden_tests = ["tests/test_feedexport_batch.py"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 8

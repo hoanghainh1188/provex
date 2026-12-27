@@ -1,0 +1,21 @@
+# Bibliography with `full: true` breaks numbering offsets
+id = "typst-8476"
+language = "rust"
+repo = "typst/typst"
+issue = 8476
+url = "https://github.com/typst/typst/issues/8476"
+title = "Bibliography with `full: true` breaks numbering offsets"
+closed_at = "2026-06-12T08:24:15Z"
+labels = ["bug", "bibliography", "urgent"]
+base_commit = "ac2b9c337934a1ff983ae37016480b6f5b727344"
+fix_commit = "804b798842082717538b1b529ef625c1a9df54f3"
+fix_pr = 8483
+source_files = ["crates/typst-library/src/model/bibliography.rs"]
+test_files = ["tests/ref/html/hashes.txt", "tests/suite/model/bibliography.typ"]
+hidden_tests = ["bibliography-group-full", "bibliography-group-mixed-full", "bibliography-group-mixed-styles", "bibliography-group-citation-numbers-only", "bibliography-group-form-year", "bibliography-group-full-custom-style"]
+
+[verified]
+base = "fail"
+fix = "pass"
+on = "2026-10-21"
+seconds = 20
