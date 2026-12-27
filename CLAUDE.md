@@ -26,7 +26,10 @@ its provenance (who, what, with which agent fingerprint, under which policy) and
 
 ## Working style
 
-- One pull request = one task from a GitHub issue. Link it: `Closes #N`.
+- Start every task with `/provex-task <issue number>` (`.claude/skills/provex-task`). It runs the
+  workflow below: clarify, ADR first, tests first, `just check`, independent review, PR.
+- One pull request = one task from a GitHub issue. Link it: `Closes #N`. Never merge your own PR;
+  the person merges.
 - Branches: `feat/`, `fix/`, `docs/`, `chore/`, `hotfix/`.
 - Commit messages: Conventional Commits (`feat(engine): …`).
 - New decision → new ADR in `design/` (ADR-Cxx), before the code.
