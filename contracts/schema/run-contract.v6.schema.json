@@ -1,0 +1,671 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provex.dev/schema/run-contract.v6.schema.json",
+  "title": "ProvEx Run Contract, schema 6",
+  "description": "The signed permission for one agent run (Control plane -> Engine). Schema 6 follows schema 5 of governed-adlc-fw. The signed bytes are the RFC 8785 canonical JSON of the contract. This schema checks the shape; the invariants in README section 4 are checked in code on both sides.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "intent_id",
+    "tenant_id",
+    "project_id",
+    "correlation_id",
+    "repo",
+    "base_sha",
+    "branch",
+    "repo_path",
+    "plan_id",
+    "plan_sha256",
+    "planned_files",
+    "agent",
+    "allowed_tools",
+    "tool_grants",
+    "interceptors",
+    "memory",
+    "knowledge",
+    "governance",
+    "model_policy",
+    "allowed_models",
+    "max_budget_usd",
+    "max_iterations",
+    "max_duration_min",
+    "loop_threshold",
+    "egress_allowlist",
+    "issued_at",
+    "expires_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 6
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "intent_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "project_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "correlation_id": {
+      "description": "Carried on every Run Event, trace and log line of this run.",
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "repo": {
+      "$ref": "common.schema.json#/$defs/repo"
+    },
+    "base_sha": {
+      "$ref": "common.schema.json#/$defs/git_sha"
+    },
+    "branch": {
+      "description": "The only branch the agent may push.",
+      "type": "string",
+      "pattern": "^agent/INT-[0-9]{4}-[0-9]{4,9}$"
+    },
+    "repo_path": {
+      "$ref": "common.schema.json#/$defs/repo_path"
+    },
+    "plan_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "plan_sha256": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "planned_files": {
+      "description": "Files or path patterns from the plan approved at G3; G5 compares the real changes with them.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024,
+        "pattern": "^[^\\u0000]*$"
+      }
+    },
+    "agent": {
+      "$ref": "#/$defs/agent"
+    },
+    "allowed_tools": {
+      "description": "Built-in tool codes and register tools as 'tool:<key>'. Sorted, unique; may be empty.",
+      "type": "array",
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+      }
+    },
+    "tool_grants": {
+      "description": "One grant per register tool in allowed_tools, sorted by tool_key.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/tool_grant"
+      }
+    },
+    "interceptors": {
+      "description": "The interceptor chain the gateways must apply, sorted by hook then order. May be empty only for an L0 dry run; the built-in interceptors always appear.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "$ref": "#/$defs/interceptor"
+      }
+    },
+    "memory": {
+      "$ref": "#/$defs/memory"
+    },
+    "knowledge": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/knowledge"
+        }
+      ]
+    },
+    "governance": {
+      "$ref": "#/$defs/governance"
+    },
+    "model_policy": {
+      "$ref": "#/$defs/model_policy"
+    },
+    "allowed_models": {
+      "description": "Model names allowed for this run's data class. Sorted, unique, at least one.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "common.schema.json#/$defs/model"
+      }
+    },
+    "max_budget_usd": {
+      "$ref": "common.schema.json#/$defs/positive_usd"
+    },
+    "max_iterations": {
+      "$ref": "common.schema.json#/$defs/positive_int"
+    },
+    "max_duration_min": {
+      "$ref": "common.schema.json#/$defs/positive_int"
+    },
+    "loop_threshold": {
+      "$ref": "common.schema.json#/$defs/positive_int"
+    },
+    "egress_allowlist": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "common.schema.json#/$defs/host"
+      }
+    },
+    "issued_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "expires_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "$defs": {
+    "envelope": {
+      "description": "What the control plane hands to the engine.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "signature"
+      ],
+      "properties": {
+        "contract": {
+          "$ref": "#"
+        },
+        "signature": {
+          "description": "OpenBao Transit Ed25519 signature 'vault:v<N>:<base64>'; N is the key version.",
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^vault:v[1-9][0-9]{0,8}:[A-Za-z0-9+/]+={0,2}$"
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agent_id",
+        "agent_version",
+        "adapter",
+        "trust_tier",
+        "fingerprint",
+        "fingerprint_components"
+      ],
+      "properties": {
+        "agent_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "agent_version": {
+          "$ref": "common.schema.json#/$defs/version_label"
+        },
+        "adapter": {
+          "description": "The runtime that drives the run. provex-engine is the Rust engine (formerly aegis-code).",
+          "enum": [
+            "provex-engine",
+            "openhands",
+            "opencode"
+          ]
+        },
+        "trust_tier": {
+          "enum": [
+            "first_party",
+            "internal_verified",
+            "experimental"
+          ]
+        },
+        "fingerprint": {
+          "description": "SHA-256 of the RFC 8785 canonical JSON of fingerprint_components. The engine recomputes it and refuses a mismatch.",
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "fingerprint_components": {
+          "$ref": "#/$defs/fingerprint_components"
+        }
+      }
+    },
+    "fingerprint_components": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtime_image_digest",
+        "model_ref",
+        "instructions_sha256",
+        "root_instructions_sha256",
+        "skills",
+        "tools"
+      ],
+      "properties": {
+        "runtime_image_digest": {
+          "$ref": "common.schema.json#/$defs/image_digest"
+        },
+        "model_ref": {
+          "$ref": "common.schema.json#/$defs/model"
+        },
+        "instructions_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "root_instructions_sha256": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          ]
+        },
+        "skills": {
+          "description": "Sorted by skill_key.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "skill_key",
+              "skill_version",
+              "sha256"
+            ],
+            "properties": {
+              "skill_key": {
+                "$ref": "common.schema.json#/$defs/key"
+              },
+              "skill_version": {
+                "$ref": "common.schema.json#/$defs/version_label"
+              },
+              "sha256": {
+                "$ref": "common.schema.json#/$defs/sha256"
+              }
+            }
+          }
+        },
+        "tools": {
+          "description": "Sorted by tool_key.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tool_key",
+              "tool_version",
+              "image_digest"
+            ],
+            "properties": {
+              "tool_key": {
+                "$ref": "common.schema.json#/$defs/key"
+              },
+              "tool_version": {
+                "$ref": "common.schema.json#/$defs/version_label"
+              },
+              "image_digest": {
+                "$ref": "common.schema.json#/$defs/image_digest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "tool_grant": {
+      "description": "Same shape as schema 5, with the search_knowledge permission added.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool_key",
+        "tool_version",
+        "transport",
+        "image_digest",
+        "permissions",
+        "call_rules_sha256",
+        "backing_services",
+        "max_calls"
+      ],
+      "properties": {
+        "tool_key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "tool_version": {
+          "$ref": "common.schema.json#/$defs/version_label"
+        },
+        "transport": {
+          "const": "http"
+        },
+        "image_digest": {
+          "$ref": "common.schema.json#/$defs/image_digest"
+        },
+        "permissions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "read_code",
+              "read_documents",
+              "search_knowledge"
+            ]
+          }
+        },
+        "call_rules_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "backing_services": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$"
+          }
+        },
+        "max_calls": {
+          "$ref": "common.schema.json#/$defs/positive_int"
+        }
+      }
+    },
+    "interceptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "interceptor_key",
+        "interceptor_version",
+        "sha256",
+        "hook",
+        "order",
+        "on_failure",
+        "timeout_ms"
+      ],
+      "properties": {
+        "interceptor_key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "interceptor_version": {
+          "$ref": "common.schema.json#/$defs/version_label"
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "hook": {
+          "$ref": "common.schema.json#/$defs/hook"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "on_failure": {
+          "description": "fail_open is allowed only for an interceptor of trust tier first_party on a non-prod environment (README invariant I8).",
+          "enum": [
+            "fail_closed",
+            "fail_open"
+          ]
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 30000
+        }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason",
+        "version",
+        "set_sha256"
+      ],
+      "properties": {
+        "reason": {
+          "enum": [
+            "approved",
+            "none",
+            "unapproved",
+            "revoked",
+            "tree_truncated",
+            "disabled"
+          ]
+        },
+        "version": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/positive_int"
+            }
+          ]
+        },
+        "set_sha256": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "approved"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "version": {
+            "$ref": "common.schema.json#/$defs/positive_int"
+          },
+          "set_sha256": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "version": {
+            "type": "null"
+          },
+          "set_sha256": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "knowledge": {
+      "description": "Collections the search_knowledge tool may read in this run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "collections",
+        "max_results"
+      ],
+      "properties": {
+        "collections": {
+          "description": "Sorted by collection_id.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "collection_id",
+              "index_version",
+              "embedding_model"
+            ],
+            "properties": {
+              "collection_id": {
+                "$ref": "common.schema.json#/$defs/uuid"
+              },
+              "index_version": {
+                "$ref": "common.schema.json#/$defs/positive_int"
+              },
+              "embedding_model": {
+                "$ref": "common.schema.json#/$defs/model"
+              }
+            }
+          }
+        },
+        "max_results": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        }
+      }
+    },
+    "governance": {
+      "description": "The resolved autonomy for this run: action x risk tier x environment -> mode. Replaces autonomy_level of schema 5.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "risk_tier",
+        "environment",
+        "data_class",
+        "policy_sha256",
+        "action_modes"
+      ],
+      "properties": {
+        "risk_tier": {
+          "$ref": "common.schema.json#/$defs/risk_tier"
+        },
+        "environment": {
+          "$ref": "common.schema.json#/$defs/environment"
+        },
+        "data_class": {
+          "$ref": "common.schema.json#/$defs/data_class"
+        },
+        "policy_sha256": {
+          "description": "The policy version the modes were resolved from.",
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "action_modes": {
+          "description": "One entry per action, sorted by action. Every action appears.",
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/action_mode"
+          }
+        }
+      }
+    },
+    "action_mode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "mode",
+        "block_window_min"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "common.schema.json#/$defs/action"
+        },
+        "mode": {
+          "$ref": "common.schema.json#/$defs/approval_mode"
+        },
+        "block_window_min": {
+          "description": "Minutes a person has to block an hotl action. Set for hotl only.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "hotl"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "block_window_min": {
+            "type": "integer"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "block_window_min": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "model_policy": {
+      "description": "Where model calls may go (aegis-provider ModelPolicy). allowed_prefixes e.g. ['jp.'] keeps processing in Japan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "prefixes"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "any",
+            "allowed_prefixes",
+            "local_only"
+          ]
+        },
+        "prefixes": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]{0,31}$"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "allowed_prefixes"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "prefixes": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "prefixes": {
+            "type": "array",
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  }
+}

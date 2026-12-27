@@ -1,0 +1,6 @@
+packages:
+  - 'contracts'
+  - 'platform/apps/*'
+  - 'platform/packages/*'
+  - 'platform/packages/adapters/*'
+  - '!platform/packages/adapters'

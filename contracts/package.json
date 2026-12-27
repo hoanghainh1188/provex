@@ -1,0 +1,16 @@
+{
+  "name": "@provex/contracts",
+  "version": "0.1.0",
+  "description": "Run Contract v6 and Run Event v1 schemas for ProvEx",
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "gen-fixtures": "node scripts/gen-fixtures.mjs fixtures"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "ajv": "^8.21.0",
+    "canonicalize": "^5.1.0"
+  },
+  "private": true,
+  "type": "module"
+}

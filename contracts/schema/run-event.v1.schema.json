@@ -1,0 +1,867 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provex.dev/schema/run-event.v1.schema.json",
+  "title": "ProvEx Run Event, schema 1",
+  "description": "One event of a run (Engine/gateways -> Control plane). Run events are append-only evidence, so a payload holds only IDs, codes, hashes, versions, counts and USD decimals: never free text, personal data or client data (paths, code, prompts, logs).",
+  "type": "object",
+  "required": [
+    "event_schema",
+    "event_id",
+    "run_id",
+    "tenant_id",
+    "correlation_id",
+    "seq",
+    "type",
+    "source",
+    "occurred_at",
+    "payload"
+  ],
+  "properties": {
+    "event_schema": {
+      "const": 1
+    },
+    "event_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "correlation_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "seq": {
+      "description": "Per run and per source, from 1, no gap. (run_id, source, seq) is unique; a resend with the same event_id is a no-op.",
+      "$ref": "common.schema.json#/$defs/positive_int"
+    },
+    "type": {
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "control",
+        "runner",
+        "engine",
+        "model_gateway",
+        "tool_gateway",
+        "interceptor"
+      ]
+    },
+    "occurred_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "unevaluatedProperties": false,
+  "discriminator": {
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "title": "contract_accepted",
+      "description": "The engine verified signature, schema, fingerprint and expiry.",
+      "properties": {
+        "type": {
+          "const": "contract_accepted"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract_sha256",
+            "key_version"
+          ],
+          "properties": {
+            "contract_sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            },
+            "key_version": {
+              "$ref": "common.schema.json#/$defs/positive_int"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "contract_rejected",
+      "description": "The engine refused the contract before any sandbox.",
+      "properties": {
+        "type": {
+          "const": "contract_rejected"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "enum": [
+                "malformed",
+                "schema_unsupported",
+                "bad_signature",
+                "unknown_contract",
+                "mismatch",
+                "fingerprint_mismatch",
+                "not_yet_valid",
+                "expired",
+                "revoked",
+                "run_not_startable",
+                "tool_not_enforceable",
+                "folder_not_enforceable",
+                "interceptor_not_enforceable"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "engine_started",
+      "description": "The engine began driving the agent.",
+      "properties": {
+        "type": {
+          "const": "engine_started"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "engine_version",
+            "agent_fingerprint",
+            "max_iterations",
+            "max_duration_min"
+          ],
+          "properties": {
+            "engine_version": {
+              "$ref": "common.schema.json#/$defs/version_label"
+            },
+            "agent_fingerprint": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            },
+            "max_iterations": {
+              "$ref": "common.schema.json#/$defs/positive_int"
+            },
+            "max_duration_min": {
+              "$ref": "common.schema.json#/$defs/positive_int"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "skill_loaded",
+      "description": "A skill of the fingerprint was loaded, hash checked.",
+      "properties": {
+        "type": {
+          "const": "skill_loaded"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "skill_key",
+            "skill_version",
+            "sha256"
+          ],
+          "properties": {
+            "skill_key": {
+              "$ref": "common.schema.json#/$defs/key"
+            },
+            "skill_version": {
+              "$ref": "common.schema.json#/$defs/version_label"
+            },
+            "sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "model_called",
+      "description": "One model call through the Model Gateway. Codes and counts only, never a prompt.",
+      "properties": {
+        "type": {
+          "const": "model_called"
+        },
+        "source": {
+          "enum": [
+            "model_gateway"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "input_tokens",
+            "cached_input_tokens",
+            "output_tokens",
+            "cost_usd",
+            "duration_ms"
+          ],
+          "properties": {
+            "model": {
+              "$ref": "common.schema.json#/$defs/model"
+            },
+            "input_tokens": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "cached_input_tokens": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "output_tokens": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "cost_usd": {
+              "$ref": "common.schema.json#/$defs/usd"
+            },
+            "duration_ms": {
+              "$ref": "common.schema.json#/$defs/count"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "interceptor_decided",
+      "description": "An interceptor returned a decision other than allow, or allow on a sampled call.",
+      "properties": {
+        "type": {
+          "const": "interceptor_decided"
+        },
+        "source": {
+          "enum": [
+            "interceptor",
+            "model_gateway",
+            "tool_gateway"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "interceptor_key",
+            "interceptor_version",
+            "hook",
+            "decision",
+            "duration_ms"
+          ],
+          "properties": {
+            "interceptor_key": {
+              "$ref": "common.schema.json#/$defs/key"
+            },
+            "interceptor_version": {
+              "$ref": "common.schema.json#/$defs/version_label"
+            },
+            "hook": {
+              "$ref": "common.schema.json#/$defs/hook"
+            },
+            "decision": {
+              "$ref": "common.schema.json#/$defs/interceptor_decision"
+            },
+            "duration_ms": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "reason": {
+              "$ref": "common.schema.json#/$defs/code"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "interceptor_failed",
+      "description": "An interceptor errored or timed out; on_failure says what the gateway did.",
+      "properties": {
+        "type": {
+          "const": "interceptor_failed"
+        },
+        "source": {
+          "enum": [
+            "interceptor",
+            "model_gateway",
+            "tool_gateway"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "interceptor_key",
+            "hook",
+            "reason",
+            "on_failure"
+          ],
+          "properties": {
+            "interceptor_key": {
+              "$ref": "common.schema.json#/$defs/key"
+            },
+            "hook": {
+              "$ref": "common.schema.json#/$defs/hook"
+            },
+            "reason": {
+              "enum": [
+                "timeout",
+                "error",
+                "unreachable",
+                "bad_response"
+              ]
+            },
+            "on_failure": {
+              "enum": [
+                "fail_closed",
+                "fail_open"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "tool_used",
+      "description": "Once per register tool at run end, counted by the Tool Gateway.",
+      "properties": {
+        "type": {
+          "const": "tool_used"
+        },
+        "source": {
+          "enum": [
+            "tool_gateway"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool_key",
+            "calls",
+            "failed_calls",
+            "refused_calls"
+          ],
+          "properties": {
+            "tool_key": {
+              "$ref": "common.schema.json#/$defs/key"
+            },
+            "calls": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "failed_calls": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "refused_calls": {
+              "$ref": "common.schema.json#/$defs/count"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "tool_refused",
+      "description": "The first call the Tool Gateway refused for a reason, once per reason.",
+      "properties": {
+        "type": {
+          "const": "tool_refused"
+        },
+        "source": {
+          "enum": [
+            "tool_gateway"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "enum": [
+                "max_calls",
+                "tool_not_allowed",
+                "argument_refused",
+                "key_refused",
+                "interceptor_denied"
+              ]
+            },
+            "tool_key": {
+              "$ref": "common.schema.json#/$defs/key"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "knowledge_searched",
+      "description": "A search_knowledge call. Never the query or a document name.",
+      "properties": {
+        "type": {
+          "const": "knowledge_searched"
+        },
+        "source": {
+          "enum": [
+            "tool_gateway"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "collection_id",
+            "results",
+            "duration_ms"
+          ],
+          "properties": {
+            "collection_id": {
+              "$ref": "common.schema.json#/$defs/uuid"
+            },
+            "results": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "duration_ms": {
+              "$ref": "common.schema.json#/$defs/count"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "budget_warning",
+      "description": "Spend crossed a warning threshold.",
+      "properties": {
+        "type": {
+          "const": "budget_warning"
+        },
+        "source": {
+          "enum": [
+            "model_gateway",
+            "control"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "spend_usd",
+            "max_budget_usd",
+            "percent"
+          ],
+          "properties": {
+            "spend_usd": {
+              "$ref": "common.schema.json#/$defs/usd"
+            },
+            "max_budget_usd": {
+              "$ref": "common.schema.json#/$defs/positive_usd"
+            },
+            "percent": {
+              "$ref": "common.schema.json#/$defs/count"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "loop_detected",
+      "description": "Identical consecutive tool calls reached loop_threshold.",
+      "properties": {
+        "type": {
+          "const": "loop_detected"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "identical_calls",
+            "threshold",
+            "idle_minutes"
+          ],
+          "properties": {
+            "identical_calls": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "threshold": {
+              "$ref": "common.schema.json#/$defs/positive_int"
+            },
+            "idle_minutes": {
+              "$ref": "common.schema.json#/$defs/count"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "gate_evaluated",
+      "description": "A gate ran.",
+      "properties": {
+        "type": {
+          "const": "gate_evaluated"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "control"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gate",
+            "result",
+            "policy_sha256",
+            "findings"
+          ],
+          "properties": {
+            "gate": {
+              "$ref": "common.schema.json#/$defs/gate"
+            },
+            "result": {
+              "enum": [
+                "pass",
+                "fail",
+                "escalate"
+              ]
+            },
+            "policy_sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            },
+            "findings": {
+              "$ref": "common.schema.json#/$defs/count"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "action_requested",
+      "description": "The run asks to take an action that leaves the sandbox.",
+      "properties": {
+        "type": {
+          "const": "action_requested"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "mode"
+          ],
+          "properties": {
+            "action": {
+              "$ref": "common.schema.json#/$defs/action"
+            },
+            "mode": {
+              "$ref": "common.schema.json#/$defs/approval_mode"
+            },
+            "approval_id": {
+              "$ref": "common.schema.json#/$defs/uuid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "approval_decided",
+      "description": "A person (never an agent) decided an hotl/hitl/dual approval, or it expired.",
+      "properties": {
+        "type": {
+          "const": "approval_decided"
+        },
+        "source": {
+          "enum": [
+            "control"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "approval_id",
+            "action",
+            "decision",
+            "approvals"
+          ],
+          "properties": {
+            "approval_id": {
+              "$ref": "common.schema.json#/$defs/uuid"
+            },
+            "action": {
+              "$ref": "common.schema.json#/$defs/action"
+            },
+            "decision": {
+              "enum": [
+                "approved",
+                "rejected",
+                "blocked",
+                "expired",
+                "withdrawn"
+              ]
+            },
+            "approvals": {
+              "$ref": "common.schema.json#/$defs/count"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "action_executed",
+      "description": "The action ran, or failed.",
+      "properties": {
+        "type": {
+          "const": "action_executed"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner",
+            "control"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "outcome"
+          ],
+          "properties": {
+            "action": {
+              "$ref": "common.schema.json#/$defs/action"
+            },
+            "outcome": {
+              "enum": [
+                "done",
+                "failed"
+              ]
+            },
+            "reason": {
+              "$ref": "common.schema.json#/$defs/code"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "pr_opened",
+      "description": "The run opened a pull request.",
+      "properties": {
+        "type": {
+          "const": "pr_opened"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pr_number",
+            "head_sha"
+          ],
+          "properties": {
+            "pr_number": {
+              "$ref": "common.schema.json#/$defs/positive_int"
+            },
+            "head_sha": {
+              "$ref": "common.schema.json#/$defs/git_sha"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "agent_finished",
+      "description": "The agent stopped on its own with a result.",
+      "properties": {
+        "type": {
+          "const": "agent_finished"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "iterations",
+            "changed_files",
+            "input_tokens",
+            "output_tokens",
+            "cost_usd"
+          ],
+          "properties": {
+            "iterations": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "changed_files": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "input_tokens": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "output_tokens": {
+              "$ref": "common.schema.json#/$defs/count"
+            },
+            "cost_usd": {
+              "$ref": "common.schema.json#/$defs/usd"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "agent_stopped",
+      "description": "The agent was stopped (kill, budget, time, loop).",
+      "properties": {
+        "type": {
+          "const": "agent_stopped"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner",
+            "control"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason",
+            "method"
+          ],
+          "properties": {
+            "reason": {
+              "enum": [
+                "kill",
+                "budget",
+                "duration",
+                "iterations",
+                "loop",
+                "interceptor_denied"
+              ]
+            },
+            "method": {
+              "enum": [
+                "graceful",
+                "forced"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "agent_failed",
+      "description": "The agent or engine failed.",
+      "properties": {
+        "type": {
+          "const": "agent_failed"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "$ref": "common.schema.json#/$defs/code"
+            }
+          }
+        }
+      }
+    },
+    {
+      "title": "run_ended",
+      "description": "The last event of every run.",
+      "properties": {
+        "type": {
+          "const": "run_ended"
+        },
+        "source": {
+          "enum": [
+            "engine",
+            "runner",
+            "control"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "succeeded",
+                "failed",
+                "stopped",
+                "refused"
+              ]
+            },
+            "stop_reason": {
+              "$ref": "common.schema.json#/$defs/code"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

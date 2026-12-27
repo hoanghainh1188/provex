@@ -1,0 +1,81 @@
+# ProvEx contracts
+
+The only interface between the Control plane (TypeScript) and the Execution engine (Rust).
+ADR-C01 D3: no side reads the other's database; everything crosses here.
+
+| File | What it is | Direction |
+|---|---|---|
+| `schema/common.schema.json` | Shared formats (IDs, hashes, USD, enums) | — |
+| `schema/run-contract.v6.schema.json` | Run Contract, schema 6; envelope in `$defs/envelope` | Control → Engine |
+| `schema/run-event.v1.schema.json` | Run Event, schema 1, 21 types | Engine, gateways → Control |
+| `fixtures/valid`, `fixtures/invalid` | Shared test cases; both sides must agree on every one | — |
+| `scripts/check.mjs` | Reference checker: schema + invariants | — |
+
+Run `npm install && npm run check`.
+
+## 1. Why schema 6, not 4
+
+governed-adlc-fw already issues schemas 3, 4 (`repo_path`) and 5 (`memory`). Schema 6 continues
+that line so a stored contract never has an ambiguous number. `schema_version` is an integer and
+acts as the major version: the runner accepts **N and N-1** (6 and 5) during the move to ProvEx;
+the engine accepts 6 only, and refuses others with `schema_unsupported`.
+
+## 2. What changed from schema 5
+
+| Schema 5 | Schema 6 | Why |
+|---|---|---|
+| `agent_id`, `agent_version`, `agent_adapter`, `instructions_sha256`, `root_instructions_sha256` at top level | Grouped in `agent`, with `fingerprint` and `fingerprint_components` | Engine recomputes the fingerprint; eval results are tied to it |
+| `agent_adapter`: openhands, opencode | `agent.adapter` adds `provex-engine` | The Rust engine becomes a first-class runtime |
+| — | `agent.trust_tier` | first_party / internal_verified / experimental |
+| `autonomy_level`: L1, L2 | `governance`: risk tier, environment, data class, policy hash, one mode per action | Autonomy = action × risk × environment → mode |
+| — | `interceptors` | The chain the gateways must apply, with versions and hashes |
+| — | `knowledge` | Collections `search_knowledge` may read; tool permission `search_knowledge` added |
+| — | `model_policy` | Residency (e.g. `jp.` prefixes only, or local models only) |
+| — | `correlation_id` | One ID across events, traces and logs |
+| `memory` only when memory is on | `memory` always; reason `disabled` added | Every field always present: simpler code on both sides |
+| `repo_path` only in 4 and 5 | Always present | Same |
+
+## 3. Rules that stay from governed-adlc-fw
+
+- No floating point anywhere. Money is a decimal string.
+- Signed bytes = RFC 8785 (JCS) canonical JSON of the contract; signature from OpenBao Transit.
+- A Run Event payload holds only IDs, codes, hashes, versions, counts and USD decimals. Never free
+  text, personal data, paths, code, prompts or logs. Run events are evidence and cannot be erased.
+
+## 4. Invariants checked in code (normative)
+
+JSON Schema checks shape. These rules need code; the TypeScript and Rust implementations must both
+check all of them, and `fixtures/invalid` holds one case per rule.
+
+| Code | Rule |
+|---|---|
+| I1 | `allowed_tools`, `allowed_models`, `egress_allowlist`, each grant's `permissions` and `backing_services` are sorted and unique |
+| I2 | Keyed lists are sorted by key: grants, skills, fingerprint tools, knowledge collections, action modes; interceptors by hook (pre_llm → post_tool) then order |
+| I3 | `agent.fingerprint` = SHA-256 of JCS(`fingerprint_components`) |
+| I4 | Every `tool:<key>` in `allowed_tools` has exactly one grant and vice versa; each grant's image digest equals the fingerprint's |
+| I5 | `knowledge` is set if and only if a grant has `search_knowledge` |
+| I6 | `action_modes` lists each of the 5 actions exactly once |
+| I7 | In `prod`, `merge` and `deploy` are never `auto` |
+| I8 | In `prod`, no interceptor is `fail_open` (the control plane also allows `fail_open` only for first_party interceptors) |
+| I9 | `fingerprint_components.model_ref` is in `allowed_models` |
+| I10 | With `allowed_prefixes`, every allowed model starts with one of the prefixes |
+| I11 | `restricted` data uses `local_only` models |
+| I12 | `expires_at` is after `issued_at`, at most 24 hours later |
+
+Agents never approve: `approval_decided` has source `control` only, and the control plane records
+the person who decided.
+
+## 5. Run Event envelope
+
+`(run_id, source, seq)` is unique and `seq` has no gaps per source, so the control plane can detect
+a lost event. A resend with the same `event_id` is a no-op. `run_ended` is the last event of every
+run, including refused ones.
+
+## 6. Open points before merge
+
+- Generate TypeScript types (json-schema-to-typescript) and the Rust crate `provex-contract`
+  (typify) and check that `if/then/else` and `discriminator` come out usable. If not, keep the
+  schema and hand-write the small parts that the generators cannot express.
+- Port the remaining governed run event types that are internal to the control plane (memory,
+  CI, kill, publish) into the same catalog, with the same payload rule.
+- Confirm the 24-hour ceiling in I12 against the longest real run.

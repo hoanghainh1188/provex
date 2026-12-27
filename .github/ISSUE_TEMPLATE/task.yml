@@ -1,0 +1,27 @@
+name: Task
+description: One unit of work, small enough for one pull request
+labels: [task]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [contracts, platform, engine, handbook, design, deploy, eval, ci]
+    validations: { required: true }
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What is true when this is done?
+    validations: { required: true }
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checkable statements; tests or commands that prove them.
+    validations: { required: true }
+  - type: textarea
+    id: refs
+    attributes:
+      label: References
+      description: ADR, design section, related issues.

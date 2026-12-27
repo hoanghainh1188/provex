@@ -1,0 +1,15 @@
+[package]
+name = "provex-contract"
+description = "Run Contract and Run Event types, generated from contracts/schema"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
