@@ -11,7 +11,7 @@ its provenance (who, what, with which agent fingerprint, under which policy) and
 | `platform/` | TypeScript | Control plane: api, worker, runner, dashboard, cli, interceptor, knowledge |
 | `engine/` | Rust | Execution engine (from aegis-code) |
 | `handbook/` | Markdown | Process and policy (CC BY 4.0) |
-| `design/` | Markdown | ADRs: ADR-Mxx (from governed), ADR-Exx (from aegis), ADR-Cxx (new) |
+| `design/` | Markdown | `SPEC-platform.md` (spec and design), ADRs: ADR-Mxx (from governed), ADR-Exx (from aegis), ADR-Cxx (new) |
 
 ## Hard rules
 

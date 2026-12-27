@@ -7,7 +7,7 @@ as policy allows.
 > Status: M0 (consolidation). ProvEx merges
 > [governed-adlc-fw](https://github.com/hoanghainh1188/governed-adlc-fw) (control plane) and
 > [aegis-code](https://github.com/hoanghainh1188/aegis-code) (execution engine). See
-> `design/ADR-C01` and `design/IMPORT.md`.
+> [`design/SPEC-platform.md`](design/SPEC-platform.md) (functional spec and system design), [`design/ADR-C01-consolidation.md`](design/ADR-C01-consolidation.md) and [`design/IMPORT.md`](design/IMPORT.md).
 
 ## Quick start (contributors)
 
