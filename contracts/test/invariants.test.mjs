@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INVARIANTS, parseTimestamp } from '../scripts/invariants.mjs';
+import { INVARIANTS, parseTimestamp } from '../src/invariants.mjs';
 
 test('the table holds I1 to I12 in order', () => {
   assert.deepEqual(INVARIANTS.map(([code]) => code), Array.from({ length: 12 }, (_, i) => `I${i + 1}`));

@@ -6,5 +6,5 @@
     "module": "nodenext",
     "types": []
   },
-  "include": ["test/types.ts", "generated/types.d.ts"]
+  "include": ["test/types.ts", "src/index.d.mts", "generated/types.d.ts"]
 }

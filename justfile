@@ -5,7 +5,7 @@ default:
     @just --list
 
 # Everything CI runs.
-check: check-ts check-rust
+check: check-ts check-rust check-parity
 
 check-ts:
     pnpm install --frozen-lockfile
@@ -15,6 +15,14 @@ check-rust:
     cargo fmt --all --check
     cargo clippy --all-targets --locked
     cargo test --locked
+
+# Both parsers of the contracts give the same verdict on every fixture and on random documents.
+check-parity:
+    pnpm --filter @provex/contracts check:parity
+
+# The same with more random documents, e.g. `just parity 30000 7`.
+parity count seed="26":
+    PARITY_COUNT={{count}} PARITY_SEED={{seed}} just check-parity
 
 # Contracts only: schemas, fixtures, invariants.
 contracts:

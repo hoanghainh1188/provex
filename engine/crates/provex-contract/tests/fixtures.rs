@@ -136,6 +136,7 @@ fn spellings_outside_canonical_json_are_refused() {
         let error = replace(iterations, &format!("\"max_iterations\":{spelling}"));
         assert_eq!(error, ParseError::Types, "{spelling}");
     }
+    assert_eq!(replace("\"order\":0", "\"order\":-0"), ParseError::Types);
     let error = replace("contracts/schema/*.json", "a\\ud800");
     assert!(matches!(error, ParseError::Json { .. }), "{error}");
 }

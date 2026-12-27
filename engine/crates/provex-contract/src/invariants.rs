@@ -1,6 +1,6 @@
 //! Invariants I1 to I12 of a Run Contract (`contracts/README.md` section 4).
 //!
-//! The TypeScript side is `contracts/scripts/invariants.mjs`; keep the order of the two tables
+//! The TypeScript side is `contracts/src/invariants.mjs`; keep the order of the two tables
 //! the same, because the first broken invariant is the one that is reported.
 
 use crate::generated::{

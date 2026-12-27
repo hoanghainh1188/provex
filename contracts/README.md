@@ -9,15 +9,40 @@ ADR-C01 D3: no side reads the other's database; everything crosses here.
 | `schema/run-contract.v6.schema.json` | Run Contract, schema 6; envelope in `$defs/envelope` | Control → Engine |
 | `schema/run-event.v1.schema.json` | Run Event, schema 1, 21 types | Engine, gateways → Control |
 | `fixtures/valid`, `fixtures/invalid` | Shared test cases; both sides must agree on every one | — |
-| `scripts/check.mjs`, `scripts/invariants.mjs` | Reference checker: schema + invariants | — |
+| `src/` | The parse functions of `@provex/contracts`: schema + invariants | — |
+| `scripts/check.mjs` | Runs every fixture through the parse functions | — |
+| `parity/` | Compares the TypeScript and the Rust parser | — |
 | `generated/types.d.ts` | TypeScript types, exported by `@provex/contracts` | — |
 | `generated/codegen.schema.json` | What the type generators read (ADR-C02). Never validate with it | — |
 
 The Rust types, parser and invariants are in `engine/crates/provex-contract`.
 
 After a change to `schema/`, run `just gen-contracts` and commit the result; `just check` fails when
-the generated files are stale. The types describe the shape only. Data that crosses the boundary is
-always checked against `schema/` and the invariants first.
+the generated files are stale.
+
+### Reading a document
+
+The types describe the shape only, so never cast JSON to them. At the boundary, read every document
+with these functions and nothing else. They check `schema/`, then the invariants of section 4.
+
+| Document | TypeScript (`@provex/contracts`) | Rust (`provex-contract`) |
+|---|---|---|
+| Run Contract | `parseContract` | `parse_contract` |
+| Contract with its signature | `parseEnvelope` | `parse_envelope` |
+| Run Event | `parseEvent` | `parse_event` |
+
+They take the JSON text or its bytes. A refused document gives a `ParseError` (thrown in TypeScript,
+returned in Rust) that says why: not JSON, the schema path and keyword, or the code of the
+invariant. It never holds content of the document, so it is safe to log. Both sides agree on the
+verdict and the invariant code. The path and keyword may differ, so do not match them across sides.
+The functions do not verify the signature, nor whether the contract is valid now.
+
+Never change a parsed document: it would no longer be what was checked. In TypeScript the result is
+frozen, so a change throws. To change a document, build a new one and parse that.
+
+`just check-parity` gives every fixture and 500 random documents to both parsers and fails when the
+verdicts differ. After a change to a parser or an invariant, also run more by hand with a new seed:
+`just parity 30000 7`.
 
 ## 1. Why schema 6, not 4
 
@@ -56,8 +81,8 @@ each rule except I6: the schema and I2 already refuse every contract that breaks
 test on each side instead.
 
 Both sides agree on documents as the control plane and `JSON.stringify` write them. The Rust parser
-also refuses spellings that never occur there: an integer written as `6.0` or `6e1`, and a string
-with half of a surrogate pair. TypeScript accepts these, so never rely on it to refuse them.
+also refuses spellings that never occur there: an integer written as `6.0`, `6e1` or `-0`, and a
+string with half of a surrogate pair. TypeScript accepts these, so never rely on it to refuse them.
 
 | Code | Rule |
 |---|---|

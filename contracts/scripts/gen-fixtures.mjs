@@ -67,6 +67,10 @@ w('valid/contract-dev-knowledge.json', base);
 { const c = clone(); c.governance = { ...c.governance, environment: 'prod', risk_tier: 'high', action_modes: modes('prod') };
   c.knowledge = null; c.allowed_tools = ['read_file']; c.tool_grants = []; c.agent.fingerprint_components.tools = [];
   c.agent.fingerprint = h(canonicalize(c.agent.fingerprint_components)); w('valid/contract-prod-no-tools.json', c); }
+// 9 comes before 10: the order is a number, not text.
+{ const c = clone(); const [first] = c.interceptors;
+  c.interceptors.splice(0, 1, { ...first, order: 9 }, { ...first, interceptor_key: 'prompt-guard', order: 10 });
+  w('valid/contract-interceptor-order.json', c); }
 w('valid/envelope.json', { contract: base, signature: 'vault:v3:QUJDREVGR0hJSktMTU5PUA==' });
 
 const bad = (name, expect, f) => { const c = clone(); f(c); c._expect = expect; w(`invalid/${name}`, c); };
@@ -112,6 +116,9 @@ bad('contract-grant-digest-mismatch.json', 'I4', (c) => { c.tool_grants[0].image
 bad('contract-tool-without-grant.json', 'I4', (c) => { c.allowed_tools.push('tool:zebra'); });
 bad('contract-empty-tool-key.json', 'I4', (c) => { c.allowed_tools = ['read_file', 'tool:']; c.tool_grants = []; c.knowledge = null; });
 bad('contract-grant-without-knowledge.json', 'I5', (c) => { c.knowledge = null; });
+// A prefix counts at the start only, and in its exact case.
+bad('contract-model-prefix-inside.json', 'I10', (c) => { c.allowed_models.push('us.jp.anthropic.claude-sonnet-5-5'); });
+bad('contract-model-prefix-case.json', 'I10', (c) => { c.allowed_models.unshift('JP.anthropic.claude-sonnet-5-5'); });
 bad('contract-prod-auto-deploy.json', 'I7', (c) => { c.governance.environment = 'prod'; c.governance.action_modes[0].mode = 'auto'; });
 bad('contract-expires-at-issue.json', 'I12', (c) => { c.expires_at = c.issued_at; });
 

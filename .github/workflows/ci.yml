@@ -36,6 +36,14 @@ jobs:
           filters: |
             contracts:
               - 'contracts/**'
+              - 'engine/crates/provex-contract/**'
+              - '.github/workflows/ci.yml'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
             ts:
               - 'platform/**'
               - 'contracts/**'
@@ -83,13 +91,30 @@ jobs:
       - run: cargo clippy --all-targets --locked
       - run: cargo test --locked
 
+  # Needs both toolchains, so it is a job of its own.
+  parity:
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @provex/contracts check:parity
+
   ci-ok:
     if: always()
-    needs: [changes, ts, rust]
+    needs: [changes, ts, rust, parity]
     runs-on: ubuntu-latest
     steps:
       - name: Every job that ran passed
         run: |
-          for r in "${{ needs.changes.result }}" "${{ needs.ts.result }}" "${{ needs.rust.result }}"; do
+          for r in "${{ needs.changes.result }}" "${{ needs.ts.result }}" "${{ needs.rust.result }}" "${{ needs.parity.result }}"; do
             case "$r" in success|skipped) ;; *) echo "a job ended $r"; exit 1 ;; esac
           done

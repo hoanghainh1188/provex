@@ -4,12 +4,14 @@
   "description": "Run Contract v6 and Run Event v1 schemas for ProvEx",
   "exports": {
     ".": {
-      "types": "./generated/types.d.ts"
+      "types": "./src/index.d.mts",
+      "default": "./src/index.mjs"
     },
     "./schema/*": "./schema/*"
   },
   "scripts": {
     "check": "node --test 'test/*.test.mjs' && node scripts/gen-types.mjs --check && tsc && node scripts/check.mjs",
+    "check:parity": "node --test parity/parity.test.mjs",
     "gen-fixtures": "node scripts/gen-fixtures.mjs fixtures",
     "gen-types": "node scripts/gen-types.mjs"
   },
