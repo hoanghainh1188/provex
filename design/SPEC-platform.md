@@ -1,6 +1,6 @@
 # Agentic SDLC Platform – Đặc tả chức năng và thiết kế hệ thống
 
-> Imported from the Claude Doc "Agentic SDLC Platform – Đặc tả chức năng và thiết kế hệ thống" (rev 61) on 2026-12-27. From this commit, this file is the source of truth; the Claude Doc is a read-only snapshot. Diagrams were exported as text.
+> Imported from the Claude Doc "Agentic SDLC Platform – Đặc tả chức năng và thiết kế hệ thống" (rev 61) on 2026-12-27. From this commit, this file is the source of truth; the Claude Doc is a read-only snapshot. Diagrams were redrawn in Mermaid.
 
 
 20 thg 12, 2026 · @Nguyen Han Hoang Hai · Bản nháp v0.1
@@ -321,38 +321,48 @@ Control plane quyết định, các plane còn lại thực thi. Policy Engine l
 
 *Diagram: Mọi hành động có side effect đều đi qua Control plane (kiến trúc tổng thể · 4 plane và hệ thống ngoài)*
 
-Người dùng: Dashboard · CLI adlc · ChatOps trong PR/issue\
-Control plane: quyết định · chủ yếu từ governed-adlc-fw\
-API Gateway · REST, webhook, OIDC\
-Gate Orchestrator · G1–G8, HOTL, SLA\
-Policy Engine · auto · HOTL · HITL · dual\
-Approval Service · pool, grant, passkey\
-Evidence & Audit · hash chain, WORM\
-Cost Controller · budget, ledger\
-Kill Switch · 5 phạm vi dừng\
-PostgreSQL · RLS theo tenant\
-Agent Supply Chain · governed + mới\
-Registry · agent, skill, tool\
-Manifest check · quyền = phép giao\
-Verification · 5 bước, tự động\
-Eval & Catalog · scorecard, chia sẻ\
-Execution plane · aegis-code + governed\
-Runner + adapter · Run Contract đã ký\
-Aegis Engine · Rust, gate 11 bước\
-Sandbox · không network\
-Tool/Model GW · interceptor, residency\
-Knowledge Service (RAG) · pgvector, bge-m3, lọc quyền, nguồn\
-Delivery & Ops · aegis-code + mới\
-AI Reviewer · agent độc lập\
-Merge Controller · merge theo policy\
-CD Adapters · GHA, Argo, Flagger\
-Ops Intake · APM, ITSM, CI, CVE\
-Hệ thống ngoài: Git host · CI · CD · APM/ITSM · Model provider · OCI registry\
-lệnh, quyết định duyệt\
-duyệt artifact, tier\
-Run Contract ↓ · run events ↑\
-PR, kết quả gate, chi phí\
-merge, deploy, rollback
+```mermaid
+flowchart TB
+  U["Người dùng<br/>Dashboard · CLI provex · ChatOps trong PR/issue"]
+  subgraph CP["Control plane · quyết định (chủ yếu từ governed-adlc-fw)"]
+    API["API Gateway<br/>REST, webhook, OIDC"]
+    GO["Gate Orchestrator<br/>G1–G8, HOTL, SLA"]
+    PE["Policy Engine<br/>auto · HOTL · HITL · dual"]
+    AS["Approval Service<br/>pool, grant, passkey"]
+    EA["Evidence & Audit<br/>hash chain, WORM"]
+    CC["Cost Controller<br/>budget, ledger"]
+    KS["Kill Switch<br/>5 phạm vi dừng"]
+    PG[("PostgreSQL<br/>RLS theo tenant")]
+  end
+  subgraph SC["Agent Supply Chain (governed + mới)"]
+    REG["Registry<br/>agent, skill, tool, interceptor"]
+    MC["Manifest check<br/>quyền = phép giao"]
+    VF["Verification<br/>5 bước, tự động"]
+    EC["Eval & Catalog<br/>scorecard, chia sẻ"]
+  end
+  subgraph EX["Execution plane (aegis-code + governed)"]
+    RN["Runner + adapter<br/>Run Contract v6 đã ký"]
+    EN["ProvEx Engine<br/>Rust, gate 11 bước"]
+    SB["Sandbox<br/>không network"]
+    GW["Model / Tool Gateway<br/>interceptor, residency"]
+    KN["Knowledge Service (RAG)<br/>pgvector, bge-m3, lọc quyền"]
+  end
+  subgraph DO["Delivery & Ops (aegis-code + mới)"]
+    AR["AI Reviewer<br/>agent độc lập"]
+    MG["Merge Controller<br/>merge theo policy"]
+    CD["CD Adapters<br/>GitHub Actions trước; Argo, Flagger sau"]
+    OI["Ops Intake<br/>APM, ITSM, CI, CVE"]
+  end
+  EXT["Hệ thống ngoài<br/>Git host · CI · CD · APM/ITSM · Model provider · OCI registry"]
+  U -- "lệnh, quyết định duyệt" --> CP
+  CP -- "duyệt artifact, tier" --> SC
+  SC -- "fingerprint đã duyệt" --> EX
+  CP -- "Run Contract ↓" --> EX
+  EX -- "Run Events ↑" --> CP
+  EX -- "PR, kết quả gate, chi phí" --> DO
+  PE -. "cho phép merge, deploy" .-> DO
+  DO -- "merge, deploy, rollback" --> EXT
+```
 
 Agent Supply Chain cấp fingerprint đã duyệt cho Execution plane. Merge và deploy ở Delivery chỉ chạy khi Policy Engine cho phép. Platform không thay Git host, CI hay CD, mà gọi chúng qua adapter.
 
@@ -511,22 +521,36 @@ Mọi lời gọi LLM và mọi lời gọi tool đều đi qua một chuỗi in
 
 *Diagram: Mọi lời gọi LLM và tool đều qua interceptor nằm ngoài agent (3 điểm enforcement quanh agent · Model Gateway, Tool Gateway, Sandbox)*
 
-Model Gateway (LiteLLM)\
-pre\_llm · che secret, PII, residency\
-LLM provider · Bedrock jp., Claude, vLLM\
-post\_llm · soi tool call, kể cả terminal\
-Sandbox · network none, scope file\
-Agent · aegis, OpenHands, OpenCode\
-Tool built-in · terminal, file editor\
-Tool Gateway (agentgateway)\
-pre\_tool · rule theo tham số, escalate\
-MCP tools · knowledge, DB, deploy\
-post\_tool · injection, secret\
-Evidence & Audit · run event, không chứa nội dung\
-Interceptor Registry · chuỗi theo project, có version\
-Policy Engine · escalate → HOTL/HITL qua pool\
-run event\
-escalate
+```mermaid
+flowchart LR
+  subgraph SB["Sandbox · network none, scope file"]
+    AG["Agent<br/>ProvEx Engine, OpenHands, OpenCode"]
+    TB["Tool built-in<br/>terminal, file editor"]
+  end
+  subgraph MGW["Model Gateway (LiteLLM)"]
+    PRE["pre_llm<br/>che secret, PII, residency"]
+    POST["post_llm<br/>soi tool call, kể cả lệnh terminal"]
+  end
+  subgraph TGW["Tool Gateway (agentgateway, mỗi run một instance)"]
+    PT["pre_tool<br/>rule theo tham số, escalate"]
+    PO["post_tool<br/>injection, secret"]
+  end
+  LLM["LLM provider<br/>Bedrock jp., Claude, vLLM"]
+  MCP["MCP tools<br/>knowledge, DB, deploy"]
+  IR["Interceptor Registry<br/>chuỗi theo project, có version"]
+  EA["Evidence & Audit<br/>run event, không chứa nội dung"]
+  PE["Policy Engine<br/>escalate → HOTL/HITL qua pool"]
+  AG -- "1 · prompt" --> PRE --> LLM
+  LLM --> POST -- "2 · tool call đã soi" --> AG
+  AG --> TB
+  AG -- "3 · gọi tool" --> PT --> MCP
+  MCP --> PO -- "4 · kết quả đã soi" --> AG
+  IR -. "chuỗi trong Run Contract" .-> MGW
+  IR -. "chuỗi trong Run Contract" .-> TGW
+  MGW -- "run event" --> EA
+  TGW -- "run event" --> EA
+  PT -- "escalate" --> PE
+```
 
 Agent chỉ nói chuyện với bên ngoài qua hai gateway. `post_llm` thấy lệnh terminal trước khi agent chạy nó trong sandbox; `pre_tool` có thể dừng run và chuyển quyết định cho người qua Policy Engine.
 
@@ -666,23 +690,25 @@ Một intent đi qua 5 điểm mà Policy Engine quyết định mức tự đ�
 
 *Diagram: Policy quyết định ở 5 điểm, phần còn lại chạy tự động (luồng từ issue tới production · 5 điểm policy, 2 quyết định)*
 
-Intake · issue, CI, APM, CVE\
-P · Intent + risk · G1: xác nhận phạm vi\
-P · Spec và Plan · G2–G3, từ Medium\
-Agent chạy · sandbox, Contract ký\
-Gate pass?\
-PR + AI Review · review round nếu cần\
-P · Merge · G7: theo policy\
-P · Staging · deploy + smoke test\
-P · Canary production · G8: theo policy\
-Metric đạt?\
-Promote · niêm phong evidence\
-Rollback · mở lại intent, báo SRE\
-pass\
-fail: sửa lại\
-đạt\
-không đạt\
-P · Policy Engine quyết định bước này: tự động, HOTL, HITL hay dual, theo risk và môi trường
+```mermaid
+flowchart TD
+  IN["Intake<br/>issue, CI, APM, CVE"] --> P1
+  P1{{"P · Intent + risk<br/>G1: xác nhận phạm vi"}} --> P2
+  P2{{"P · Spec và Plan<br/>G2–G3, từ risk Medium"}} --> RUN
+  RUN["Agent chạy<br/>sandbox, Run Contract đã ký"] --> G{"Gate pass?"}
+  G -- "fail: sửa lại (có giới hạn)" --> RUN
+  G -- "pass" --> PR["PR + AI Review<br/>thêm vòng review nếu cần"]
+  PR --> P3{{"P · Merge<br/>G7: theo policy"}}
+  P3 --> P4{{"P · Staging<br/>deploy + smoke test"}}
+  P4 --> P5{{"P · Canary production<br/>G8: theo policy"}}
+  P5 --> M{"Metric đạt?"}
+  M -- "đạt" --> PROM["Promote<br/>niêm phong evidence"]
+  M -- "không đạt" --> RB["Rollback<br/>mở lại intent, báo SRE"]
+  classDef policy fill:#e4deff,stroke:#5b4bb7,color:#1f1a3d
+  class P1,P2,P3,P4,P5 policy
+```
+
+Ô màu tím (P): Policy Engine quyết định bước này là tự động, HOTL, HITL hay dual, theo risk và môi trường.
 
 Với preset standard và risk Low, cả 5 điểm đều là tự động và Spec/Plan được bỏ qua. Với Medium, người duyệt ở Spec/Plan và Merge. Gate fail lặp lại có giới hạn; chạm circuit breaker thì dừng và bàn giao cho người.
 
@@ -800,11 +826,24 @@ Lộ trình đi theo milestone có điều kiện exit, không theo lịch cố 
 
 *Diagram: Mỗi milestone chỉ mở khi đạt điều kiện qua gate (lộ trình M0–M4 · phạm vi và điều kiện qua gate)*
 
-M0 · Hợp nhất thiết kế · D-00 kiến trúc, ADR Consolidation, schema contract · Monorepo mới (Apache-2.0); đóng băng phần trùng · Điều kiện qua gate · ADR Consolidation được duyệt · Contract test chạy trong CI\
-M1 · Walking skeleton · aegis đăng ký là agent first-party; adapter agent-aegis · Lane bug fix Low qua gate governed, shadow mode 1 repo · Policy hành động × môi trường, pool, grant; interceptor built-in · Điều kiện qua gate · Evidence liền mạch qua hai stack · Chi phí không bị đếm hai lần · Giả thiết rủi ro nhất\
-M2 · Review và registry · AI Reviewer; auto-merge cho risk Low; interceptor pipeline · Skill, manifest, phép giao quyền; verification bước 1, 3, 4 · Eval khi đổi fingerprint; Knowledge Service (RAG) · Điều kiện qua gate · Pilot nội bộ đạt KPI ADR 0005 · 0 regression tới reviewer\
-M3 · Delivery và chia sẻ · CD adapter đầu tiên; staging tự động, canary production · Chia sẻ scope team, catalog, pin version, thu hồi lan · Intake ITSM/APM; GitLab và Git host khác · Điều kiện qua gate · 1 dịch vụ có canary + rollback thật · 1 agent dùng ở team thứ hai\
-M4 · Tự chủ có kiểm soát · L3 cho remediation risk Low trên production · Tự rollback; vòng incident → fix → xác minh SLO · Nâng trần tự chủ theo evidence của agent · Điều kiện qua gate · MTTR, SLA đo được theo tenant · Không sự cố do agent vượt quyền
+```mermaid
+flowchart TB
+  M0["<b>M0 · Hợp nhất thiết kế</b> (timebox 4 tuần)<br/>SPEC, ADR-C01, contract v6 + Run Event v1<br/>Monorepo provex (Apache-2.0); đóng băng phần trùng"]
+  E0{{"Exit M0<br/>ADR-C01 được duyệt · contract test chạy trong CI"}}
+  M1["<b>M1 · Walking skeleton</b> · giả thiết rủi ro nhất<br/>ProvEx Engine là agent first-party; adapter cho engine<br/>Lane bug fix risk Low qua gate, shadow mode trên repo provex<br/>Policy hành động × môi trường, pool, grant; interceptor built-in<br/>Spike 1 (prompt cache qua LiteLLM), spike 2 (agentgateway → Interceptor Service)"]
+  E1{{"Exit M1<br/>Evidence liền mạch qua hai stack · chi phí không bị đếm hai lần"}}
+  M2["<b>M2 · Review và registry</b><br/>AI Reviewer; auto-merge cho risk Low; interceptor pipeline<br/>Skill, manifest, phép giao quyền; verification bước 1, 3, 4<br/>Eval khi đổi fingerprint; Knowledge Service: tài liệu trong repo"]
+  E2{{"Exit M2<br/>Pilot đạt KPI (ADR 0005 của aegis) · 0 regression tới reviewer"}}
+  M3["<b>M3 · Delivery và chia sẻ</b><br/>CD adapter GitHub Actions; staging tự động, canary production<br/>Chia sẻ scope team, catalog, pin version, thu hồi lan<br/>Repo khách đầu tiên: residency thật, connector wiki, reader Office/PDF<br/>Intake ITSM/APM; GitLab và Git host khác"]
+  E3{{"Exit M3<br/>1 dịch vụ có canary + rollback thật · 1 agent dùng ở team thứ hai"}}
+  M4["<b>M4 · Tự chủ có kiểm soát</b><br/>L3 cho remediation risk Low trên production<br/>Tự rollback; vòng incident → fix → xác minh SLO<br/>Nâng trần tự chủ theo evidence; review độc lập engine trước khi vào M4"]
+  E4{{"Exit M4<br/>MTTR, SLA đo được theo tenant · không sự cố do agent vượt quyền"}}
+  M0 --> E0 --> M1 --> E1 --> M2 --> E2 --> M3 --> E3 --> M4 --> E4
+  classDef gate fill:#caecc8,stroke:#2e7d32,color:#10300f
+  classDef risky stroke:#b60205,stroke-width:3px
+  class E0,E1,E2,E3,E4 gate
+  class M1 risky
+```
 
 Mỗi milestone nên có timebox và được review định kỳ. Chưa đạt điều kiện exit thì không nâng trần tự chủ, dù đã hết timebox.
 
