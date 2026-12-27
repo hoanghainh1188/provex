@@ -18,6 +18,13 @@ pnpm install
 just check
 ```
 
+## Frozen areas
+
+Some parts of the two source projects are frozen: bug fixes and security patches only, no new
+features. Before you start work, check the short list in
+[`CLAUDE.md`](CLAUDE.md#frozen-areas). The reasons are in
+[ADR-C01 §4](design/ADR-C01-consolidation.md#4-danh-sách-đóng-băng) (in Vietnamese).
+
 ## License
 
 Code: Apache-2.0 (`LICENSE`). Handbook: CC BY 4.0 (`handbook/LICENSE`).
