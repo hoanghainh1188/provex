@@ -27,4 +27,6 @@ features. Before you start work, check the short list in
 
 ## License
 
-Code: Apache-2.0 (`LICENSE`). Handbook: CC BY 4.0 (`handbook/LICENSE`).
+Apache-2.0 ([`LICENSE`](LICENSE), [`NOTICE`](NOTICE)), except `handbook/`: CC BY 4.0
+([`handbook/LICENSE.md`](handbook/LICENSE.md)). Third-party material keeps its own license
+([`design/IMPORT.md`](design/IMPORT.md#licenses)).

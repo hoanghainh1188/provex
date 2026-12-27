@@ -9,7 +9,7 @@
 | --- | --- |
 | Trạng thái | **Accepted** (2026-12-27) |
 | Ngày | Bản nháp 2026-12-20; chốt 2026-12-27 |
-| Sửa đổi | 2026-12-27 (#17): hai repo nguồn chuyển sang maintenance mode thay vì archive trong M0. Lý do: hai repo vẫn đang được quảng bá nên cần giữ public và còn nhận bản vá. Sửa D5, mục 6, 8, 9, 10. Riêng mục 4: README link tới danh sách thay vì chép lại, để chỉ phải bảo trì một bản rút gọn (#15) |
+| Sửa đổi | 2026-12-27 (#17): hai repo nguồn chuyển sang maintenance mode thay vì archive trong M0. Lý do: hai repo vẫn đang được quảng bá nên cần giữ public và còn nhận bản vá. Sửa D5, mục 6, 8, 9, 10. Riêng mục 4: README link tới danh sách thay vì chép lại, để chỉ phải bảo trì một bản rút gọn (#15). 2026-12-27 (#6): chốt `design/` theo Apache-2.0 như code; chỉ `handbook/` là CC BY 4.0. Trước đó mục 6 ghi "`handbook/` và tài liệu", không khớp với D5 và mục 10. Lý do: chỉ còn một ngoại lệ về license. Sửa mục 6 và 8 |
 | Người quyết | Harry (owner của ADR và contract; phát triển solo) |
 | Liên quan | Tài liệu “Agentic SDLC Platform – Đặc tả chức năng và thiết kế hệ thống” (AD-01, AD-02, AD-03, AD-19, AD-20); governed ADR-M31, ADR-M69, ADR-M87, ADR-M105; aegis ADR 0003, ADR 0011, ADR 0018 |
 | Thay thế | Không hủy ADR nào của hai repo. Hai repo `aegis-code` và `governed-adlc-fw` chuyển sang maintenance mode sau khi import vào monorepo mới (mục 6) |
@@ -158,7 +158,8 @@ provex/
 
 - Toàn bộ code theo Apache-2.0. Phần từ governed được relicense từ MIT sang Apache-2.0.
 - Trước khi relicense, liệt kê tác giả của mọi commit trong governed. Nếu có đóng góp của người khác, xin đồng ý hoặc viết lại phần đó.
-- `handbook/` và tài liệu giữ CC BY 4.0.
+- Chỉ `handbook/` giữ CC BY 4.0. Mọi thứ khác, kể cả `design/`, theo Apache-2.0. ADR của governed đang là CC BY 4.0 nên cũng được relicense khi import.
+- Tài liệu và code của bên thứ ba giữ license gốc kèm file license của nó; danh sách ở `design/IMPORT.md`.
 
 ### Release và package
 
@@ -193,7 +194,7 @@ M0 không tạo tính năng nào cho người dùng. Mục tiêu là dựng mono
 
 - [x] Chọn tên repo và tên sản phẩm (Q-06): đã chốt ProvEx, repo và CLI là provex.
 - [ ] Tạo repo mới. Import snapshot của governed vào `platform/`, `handbook/`, `design/`; import aegis vào `engine/`, `eval/`. Ghi SHA nguồn vào `design/IMPORT.md`.
-- [ ] Liệt kê tác giả commit của governed, rồi đổi license code sang Apache-2.0; `handbook/` giữ CC BY 4.0.
+- [x] Liệt kê tác giả commit của governed, rồi đổi license code sang Apache-2.0; `handbook/` giữ CC BY 4.0.
 - [ ] CI chung: một workflow cho pnpm và cargo, chạy theo thư mục thay đổi; Trivy, cargo-deny, pnpm audit, OSV.
 - [x] `CLAUDE.md` gốc: cấu trúc thư mục, chính sách ngôn ngữ (D2), danh sách đóng băng (mục 4).
 - [ ] `contracts/`: JSON Schema cho Run Contract `schema_version 6` và Run Events; sinh type TypeScript và crate Rust; fixture chạy trong CI cho cả hai phía.

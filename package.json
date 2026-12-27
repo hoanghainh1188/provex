@@ -12,6 +12,7 @@
   },
   "scripts": {
     "check:contracts": "pnpm --filter @provex/contracts check",
-    "check": "pnpm -r --if-present run check"
+    "check:licenses": "node --test scripts/check-licenses.test.mjs && node scripts/check-licenses.mjs",
+    "check": "pnpm check:licenses && pnpm -r --if-present run check"
   }
 }
