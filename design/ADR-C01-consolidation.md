@@ -9,9 +9,10 @@
 | --- | --- |
 | Trạng thái | **Accepted** (2026-12-27) |
 | Ngày | Bản nháp 2026-12-20; chốt 2026-12-27 |
+| Sửa đổi | 2026-12-27 (#17): hai repo nguồn chuyển sang maintenance mode thay vì archive trong M0. Lý do: hai repo vẫn đang được quảng bá nên cần giữ public và còn nhận bản vá. Sửa D5, mục 6, 8, 9, 10. Riêng mục 4: README link tới danh sách thay vì chép lại, để chỉ phải bảo trì một bản rút gọn (#15) |
 | Người quyết | Harry (owner của ADR và contract; phát triển solo) |
 | Liên quan | Tài liệu “Agentic SDLC Platform – Đặc tả chức năng và thiết kế hệ thống” (AD-01, AD-02, AD-03, AD-19, AD-20); governed ADR-M31, ADR-M69, ADR-M87, ADR-M105; aegis ADR 0003, ADR 0011, ADR 0018 |
-| Thay thế | Không hủy ADR nào của hai repo. Hai repo `aegis-code` và `governed-adlc-fw` được archive sau khi import vào monorepo mới (mục 6) |
+| Thay thế | Không hủy ADR nào của hai repo. Hai repo `aegis-code` và `governed-adlc-fw` chuyển sang maintenance mode sau khi import vào monorepo mới (mục 6) |
 
 ## 1. Bối cảnh
 
@@ -37,7 +38,7 @@ Governed-adlc-fw là lõi của platform hợp nhất. Aegis-code trở thành e
 2. **D2 – Chính sách ngôn ngữ:** Rust chỉ dùng cho Execution engine (agent loop, context AST, model routing, verification gate, language profile). Mọi phần khác dùng TypeScript. Không có code Python của mình; Python chỉ nằm trong image của bên thứ ba (LiteLLM, document reader). Điều kiện đi kèm ở D9.
 3. **D3 – Contract duy nhất:** Run Contract `schema_version 6` (tiếp nối bản 5 của governed-adlc-fw; số 4 và 5 đã được governed dùng) và Run Events là điểm nối duy nhất. Không đọc chéo database.
 4. **D4 – Đóng băng phần trùng:** từ ngày ADR được duyệt, các phần trong mục 4 chỉ nhận sửa lỗi và vá bảo mật.
-5. **D5 – Monorepo mới ngay từ M0:** tạo một repo mới; import snapshot của hai repo, không giữ lịch sử commit; hai repo cũ được archive. Toàn bộ code theo Apache-2.0, handbook giữ CC BY 4.0. Chi tiết ở mục 6.
+5. **D5 – Monorepo mới ngay từ M0:** tạo một repo mới; import snapshot của hai repo, không giữ lịch sử commit. Hai repo cũ vẫn public ở maintenance mode (chỉ sửa lỗi và vá bảo mật), có thông báo trỏ sang ProvEx; archive khi ngừng quảng bá, xem lại ở exit M1 (#18). Toàn bộ code theo Apache-2.0, handbook giữ CC BY 4.0. Chi tiết ở mục 6.
 6. **D6 – Aegis có hai chế độ:** `standalone` (giữ cho trial local và eval) và `governed` (mặc định khi chạy trong platform).
 7. **D7 – Model Gateway duy nhất là LiteLLM** ở chế độ governed (AD-19). Quyết định này phụ thuộc kết quả spike prompt cache.
 8. **D8 – Không tính năng mới nào được làm ở cả hai nơi.** Mọi yêu cầu mới được gán cho đúng một owner theo mục 3 trước khi làm.
@@ -71,11 +72,11 @@ Mỗi năng lực có đúng một owner. Bên còn lại chỉ dùng qua contra
 
 ## 4. Danh sách đóng băng
 
-Các phần dưới đây chỉ nhận sửa lỗi và vá bảo mật kể từ khi ADR được duyệt. Danh sách này được ghi vào `CLAUDE.md` gốc và README của monorepo để agent và người đóng góp cùng thấy.
+Các phần dưới đây chỉ nhận sửa lỗi và vá bảo mật kể từ khi ADR được duyệt. Bản rút gọn của danh sách nằm trong [`CLAUDE.md` gốc](../CLAUDE.md#frozen-areas) để agent và người đóng góp cùng thấy. README của monorepo chỉ link tới đó, không chép lại.
 
 ### aegis-code
 
-Engine (`aegis-lifecycle`, `aegis-gate`, `aegis-lang`, `aegis-aci`, `aegis-orchestrator`, `aegis-router`) không bị đóng băng và tiếp tục phát triển theo D9. Chỉ các phần nằm ngoài engine bị đóng băng:
+Engine (`aegis-lifecycle`, `aegis-gate`, `aegis-lang`, `aegis-aci`, `aegis-orchestrator`, `aegis-router`) không bị đóng băng và tiếp tục phát triển trong monorepo theo D9. Chỉ các phần nằm ngoài engine bị đóng băng:
 
 | Thành phần | Lý do | Khi nào ngừng hẳn |
 | --- | --- | --- |
@@ -150,8 +151,8 @@ provex/
 
 - Import snapshot tại một commit có tag của mỗi repo, không giữ lịch sử commit.
 - Ghi SHA nguồn của hai repo vào `design/IMPORT.md` để truy vết ngược.
-- Hai repo cũ được archive (chỉ đọc, không xóa), README trỏ sang repo mới. Link tới ADR và issue cũ vẫn mở được.
-- Issue còn mở được chuyển sang repo mới bằng tính năng transfer của GitHub; issue đã đóng ở lại repo cũ.
+- Hai repo cũ vẫn public ở maintenance mode: README mở đầu bằng thông báo trỏ sang ProvEx, chỉ nhận sửa lỗi và vá bảo mật. Khi ngừng quảng bá thì archive (chỉ đọc, không xóa); xem lại ở exit M1 (#18). Link tới ADR và issue cũ vẫn mở được.
+- Issue còn mở được chuyển sang repo mới bằng tính năng transfer của GitHub, hoặc đóng kèm lý do; issue đã đóng ở lại repo cũ.
 
 ### License
 
@@ -201,14 +202,14 @@ M0 không tạo tính năng nào cho người dùng. Mục tiêu là dựng mono
 - [ ] Viết plan cho spike 1: prompt cache của `aegis-provider` qua LiteLLM (D7).
 - [ ] Viết plan cho spike 2: agentgateway gọi Interceptor Service (D10).
 - [x] Chọn repo pilot cho M1 và xác nhận yêu cầu vùng dữ liệu (Q-04): đã chốt pilot là chính repo `provex`, không giới hạn vùng dữ liệu ở M1–M2.
-- [ ] Archive hai repo cũ, README trỏ sang repo mới; chuyển các issue còn mở.
+- [ ] Đưa hai repo cũ vào maintenance mode, có thông báo trong README trỏ sang ProvEx; chuyển hoặc đóng các issue còn mở (#12). Việc archive không thuộc M0: làm khi ngừng quảng bá, xem lại ở exit M1 (#18).
 
 ### Điều kiện exit M0
 
 1. ADR-C01 ở trạng thái Accepted (đã đạt ngày 2026-12-27).
 2. Repo mới có CI xanh cho cả `platform/` và `engine/`; trial local chạy được từ repo mới.
 3. Contract `schema_version 6` đã merge; cả hai phía dùng type sinh ra; fixture xanh.
-4. License Apache-2.0 có hiệu lực; hai repo cũ đã archive.
+4. License Apache-2.0 có hiệu lực; README của cả hai repo cũ trỏ sang ProvEx; hai repo đó chỉ nhận sửa lỗi và vá bảo mật.
 5. Plan của hai spike đã duyệt; repo pilot đã chọn.
 
 ## 9. Rủi ro, rollback và hệ quả
@@ -220,7 +221,8 @@ M0 không tạo tính năng nào cho người dùng. Mục tiêu là dựng mono
 | Phụ thuộc một người (phát triển solo) | Không ai khác sửa được engine khi người làm platform vắng | ADR, runbook và `CLAUDE.md` đủ để người khác tiếp quản; kiểm soát bù ở D9; review độc lập trước M4; xem lại lớp điều phối khi exit M2 |
 | Gộp CI và release kéo dài M0 | Hết tuần 2 CI chung chưa xanh | Ưu tiên contract và CI; dời thống nhất release và deprecate package sang đầu M1 |
 | Relicense phần governed vướng đóng góp của người khác | Có commit của tác giả khác trong governed | Xin đồng ý hoặc viết lại phần đó; nếu không được, giữ phần đó MIT theo thư mục |
-| Mất truy vết vì không giữ lịch sử commit | Không tìm được lý do của một đoạn code cũ | Repo cũ chỉ archive; `design/IMPORT.md` ghi SHA nguồn để tra ngược |
+| Mất truy vết vì không giữ lịch sử commit | Không tìm được lý do của một đoạn code cũ | Repo cũ không bị xóa; `design/IMPORT.md` ghi SHA nguồn để tra ngược |
+| Phải vá bảo mật hai lần khi code tồn tại ở cả repo cũ và ProvEx | Một lỗ hổng đã vá ở một bên nhưng bên kia chưa vá | Phần đã import: viết bản vá ở ProvEx, port sang repo cũ nếu cũng bị ảnh hưởng, và công bố hai bên cùng lúc. Trước khi cả hai bên có bản vá, chỉ trao đổi qua kênh riêng (`SECURITY.md`), không mô tả lỗ hổng trong issue hay PR public; sau đó mới link hai PR với nhau. Phần chưa import: vá ở repo cũ, rồi import từ commit đã vá. Ngày xem lại: exit M1 (#18), dựa trên số bản vá phải làm hai lần và việc hai repo còn được quảng bá hay không |
 | Danh sách đóng băng không được tuân thủ | PR mới chạm thành phần đã đóng băng | Rule trong `CLAUDE.md` gốc và kiểm tra tự động; review hàng tuần |
 | Spike prompt cache thất bại | Tỷ lệ cache qua LiteLLM thấp hơn rõ so với gọi thẳng | Mở lại D7: cho aegis gọi thẳng provider, nhưng vẫn gọi Interceptor Service qua HTTP trước và sau mỗi lời gọi. Không viết lại rule bằng Rust (D10) |
 | Độ trễ interceptor vượt ngân sách | p95 vượt 300 ms | Tối ưu Interceptor Service trước; chỉ khi vẫn vượt mới xét viết lại đúng phần đó bằng Rust, sau cùng contract |
@@ -228,7 +230,7 @@ M0 không tạo tính năng nào cho người dùng. Mục tiêu là dựng mono
 
 ### Rollback
 
-ADR này không xóa code nào. Nếu walking skeleton ở M1 cho thấy hướng tích hợp không khả thi, platform và engine vẫn chạy độc lập trong monorepo: bỏ cờ `governed`, engine chạy `standalone`, gỡ danh sách đóng băng bằng một ADR mới. Hai repo cũ chỉ bị archive, không bị xóa, nên có thể mở lại nếu cần.
+ADR này không xóa code nào. Nếu walking skeleton ở M1 cho thấy hướng tích hợp không khả thi, platform và engine vẫn chạy độc lập trong monorepo: bỏ cờ `governed`, engine chạy `standalone`, gỡ danh sách đóng băng bằng một ADR mới. Hai repo cũ không bị xóa: đang ở maintenance mode, và kể cả khi archive sau này vẫn mở lại được nếu cần.
 
 ### Phương án bị loại
 
@@ -238,7 +240,7 @@ ADR này không xóa code nào. Nếu walking skeleton ở M1 cho thấy hướn
 | Aegis làm lõi, thêm governance vào aegis | Phải viết lại mô hình gate, autonomy, evidence mà governed đã có |
 | Giữ hai repo, contract trong governed, xem lại monorepo khi exit M2 | Khuyến nghị ban đầu; không chọn vì muốn có một CI và đổi contract trong một PR ngay từ đầu |
 | Dùng governed-adlc-fw hoặc aegis-code làm gốc monorepo | Sản phẩm hợp nhất cần tên và repo riêng, không phải một bên nuốt bên kia |
-| Giữ lịch sử commit khi import | Tốn công gộp lịch sử hai repo; repo cũ được archive nên vẫn tra cứu được |
+| Giữ lịch sử commit khi import | Tốn công gộp lịch sử hai repo; repo cũ không bị xóa nên vẫn tra cứu được |
 | Đưa toàn bộ về TypeScript (port engine, khoảng 87k dòng Rust kể cả test) | Khối lượng lớn; rủi ro mất KPI agent; Rust phù hợp hơn cho gate và phần áp quyền. Giữ làm đường lui qua contract (D9) |
 | Đưa toàn bộ về Rust | Phải viết lại governance, Temporal workflow, dashboard |
 | Viết interceptor phía LLM bằng Python | Cùng một rule tồn tại ở hai ngôn ngữ và sẽ lệch nhau |
@@ -255,7 +257,7 @@ ADR này không xóa code nào. Nếu walking skeleton ở M1 cho thấy hướn
 **Đã chốt ngày 2026-12-27:**
 
 - Q-01 – Owner của ADR và contract: Harry.
-- Q-02 – Tổ chức repo: monorepo mới ngay trong M0, không giữ lịch sử commit, hai repo cũ archive (D5, mục 6).
+- Q-02 – Tổ chức repo: monorepo mới ngay trong M0, không giữ lịch sử commit, hai repo cũ ở maintenance mode (D5, mục 6).
 - License: Apache-2.0 cho toàn bộ code; handbook giữ CC BY 4.0.
 - Danh sách đóng băng ở mục 4: đồng ý như hiện tại.
 - Chế độ `standalone` của aegis: giữ tới exit M3.

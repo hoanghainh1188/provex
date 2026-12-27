@@ -1,7 +1,8 @@
 # Import plan (M0)
 
-ADR-C01 D5: a new monorepo, no commit history carried over. The source repositories are archived
-after the import, and each imported area records its source commit here.
+ADR-C01 D5: a new monorepo, no commit history carried over. The source repositories stay
+public in maintenance mode after the import (archiving is reviewed at exit M1, #18), and each
+imported area records its source commit here.
 
 | Area | From | Source commit | PR | Notes |
 |---|---|---|---|---|
@@ -13,4 +14,5 @@ after the import, and each imported area records its source commit here.
 | `deploy/` | both | | | |
 | `eval/` | both | | | |
 
-Frozen in the source repositories from the day of the import: see ADR-C01 section 4.
+The source repositories take bug fixes and security patches only (ADR-C01 section 6). Areas that are
+also frozen in this monorepo: ADR-C01 section 4.

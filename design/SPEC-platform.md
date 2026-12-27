@@ -865,8 +865,8 @@ Rủi ro lớn nhất là nguồn lực: một người làm solo phải giữ h
 
 ### Câu hỏi mở
 
-- [ ] Q-01: Đã chốt – owner là Harry; ADR-C01 Accepted ngày 2026-12-27.
-- [ ] Q-02: Đã chốt – monorepo mới ngay trong M0, không giữ lịch sử commit, hai repo cũ archive (ADR-C01 D5).
+- [x] Q-01: Đã chốt – owner là Harry; ADR-C01 Accepted ngày 2026-12-27.
+- [x] Q-02: Đã chốt – monorepo mới ngay trong M0, không giữ lịch sử commit, hai repo cũ ở maintenance mode (ADR-C01 D5).
 - [x] Q-03: Đã chốt – LiteLLM là Model Gateway duy nhất (AD-19, ADR-C01 D7). Spike 1 chạy đầu M1 để xác nhận cache breakpoint của `aegis-provider` đi qua LiteLLM nguyên vẹn. Nếu spike thất bại: cho phép đường gọi thẳng provider qua `aegis-provider`, vẫn đi qua Interceptor Service, và ghi thành ADR riêng.
 - [x] Q-04: Đã chốt – pilot đầu tiên là chính repo `provex` (dogfooding). Không có dữ liệu khách nên không có giới hạn vùng dữ liệu ở M1–M2. Policy residency (ví dụ chỉ xử lý tại Nhật) vẫn giữ trong thiết kế và được kiểm thử bằng cấu hình, trước khi đưa repo khách vào ở M3.
 - [x] Q-05: Đã chốt – CD adapter đầu tiên là GitHub Actions, vì repo `provex` nằm trên GitHub. Adapter khác làm khi có dự án cụ thể cần.
