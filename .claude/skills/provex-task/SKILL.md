@@ -25,6 +25,9 @@ when a step says so; never skip a step to save time.
 - If the work makes a decision that is not already in an ADR or the spec (a new dependency, a
   new interface, a change to a contract, a security boundary), write `design/ADR-Cxx-<slug>.md`
   first (next free number; status Proposed) and show it to the person before writing code.
+- If the work changes a decision that is already in an ADR, follow "Changing an accepted ADR" in
+  `CLAUDE.md` (Working style): a new ADR that supersedes it, or an amendment in place. Show that to
+  the person before writing code too.
 
 ## 4. Branch
 

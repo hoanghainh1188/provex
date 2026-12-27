@@ -58,4 +58,13 @@ Not frozen: the engine itself (`aegis-lifecycle`, `aegis-gate`, `aegis-lang`, `a
 - Branches: `feat/`, `fix/`, `docs/`, `chore/`, `hotfix/`.
 - Commit messages: Conventional Commits (`feat(engine): …`).
 - New decision → new ADR in `design/` (ADR-Cxx), before the code.
+- Changing an accepted ADR, also before the code:
+  - Reversing a decision (the main sentence of a Dn has to be rewritten), or changing an ownership
+    boundary (who owns or enforces what, and the interface between them; in ADR-C01: D1, D2, D3,
+    D10 and §3) → a new ADR that supersedes the old one. Set the status field ("Trạng thái" /
+    "Status") of the old one to `Superseded by ADR-Cxx` once the new one is accepted.
+  - A small adjustment (the main sentence stands and no boundary moves; only the how, when or scope
+    changes) → amend in place and add an amendment entry to the header ("Sửa đổi" row; add the row
+    if the ADR has none): date, issue, what changed and why (format: see ADR-C01).
+  - Not sure which → ask the person.
 - Use the library's current docs (Context7) instead of memory for any external API.
