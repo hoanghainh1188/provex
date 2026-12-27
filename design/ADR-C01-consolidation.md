@@ -194,13 +194,13 @@ M0 không tạo tính năng nào cho người dùng. Mục tiêu là dựng mono
 - [ ] Tạo repo mới. Import snapshot của governed vào `platform/`, `handbook/`, `design/`; import aegis vào `engine/`, `eval/`. Ghi SHA nguồn vào `design/IMPORT.md`.
 - [ ] Liệt kê tác giả commit của governed, rồi đổi license code sang Apache-2.0; `handbook/` giữ CC BY 4.0.
 - [ ] CI chung: một workflow cho pnpm và cargo, chạy theo thư mục thay đổi; Trivy, cargo-deny, pnpm audit, OSV.
-- [ ] `CLAUDE.md` gốc: cấu trúc thư mục, chính sách ngôn ngữ (D2), danh sách đóng băng (mục 4).
+- [x] `CLAUDE.md` gốc: cấu trúc thư mục, chính sách ngôn ngữ (D2), danh sách đóng băng (mục 4).
 - [ ] `contracts/`: JSON Schema cho Run Contract `schema_version 6` và Run Events; sinh type TypeScript và crate Rust; fixture chạy trong CI cho cả hai phía.
 - [ ] Thêm cờ `governed` vào engine: đọc contract, bỏ intake riêng, đọc budget từ contract. Chưa cần chạy thật.
 - [ ] Một quy trình release theo tag; tên image GHCR và package npm mới; deprecate package cũ. Có thể dời sang đầu M1.
 - [ ] Viết plan cho spike 1: prompt cache của `aegis-provider` qua LiteLLM (D7).
 - [ ] Viết plan cho spike 2: agentgateway gọi Interceptor Service (D10).
-- [ ] Chọn repo pilot cho M1 và xác nhận yêu cầu vùng dữ liệu (Q-04).
+- [x] Chọn repo pilot cho M1 và xác nhận yêu cầu vùng dữ liệu (Q-04): đã chốt pilot là chính repo `provex`, không giới hạn vùng dữ liệu ở M1–M2.
 - [ ] Archive hai repo cũ, README trỏ sang repo mới; chuyển các issue còn mở.
 
 ### Điều kiện exit M0

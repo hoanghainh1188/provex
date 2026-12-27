@@ -24,6 +24,31 @@ its provenance (who, what, with which agent fingerprint, under which policy) and
 - No floating point in contracts or money.
 - Before a pull request: `just check`.
 
+## Frozen areas
+
+Bug fixes and security patches only; no new features (ADR-C01 §4, D4). The ADR has the reasons.
+If a task needs more than that in one of these areas, stop and ask the person.
+
+From aegis-code (retired at the milestone shown):
+
+- `aegis-server` (API, webhook, RBAC, OIDC), `aegis-web`, `aegis-client`, its own kill switch: exit M1.
+- `aegis-docker-proxy`, and the clients in `aegis-provider` that call Bedrock, Vertex or OpenAI
+  directly: exit M1, then kept for `standalone` only.
+- 4-channel memory and `pgvector` recall, eval harness (engine part; datasets stay): exit M2.
+- Tenant, customer contract and AMS report features in `aegis-store`: exit M3, after the AMS
+  reports move to the shared dashboard.
+
+From governed-adlc-fw:
+
+- New Git hosts (X09 and follow-ups): until M3, then ported from `aegis-pr`.
+- New agent adapters beyond OpenHands and OpenCode: until exit M2.
+- Code-editing logic outside the agent: never; that is the engine's job.
+- Fixed Person A/B features: never; compatibility stays through the `pilot-2n` preset.
+
+Not frozen: the engine itself (`aegis-lifecycle`, `aegis-gate`, `aegis-lang`, `aegis-aci`,
+`aegis-orchestrator`, `aegis-router`). All of this still applies after a crate is renamed
+`aegis-*` → `provex-*` (`design/IMPORT.md`).
+
 ## Working style
 
 - Start every task with `/provex-task <issue number>` (`.claude/skills/provex-task`). It runs the
