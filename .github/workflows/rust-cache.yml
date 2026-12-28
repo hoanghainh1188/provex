@@ -1,0 +1,69 @@
+# Builds the Rust dependencies on main and saves them for the Rust jobs of ci.yml.
+#
+# A pull request can read caches of its own ref and of main only, so without this the first run of
+# every pull request compiles all dependencies. Runs when they change, and twice a week: a new
+# runner image changes the cache key, and GitHub drops a cache nobody read for 7 days. A run that
+# finds its exact key builds nothing, to save minutes.
+name: rust-cache
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'engine/crates/*/Cargo.toml'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/rust-cache.yml'
+  schedule:
+    - cron: '17 20 * * 0,3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # One cache for each Rust job, with that job's builds.
+      matrix:
+        include:
+          - key: engine
+            build: |
+              cargo test --locked --workspace --exclude aegis-lang --no-run
+              cargo test -p aegis-provider --features bedrock --locked --no-run
+          - key: lint-lang
+            build: |
+              cargo clippy --all-targets --locked
+              cargo clippy -p aegis-provider --all-targets --features bedrock --locked
+              cargo test -p aegis-lang --locked --no-run
+    env:
+      # Part of the cache key, as is every CARGO* and RUST* variable: same as in ci.yml.
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v7
+      # As in ci.yml: the runner has about 12 GB free, about what the builds take.
+      - name: Free disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift >/dev/null 2>&1 &
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        id: cache
+        with:
+          shared-key: ${{ matrix.key }}
+      # Without running a test.
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ${{ matrix.build }}
+      - name: Disk left
+        if: always()
+        run: df -h /

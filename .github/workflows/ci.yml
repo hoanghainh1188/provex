@@ -1,9 +1,10 @@
 # CI for the provex monorepo.
 #
 # GitHub Free gives a private repository 2,000 Actions minutes a month and no required checks.
-# So: one cheap `changes` job decides which areas run; a push to main runs nothing (its pull
-# request already ran); `ci-ok` is the one check to make required once the repository is public
-# (or on GitHub Pro). Pin every action to a commit SHA before the repository goes public.
+# So: one cheap `changes` job decides which areas run; a push to main runs no checks (its pull
+# request already ran), only rust-cache.yml when the dependencies change; `ci-ok` is the one check
+# to make required once the repository is public (or on GitHub Pro). Pin every action to a commit
+# SHA before the repository goes public.
 name: ci
 
 on:
@@ -65,6 +66,7 @@ jobs:
               - 'eval/**'
               - 'deploy/presets/**'
               - '.sqlx/**'
+              - '.github/actions/**'
               - '.github/workflows/ci.yml'
               - 'Cargo.toml'
               - 'Cargo.lock'
@@ -84,6 +86,50 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
 
+  # Lints of the whole workspace and the tests of `aegis-lang`, whose Gradle builds take minutes.
+  # Beside `rust`, which runs the tests of every other crate, to keep both under 15 minutes.
+  rust-lint-lang:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: 0
+      AEGIS_REQUIRE_PROFILE_TOOLS: "1"
+      # The JUnit 4 fixture fetches into a Maven repository of its own, cached below.
+      AEGIS_JUNIT4_MAVEN_REPO: /home/runner/.cache/aegis-junit4-m2
+    steps:
+      - uses: actions/checkout@v7
+      # The test build and the toolchains can fill the disk: drop SDKs this job does not use. In the
+      # background: it takes over a minute, and the build needs the space only later.
+      - name: Free disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift >/dev/null 2>&1 &
+      - run: rustup show active-toolchain || rustup toolchain install
+      # rust-cache.yml saves this key on main, so a new pull request starts warm.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lint-lang
+      # Before the slow setup, so a formatting or lint error shows early.
+      - run: cargo fmt --all --check
+      - run: engine/scripts/check-test-targets.sh
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy -p aegis-provider --all-targets --features bedrock --locked -- -D warnings
+      - uses: ./.github/actions/profile-tools
+        with:
+          maven-cache: maven
+      # No restore-keys: a new fixture starts empty, so a fetch that misses something fails.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.AEGIS_JUNIT4_MAVEN_REPO }}
+          key: junit4-m2-${{ runner.os }}-${{ hashFiles('engine/tests/fixtures/java-junit4/pom.xml', 'engine/profiles/java.toml') }}
+      - run: cargo test -p aegis-lang --locked
+      - name: Disk left
+        if: always()
+        run: df -h /
+
   # The gate's tests run real toolchains on the fixtures in engine/tests/fixtures. Without
   # AEGIS_REQUIRE_* a missing tool or database skips its tests; here it fails them.
   rust:
@@ -96,8 +142,9 @@ jobs:
       AEGIS_REQUIRE_PROFILE_TOOLS: "1"
       AEGIS_REQUIRE_POSTGRES: "1"
       AEGIS_TEST_DATABASE_URL: postgres://postgres:aegis@localhost:5432/postgres
-      # The JUnit 4 fixture fetches into a Maven repository of its own, cached below.
-      AEGIS_JUNIT4_MAVEN_REPO: /home/runner/.cache/aegis-junit4-m2
+      # `cargo test` builds this before it runs a test. Without it the lifecycle tests build the
+      # binary again with `-p aegis-aci`, whose features differ, so its dependencies rebuild too.
+      AEGIS_TEST_ACI_BIN: ${{ github.workspace }}/target/debug/aegis-aci
     services:
       postgres:
         image: postgres:17
@@ -116,24 +163,19 @@ jobs:
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
-      # The test build and the toolchains can fill the disk: drop SDKs this job does not use.
+      # The test build and the toolchains can fill the disk: drop SDKs this job does not use. In the
+      # background: it takes over a minute, and the build needs the space only later.
       - name: Free disk
         run: |
-          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
-            /opt/hostedtoolcache/CodeQL /usr/share/swift
           df -h /
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift >/dev/null 2>&1 &
       - run: rustup show active-toolchain || rustup toolchain install
+      # rust-cache.yml saves this key on main, so a new pull request starts warm.
       - uses: Swatinem/rust-cache@v2
-      # Before the slow setup, so a formatting or lint error shows early.
-      - run: cargo fmt --all --check
-      - run: engine/scripts/check-test-targets.sh
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo clippy -p aegis-provider --all-targets --features bedrock --locked -- -D warnings
-      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Python profile tools
-        run: python -m pip install ruff==0.17.1 pytest==9.1.1 pytest-cov==7.1.0
+          shared-key: engine
+      - uses: ./.github/actions/profile-tools
       # In its own venv: its pins must not move the Python profile's tools.
       - name: IaC profile tools
         run: pipx install --python "$(command -v python)" checkov==3.4.3
@@ -141,47 +183,22 @@ jobs:
         with:
           tofu_version: 1.10.7
           tofu_wrapper: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-          cache: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: maven
-          cache-dependency-path: |
-            engine/tests/fixtures/java*/pom.xml
-            engine/profiles/java.toml
-      - name: Maven
-        run: mvn -v || (sudo apt-get update && sudo apt-get install -y maven)
-      # No restore-keys: a new fixture starts empty, so a fetch that misses something fails.
-      - uses: actions/cache@v4
-        with:
-          path: ${{ env.AEGIS_JUNIT4_MAVEN_REPO }}
-          key: junit4-m2-${{ runner.os }}-${{ hashFiles('engine/tests/fixtures/java-junit4/pom.xml', 'engine/profiles/java.toml') }}
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.8.2"
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "10.0.x"
       # The Rust profile's audit step runs cargo-deny.
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny@0.20.2
-      - run: cargo test --locked
+      # Not -p for the others: that selects other features and rebuilds.
+      - run: cargo test --locked --workspace --exclude aegis-lang
       - run: cargo test -p aegis-provider --features bedrock --locked
+      # The same packages with a filter, so nothing is built again.
       - name: Memory recall with pgvector
         env:
           AEGIS_TEST_DATABASE_URL: postgres://postgres:aegis@localhost:5433/postgres
         run: |
-          cargo test -p aegis-store --test it --locked -- memory::
-          cargo test -p aegis-server --test it --locked -- memory_vector::
+          cargo test --locked --workspace --exclude aegis-lang --tests -- memory:: memory_vector::
+      - name: Disk left
+        if: always()
+        run: df -h /
 
   # Needs both toolchains, so it is a job of its own.
   parity:
@@ -203,11 +220,11 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, ts, rust, parity]
+    needs: [changes, ts, rust, rust-lint-lang, parity]
     runs-on: ubuntu-latest
     steps:
       - name: Every job that ran passed
         run: |
-          for r in "${{ needs.changes.result }}" "${{ needs.ts.result }}" "${{ needs.rust.result }}" "${{ needs.parity.result }}"; do
+          for r in "${{ needs.changes.result }}" "${{ needs.ts.result }}" "${{ needs.rust.result }}" "${{ needs.rust-lint-lang.result }}" "${{ needs.parity.result }}"; do
             case "$r" in success|skipped) ;; *) echo "a job ended $r"; exit 1 ;; esac
           done

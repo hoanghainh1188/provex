@@ -14,10 +14,16 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-/// The `aegis-aci` binary, built once for these tests.
+/// The `aegis-aci` binary, built once for these tests, or the one
+/// `AEGIS_TEST_ACI_BIN` names when the caller has just built it (CI).
 pub fn aci_bin() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
+        if let Some(bin) = std::env::var_os("AEGIS_TEST_ACI_BIN") {
+            let bin = PathBuf::from(bin);
+            assert!(bin.is_file(), "AEGIS_TEST_ACI_BIN: no file {bin:?}");
+            return bin;
+        }
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         let out = Command::new(cargo)
             .args([
