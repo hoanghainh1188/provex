@@ -64,6 +64,9 @@ jobs:
         id: cache
         with:
           shared-key: ${{ matrix.key }}
+          # Never restore: a build on top of an older cache also saves what is left of the old
+          # versions, so the caches would grow with every update.
+          lookup-only: true
       # Without running a test.
       - name: Build
         if: steps.cache.outputs.cache-hit != 'true'

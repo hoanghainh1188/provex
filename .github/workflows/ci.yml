@@ -191,14 +191,17 @@ jobs:
         with:
           tool: cargo-deny@0.20.2
       # Not -p for the others: that selects other features and rebuilds.
-      - run: cargo test --locked --workspace --exclude aegis-lang
-      - run: cargo test -p aegis-provider --features bedrock --locked
+      # setup-python sets PKG_CONFIG_PATH, which the build script of aws-lc-sys tracks: with another
+      # value than in `rust-cache.yml`, where it is unset, it and all its dependents are built again.
+      - run: env -u PKG_CONFIG_PATH cargo test --locked --workspace --exclude aegis-lang
+      - run: env -u PKG_CONFIG_PATH cargo test -p aegis-provider --features bedrock --locked
       # The same packages with a filter, so nothing is built again.
       - name: Memory recall with pgvector
         env:
           AEGIS_TEST_DATABASE_URL: postgres://postgres:aegis@localhost:5433/postgres
         run: |
-          cargo test --locked --workspace --exclude aegis-lang --tests -- memory:: memory_vector::
+          env -u PKG_CONFIG_PATH \
+            cargo test --locked --workspace --exclude aegis-lang --tests -- memory:: memory_vector::
       - name: Disk left
         if: always()
         run: df -h /
