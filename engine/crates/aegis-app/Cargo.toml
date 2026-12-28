@@ -18,7 +18,7 @@ axum.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
 openidconnect.workspace = true
-prometheus-client = "0.25.1"
+prometheus-client = "0.26.0"
 reqwest = { workspace = true, features = ["rustls"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
