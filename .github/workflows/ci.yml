@@ -121,7 +121,7 @@ jobs:
         with:
           maven-cache: maven
       # No restore-keys: a new fixture starts empty, so a fetch that misses something fails.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ env.AEGIS_JUNIT4_MAVEN_REPO }}
           key: junit4-m2-${{ runner.os }}-${{ hashFiles('engine/tests/fixtures/java-junit4/pom.xml', 'engine/profiles/java.toml') }}
@@ -179,7 +179,7 @@ jobs:
       # In its own venv: its pins must not move the Python profile's tools.
       - name: IaC profile tools
         run: pipx install --python "$(command -v python)" checkov==3.4.3
-      - uses: opentofu/setup-opentofu@v1
+      - uses: opentofu/setup-opentofu@v2
         with:
           tofu_version: 1.10.7
           tofu_wrapper: false
