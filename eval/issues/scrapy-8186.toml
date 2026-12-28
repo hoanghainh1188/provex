@@ -13,6 +13,7 @@ fix_pr = 8196
 source_files = ["scrapy/pipelines/files.py"]
 test_files = ["tests/test_pipeline_files.py"]
 hidden_tests = ["tests/test_pipeline_files.py"]
+body_sha256 = "458d4e4e6a38730c760ac2e936b45a2d2121ef87d103a2a7bb59911e34b5e48c"
 
 [verified]
 base = "fail"

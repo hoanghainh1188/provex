@@ -29,6 +29,7 @@ jobs:
       contracts: ${{ steps.filter.outputs.contracts }}
       ts: ${{ steps.filter.outputs.ts }}
       rust: ${{ steps.filter.outputs.rust }}
+      eval-text: ${{ steps.filter.outputs.eval-text }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -78,10 +79,18 @@ jobs:
               - 'deploy/presets/**'
               - '.sqlx/**'
               - '.github/actions/**'
+              - 'scripts/fetch-eval-issues.mjs'
               - '.github/workflows/ci.yml'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
+            # What the check of the eval issues' text depends on. Only these need the network, so an
+            # issue edited upstream does not fail other pull requests.
+            eval-text:
+              - 'eval/issues/**'
+              - 'engine/crates/aegis-lifecycle/src/flags/**'
+              - 'scripts/fetch-eval-issues.mjs'
+              - '.github/workflows/ci.yml'
 
   ts:
     needs: changes
@@ -212,6 +221,14 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny@0.20.2
+      # The text of the upstream issues is not in the repository (design/IMPORT.md).
+      - name: Text of the eval issues
+        if: needs.changes.outputs.eval-text == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/fetch-eval-issues.mjs
+          echo "AEGIS_REQUIRE_EVAL_ISSUES=1" >> "$GITHUB_ENV"
       # Not -p for the others: that selects other features and rebuilds.
       # setup-python sets PKG_CONFIG_PATH, which the build script of aws-lc-sys tracks: with another
       # value than in `rust-cache.yml`, where it is unset, it and all its dependents are built again.

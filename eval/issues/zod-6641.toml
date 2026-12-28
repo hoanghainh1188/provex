@@ -13,6 +13,7 @@ fix_pr = 6660
 source_files = ["packages/zod/src/v4/core/compile.ts", "packages/zod/src/v4/core/schemas.ts"]
 test_files = ["packages/zod/src/v4/classic/tests/record.test.ts", "packages/zod/src/v4/core/tests/compile.test.ts"]
 hidden_tests = ["packages/zod/src/v4/classic/tests/record.test.ts", "packages/zod/src/v4/core/tests/compile.test.ts"]
+body_sha256 = "a60678b5f0d9b00d5b22cf9a3cb0e960d33a15542d3988288c7878d94a263c43"
 
 [verified]
 base = "fail"

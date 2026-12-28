@@ -13,6 +13,7 @@ fix_pr = 6144
 source_files = ["packages/zod/src/v4/core/to-json-schema.ts"]
 test_files = ["packages/zod/src/v4/classic/tests/to-json-schema.test.ts"]
 hidden_tests = ["packages/zod/src/v4/classic/tests/to-json-schema.test.ts"]
+body_sha256 = "31e67792fedd2952a72fa364ded473a85abc7ed56ba3b56cafba98229cfe2d84"
 
 [verified]
 base = "fail"

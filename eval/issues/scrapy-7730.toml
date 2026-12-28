@@ -13,6 +13,7 @@ fix_pr = 7733
 source_files = ["scrapy/extensions/feedexport.py"]
 test_files = ["tests/test_feedexport_batch.py"]
 hidden_tests = ["tests/test_feedexport_batch.py"]
+body_sha256 = "7cf3c1c3d757d0d07e3864fbec1e97b6cdef089f9201efe3012f87010bf79e74"
 
 [verified]
 base = "fail"

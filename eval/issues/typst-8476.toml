@@ -13,6 +13,7 @@ fix_pr = 8483
 source_files = ["crates/typst-library/src/model/bibliography.rs"]
 test_files = ["tests/ref/html/hashes.txt", "tests/suite/model/bibliography.typ"]
 hidden_tests = ["bibliography-group-full", "bibliography-group-mixed-full", "bibliography-group-mixed-styles", "bibliography-group-citation-numbers-only", "bibliography-group-form-year", "bibliography-group-full-custom-style"]
+body_sha256 = "148d56dfa75d0edd5b72bcda17d8903296889fd0531093080f6bac04f1807836"
 
 [verified]
 base = "fail"

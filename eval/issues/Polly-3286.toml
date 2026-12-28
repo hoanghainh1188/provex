@@ -13,6 +13,7 @@ fix_pr = 3288
 source_files = ["src/Polly.Core/Registry/RegistryPipelineComponentBuilder.cs", "src/Polly.Core/Registry/ResiliencePipelineRegistry.TResult.cs", "src/Polly.Core/Registry/ResiliencePipelineRegistry.cs", "src/Polly.Core/Utils/Pipeline/ReloadableComponent.cs"]
 test_files = ["test/Polly.Core.Tests/Issues/IssuesTests.DiscardedRegistryPipelines_3286.cs"]
 hidden_tests = ["Polly.Core.Tests.Issues.IssuesTests"]
+body_sha256 = "79b06ec99366556b74833bed36a7e63847f7e2a713793299662fafaff0423645"
 
 [verified]
 base = "fail"

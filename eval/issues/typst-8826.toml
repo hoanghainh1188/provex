@@ -13,6 +13,7 @@ fix_pr = 8841
 source_files = ["crates/typst-pdf/src/convert.rs", "crates/typst-pdf/src/shape.rs", "crates/typst-pdf/src/tags/context/mod.rs", "crates/typst-pdf/src/tags/groups.rs", "crates/typst-pdf/src/tags/mod.rs", "crates/typst-pdf/src/tags/tree/mod.rs"]
 test_files = ["tests/ref/pdftags/hashes.txt", "tests/suite/pdftags/figure.typ"]
 hidden_tests = ["figure-tags-only-marked-content-with-alt", "figure-tags-equation-only-marked-content-with-alt", "figure-tags-equation-only-marked-content-with-alt-ua-1"]
+body_sha256 = "9c1b8d5915035dee3672c34b6b956648181f37fa9f8c805a5db99460095413f2"
 # Existing tests whose reference output the fix changes (#105).
 changed_tests = [
     "figure-tags-bbox-of-square-with-stroke",

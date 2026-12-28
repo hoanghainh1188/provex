@@ -13,6 +13,7 @@ fix_pr = 8440
 source_files = ["crates/typst-library/src/text/font/color.rs", "crates/typst-render/src/text.rs", "crates/typst-svg/src/text.rs"]
 test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/issue-8372-stretched-glyphs.png", "tests/ref/svg/hashes.txt", "tests/suite/layout/inline/text.typ"]
 hidden_tests = ["issue-8372-stretched-glyphs"]
+body_sha256 = "88a5ef214acece017921af52cefc87f6984001bc10baaf6d469c88fd44357196"
 # Existing tests whose reference output the fix changes (#105).
 changed_tests = [
     "block-clip-svg-glyphs",

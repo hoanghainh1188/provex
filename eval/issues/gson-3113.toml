@@ -13,6 +13,7 @@ fix_pr = 3116
 source_files = ["gson/src/main/java/com/google/gson/stream/JsonReader.java"]
 test_files = ["gson/src/test/java/com/google/gson/stream/JsonReaderTest.java"]
 hidden_tests = ["JsonReaderTest"]
+body_sha256 = "cfa8f42c6ab831b16d158937fbaeb971516fac9ed0eab3956ede40c53405308b"
 upstream_bound = "Test asserts upstream's exact message prefix, which neither the issue nor the code at base states."
 
 [verified]

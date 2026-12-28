@@ -13,6 +13,7 @@ fix_pr = 8048
 source_files = ["scrapy/core/downloader/handlers/http11.py"]
 test_files = ["tests/test_crawl.py", "tests/utils/bases/download_handlers_http.py"]
 hidden_tests = ["tests/test_crawl.py"]
+body_sha256 = "1744a1ea835add8985adbf04c2c393207334e9f933d2ffa732bb25f0aa2c3327"
 
 [verified]
 base = "fail"

@@ -13,6 +13,7 @@ fix_pr = 4800
 source_files = ["gin.go"]
 test_files = ["gin_test.go"]
 hidden_tests = ["TestReadHeaderTimeoutDefault", "TestReadHeaderTimeoutCustom", "TestReadHeaderTimeoutZeroFallsBackToDefault"]
+body_sha256 = "75b0055ab576ae6937754990c8c411c84f2361c100d9797b453fb6ccfff43cbd"
 upstream_bound = "Tests compile against new identifiers (defaultReadHeaderTimeout, Engine.ReadHeaderTimeout, getReadHeaderTimeout) that the issue does not name."
 
 [verified]

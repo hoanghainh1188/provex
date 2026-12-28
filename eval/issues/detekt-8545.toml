@@ -13,6 +13,7 @@ fix_pr = 9870
 source_files = ["detekt-rules-standard-library/src/main/kotlin/dev/detekt/rules/standardlibrary/CouldBeSequence.kt"]
 test_files = ["detekt-rules-standard-library/src/test/kotlin/dev/detekt/rules/standardlibrary/CouldBeSequenceSpec.kt"]
 hidden_tests = [":detekt-rules-standard-library:dev.detekt.rules.standardlibrary.CouldBeSequenceSpec"]
+body_sha256 = "52a55011f533616767394cee2c7f07f919f916d29b3f437d1e812301312a4889"
 
 [verified]
 base = "fail"

@@ -13,6 +13,7 @@ fix_pr = 3094
 source_files = ["src/Polly.Core/Hedging/HedgingResilienceStrategy.cs", "src/Polly.Core/Timeout/TimeoutResilienceStrategy.cs", "src/Polly.Core/Utils/OutcomeUtilities.cs"]
 test_files = ["test/Polly.Core.Tests/Hedging/HedgingResilienceStrategyTests.cs", "test/Polly.Core.Tests/Issues/IssuesTests.CancellationTokenPropagation_3086.cs", "test/Polly.Core.Tests/Timeout/TimeoutResilienceStrategyTests.cs", "test/Polly.Core.Tests/Utils/OutcomeUtilitiesTests.cs"]
 hidden_tests = ["Polly.Core.Tests.Hedging.HedgingResilienceStrategyTests", "Polly.Core.Tests.Issues.IssuesTests", "Polly.Core.Tests.Timeout.TimeoutResilienceStrategyTests", "Polly.Core.Tests.Utils.OutcomeUtilitiesTests"]
+body_sha256 = "06133e7b790ae32627df442a3476212918702505df56a94a9868f97e8abb4acd"
 upstream_bound = "Tests compile against the new internal helper OutcomeUtilities.WithCallerCancellationToken, which the issue does not name."
 
 [verified]

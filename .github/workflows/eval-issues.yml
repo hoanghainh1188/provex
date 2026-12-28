@@ -1,0 +1,29 @@
+# Checks every week that the upstream issues of eval/issues/ still have the text the set was
+# verified with (body_sha256). It fails when one was edited or deleted; eval/README.md says what to
+# do. Not part of ci.yml: such an edit must not fail pull requests that have nothing to do with it.
+name: eval-issues
+
+on:
+  schedule:
+    - cron: '41 20 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-issues
+  cancel-in-progress: true
+
+jobs:
+  pinned-text:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node scripts/fetch-eval-issues.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

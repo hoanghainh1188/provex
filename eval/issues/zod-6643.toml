@@ -13,6 +13,7 @@ fix_pr = 6652
 source_files = ["packages/zod/src/v4/core/compile.ts", "packages/zod/src/v4/core/schemas.ts", "packages/zod/src/v4/core/util.ts"]
 test_files = ["packages/zod/src/v4/classic/tests/array.test.ts", "packages/zod/src/v4/classic/tests/map.test.ts", "packages/zod/src/v4/classic/tests/set.test.ts"]
 hidden_tests = ["packages/zod/src/v4/classic/tests/array.test.ts", "packages/zod/src/v4/classic/tests/map.test.ts", "packages/zod/src/v4/classic/tests/set.test.ts"]
+body_sha256 = "6f7bdfa60c9e57a10beacb7b65b3745d480ed63ef5fdff1ab7e29459402605c7"
 upstream_bound = "Hidden tests require an upper size bound to fail before elements are parsed; the issue describes arrays without a length constraint, and capping accumulated issues is an equally valid fix."
 
 [verified]

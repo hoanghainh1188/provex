@@ -13,6 +13,7 @@ fix_pr = 4819
 source_files = ["tree.go"]
 test_files = ["routes_test.go"]
 hidden_tests = ["TestEngineHandleMethodNotAllowedCornerCase", "TestIssue4818_skippedNodesOverflow_Panic", "TestIssue4818_MethodNotAllowedStillWorks", "TestIssue4818_MethodNotAllowedManyTrees"]
+body_sha256 = "0e97823a3337cae85bfd18efc84a4baa4309fc2c8907e36427a1eee70573b4fb"
 
 [verified]
 base = "fail"

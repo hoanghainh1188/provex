@@ -13,6 +13,7 @@ fix_pr = 7910
 source_files = ["scrapy/extensions/telnet.py"]
 test_files = ["tests/test_extension_telnet.py"]
 hidden_tests = ["tests/test_extension_telnet.py"]
+body_sha256 = "86c266f5bdd6f7b247617a60d083d200e9434089c0997f2c0063ac53e8e2f04a"
 
 [verified]
 base = "fail"

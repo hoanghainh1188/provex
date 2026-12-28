@@ -13,6 +13,7 @@ fix_pr = 6661
 source_files = ["packages/zod/src/v4/locales/es.ts", "packages/zod/src/v4/locales/fr.ts", "packages/zod/src/v4/locales/he.ts", "packages/zod/src/v4/locales/hr.ts", "packages/zod/src/v4/locales/lt.ts"]
 test_files = ["packages/zod/src/v4/core/tests/locales/he.test.ts", "packages/zod/src/v4/core/tests/locales/parity.test.ts"]
 hidden_tests = ["packages/zod/src/v4/core/tests/locales/he.test.ts", "packages/zod/src/v4/core/tests/locales/parity.test.ts"]
+body_sha256 = "11ffab6f6243dca65f7ce693abf4bb624c5554d94d481a5395b0b5b3f1b519ca"
 upstream_bound = "he.test.ts asserts upstream's exact Hebrew wording; the issue asks for the missing unit, and the locales follow no single convention for it."
 
 [verified]

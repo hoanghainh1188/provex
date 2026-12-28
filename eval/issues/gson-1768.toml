@@ -13,6 +13,7 @@ fix_pr = 3098
 source_files = ["gson/src/main/java/com/google/gson/internal/bind/JsonTreeReader.java", "gson/src/main/java/com/google/gson/stream/JsonReader.java"]
 test_files = ["gson/src/test/java/com/google/gson/functional/JsonParserTest.java", "gson/src/test/java/com/google/gson/functional/MapTest.java", "gson/src/test/java/com/google/gson/stream/JsonReaderPathTest.java"]
 hidden_tests = ["JsonParserTest", "MapTest", "JsonReaderPathTest"]
+body_sha256 = "76cb3aef4856270e24ff3753f7a51f77a57817e68841df435e6a34cfdf15ed74"
 
 [verified]
 base = "fail"

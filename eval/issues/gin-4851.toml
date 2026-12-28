@@ -13,6 +13,7 @@ fix_pr = 4852
 source_files = ["tree.go"]
 test_files = ["routes_test.go"]
 hidden_tests = ["TestLateRouteRegistrationSkippedNodes"]
+body_sha256 = "d1ba3070414623944eb555814ecb4b992e2f36ab122ab7fa1657a6db395039e3"
 
 [verified]
 base = "fail"

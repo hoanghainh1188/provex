@@ -13,6 +13,7 @@ fix_pr = 990
 source_files = ["src/NSubstitute/Core/CallSpecification.cs"]
 test_files = ["tests/NSubstitute.Acceptance.Specs/FieldReports/Issue828_ArgumentMatchersForGenericOutParametersOfDerivedType.cs"]
 hidden_tests = ["NSubstitute.Acceptance.Specs.FieldReports.Issue828_ArgumentMatchersForGenericOutParametersOfDerivedType"]
+body_sha256 = "81d511e85c53a09b5cbf168a02829d21db9c7eafac0284bcf3a81978de08bb2f"
 
 [verified]
 base = "fail"

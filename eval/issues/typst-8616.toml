@@ -13,6 +13,7 @@ fix_pr = 8618
 source_files = ["crates/typst-bundle/src/lib.rs"]
 test_files = ["tests/ref/bundle/issue-8616-document-delayed-pages.txt", "tests/suite/model/document.typ"]
 hidden_tests = ["issue-8616-document-delayed-pages"]
+body_sha256 = "f4c284e625d56ed9a3844ad0dc247df19771b99e16312b0e7bd0edc75b7fe96b"
 
 [verified]
 base = "fail"

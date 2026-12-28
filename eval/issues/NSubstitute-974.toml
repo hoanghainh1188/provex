@@ -13,6 +13,7 @@ fix_pr = 989
 source_files = ["src/NSubstitute/Core/CallSpecification.cs", "src/NSubstitute/Core/Extensions.cs"]
 test_files = ["tests/NSubstitute.Acceptance.Specs/FieldReports/Issue974_ReturnsForGenericMethodWithRelatedReturnTypes.cs"]
 hidden_tests = ["NSubstitute.Acceptance.Specs.FieldReports.Issue974_ReturnsForGenericMethodWithRelatedReturnTypes"]
+body_sha256 = "ef09bd352faf5dc76f3f98edc9912b0a24845d83fdd3519d12489e46fa2a95c4"
 
 [verified]
 base = "fail"

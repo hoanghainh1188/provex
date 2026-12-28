@@ -13,6 +13,7 @@ fix_pr = 8858
 source_files = ["crates/typst-library/src/visualize/stroke.rs"]
 test_files = ["tests/suite/foundations/repr.typ", "tests/suite/visualize/stroke.typ"]
 hidden_tests = ["stroke-repr"]
+body_sha256 = "1d7896e9b938fbdd96f8d72812a8a4d3289f75605bce00b728249978b830a34d"
 
 [verified]
 base = "fail"

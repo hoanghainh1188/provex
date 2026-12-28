@@ -13,6 +13,7 @@ fix_pr = 8510
 source_files = ["crates/typst-svg/src/write.rs"]
 test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/link-url-svg-escape.png", "tests/ref/svg/hashes.txt", "tests/suite/model/link.typ"]
 hidden_tests = ["link-url-svg-escape"]
+body_sha256 = "68263cfac9af4c4f98b52754a1a3aecaa5b63a24f8bb5778e723f27fae2d727d"
 
 [verified]
 base = "fail"

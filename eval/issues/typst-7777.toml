@@ -13,6 +13,7 @@ fix_pr = 8714
 source_files = ["crates/typst-layout/src/inline/line.rs"]
 test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/pdftags/hashes.txt", "tests/ref/render/hyphenate-repeat-style.png", "tests/ref/svg/hashes.txt", "tests/suite/pdftags/link.typ"]
 hidden_tests = ["issue-7777-missing-link-parent", "issue-7777-missing-link-parent-repeated-hyphen"]
+body_sha256 = "faf486999439db0aeb865ea025754ccf80f28ae29689646d69c0f025023eb308"
 # Existing tests whose reference output the fix changes (#105).
 changed_tests = [
     "hyphenate-between-shape-runs",

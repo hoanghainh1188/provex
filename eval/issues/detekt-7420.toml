@@ -13,6 +13,7 @@ fix_pr = 9796
 source_files = ["detekt-rules-style/src/main/kotlin/dev/detekt/rules/style/CanBeNonNullable.kt"]
 test_files = ["detekt-rules-style/src/test/kotlin/dev/detekt/rules/style/CanBeNonNullableSpec.kt"]
 hidden_tests = [":detekt-rules-style:dev.detekt.rules.style.CanBeNonNullableSpec"]
+body_sha256 = "97677a0b9a650a0c290bdf42cddc4f6ae1de641e85cdc8e18df8abbaf8a0d1d4"
 
 [verified]
 base = "fail"

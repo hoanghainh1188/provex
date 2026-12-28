@@ -13,6 +13,7 @@ fix_pr = 8592
 source_files = ["crates/typst-layout/src/flow/distribute.rs"]
 test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/flow-heading-no-orphan-with-footnote.png", "tests/ref/render/flow-heading-orphan-forced-with-footnote.png", "tests/ref/svg/hashes.txt", "tests/suite/layout/flow/orphan.typ"]
 hidden_tests = ["flow-heading-no-orphan-with-footnote", "flow-heading-orphan-forced-with-footnote"]
+body_sha256 = "59653850174da9bc948821586506bb1bc3871e62d3e64a60780432e7c26d0e00"
 
 [verified]
 base = "fail"

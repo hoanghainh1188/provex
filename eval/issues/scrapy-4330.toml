@@ -13,6 +13,7 @@ fix_pr = 7846
 source_files = ["scrapy/core/downloader/_idna_patch.py", "scrapy/core/downloader/handlers/http11.py", "scrapy/core/downloader/handlers/http2.py"]
 test_files = ["tests/__init__.py", "tests/test_core_downloader.py", "tests/test_downloader_handler_httpx.py", "tests/utils/bases/download_handlers_http.py"]
 hidden_tests = ["tests/test_core_downloader.py", "tests/test_downloader_handler_httpx.py"]
+body_sha256 = "8b611f9f132f48131917bae65155921a281417fa8aaf2deb8aba918f64900e6d"
 # Need the mitmdump program, which scrapy fetches with uv at test time:
 # no network in the sandbox, so they fail with the upstream fix too (#104).
 hidden_known_failures = [

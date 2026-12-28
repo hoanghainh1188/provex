@@ -13,6 +13,7 @@ fix_pr = 8649
 source_files = ["crates/typst-layout/src/lists.rs"]
 test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/issue-8648-enum-gap.png", "tests/ref/svg/hashes.txt", "tests/suite/model/list.typ"]
 hidden_tests = ["issue-8648-enum-gap"]
+body_sha256 = "39d9396bf048efff7073037ec4430aae3a88ebd95988b3c3e34c9a1489af1d10"
 
 [verified]
 base = "fail"

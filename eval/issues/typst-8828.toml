@@ -13,6 +13,7 @@ fix_pr = 8832
 source_files = ["crates/typst-library/src/introspection/location.rs", "crates/typst-library/src/introspection/position.rs"]
 test_files = ["tests/ref/html/hashes.txt", "tests/suite/html/frame.typ", "tests/suite/introspection/convergence.typ", "tests/suite/introspection/locate.typ"]
 hidden_tests = ["html-frame-position"]
+body_sha256 = "f67ec9f53513a539c183719584b8b95d552e9dbeeaebc451e13b415773a3cdcd"
 
 [verified]
 base = "fail"

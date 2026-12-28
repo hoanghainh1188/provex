@@ -13,6 +13,7 @@ fix_pr = 8415
 source_files = ["crates/typst-layout/src/inline/line.rs", "crates/typst-layout/src/inline/linebreak.rs"]
 test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/issue-7541-justify-with-zero-width-space.png", "tests/ref/svg/hashes.txt", "tests/suite/layout/inline/justify.typ"]
 hidden_tests = ["issue-7541-justify-with-zero-width-space"]
+body_sha256 = "c64d149c15bd8d801176e355d0432a750e73f454fe0ce3d5e443ee568498ab91"
 
 [verified]
 base = "fail"

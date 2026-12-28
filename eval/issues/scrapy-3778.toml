@@ -13,6 +13,7 @@ fix_pr = 8068
 source_files = ["scrapy/downloadermiddlewares/httpcache.py"]
 test_files = ["tests/test_downloadermiddleware_httpcache.py"]
 hidden_tests = ["tests/test_downloadermiddleware_httpcache.py"]
+body_sha256 = "4a592aecce24fd9cbb89b92df8079368e79fd43339bbf477586034db22274d32"
 
 [verified]
 base = "fail"

@@ -13,6 +13,7 @@ fix_pr = 8237
 source_files = ["scrapy/core/scheduler.py", "scrapy/pqueues.py"]
 test_files = ["tests/test_pqueues.py", "tests/test_scheduler.py"]
 hidden_tests = ["tests/test_pqueues.py", "tests/test_scheduler.py"]
+body_sha256 = "7643fc78fb35deea1ad546755e386b1e5308a89237c8bb5da249d13165a1fd21"
 
 [verified]
 base = "fail"

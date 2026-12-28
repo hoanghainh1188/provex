@@ -13,6 +13,7 @@ fix_pr = 8851
 source_files = ["crates/typst-html/src/mathml.rs"]
 test_files = ["tests/ref/html/hashes.txt", "tests/suite/html/mathml.typ"]
 hidden_tests = ["mathml-multiline-matrix-spacing"]
+body_sha256 = "5b5cb66ad7927bbad755d72f70d1be0311f59f8216b543489afddf5dfc8a3a49"
 # Existing tests whose reference output the fix changes (#105).
 changed_tests = [
     "bibliography-group-citation-numbers-only",

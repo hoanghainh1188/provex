@@ -13,6 +13,7 @@ fix_pr = 8566
 source_files = ["crates/typst-library/src/math/ir/process.rs", "crates/typst-library/src/math/ir/resolve.rs"]
 test_files = ["tests/ref/html/hashes.txt", "tests/ref/pdf/hashes.txt", "tests/ref/render/math-lr-single-line-align.png", "tests/ref/svg/hashes.txt", "tests/suite/math/delimited.typ"]
 hidden_tests = ["math-lr-single-line-align"]
+body_sha256 = "835b5fd635f35c92417945c8301d11ee8cc8355dab762cffdb8a2540abd52e8d"
 
 [verified]
 base = "fail"

@@ -13,6 +13,7 @@ fix_pr = 9689
 source_files = ["detekt-api/src/main/kotlin/dev/detekt/api/AutoCorrectable.kt", "detekt-api/src/main/kotlin/dev/detekt/api/Rule.kt"]
 test_files = ["detekt-api/src/test/kotlin/dev/detekt/api/RuleSpec.kt", "detekt-rules-ktlint-wrapper/src/test/kotlin/dev/detekt/rules/ktlintwrapper/AutoCorrectLevelSpec.kt", "detekt-rules-ktlint-wrapper/src/test/kotlin/dev/detekt/rules/ktlintwrapper/NoUnusedImportsSpec.kt"]
 hidden_tests = [":detekt-api:dev.detekt.api.RuleSpec", ":detekt-rules-ktlint-wrapper:dev.detekt.rules.ktlintwrapper.AutoCorrectLevelSpec", ":detekt-rules-ktlint-wrapper:dev.detekt.rules.ktlintwrapper.NoUnusedImportsSpec"]
+body_sha256 = "5325bb165ad608fa124d8d4464b3775b017bad77387c7a2bdb365cf69e77ed25"
 
 [verified]
 base = "fail"

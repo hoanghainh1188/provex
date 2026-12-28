@@ -13,6 +13,7 @@ fix_pr = 3067
 source_files = ["gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java"]
 test_files = ["gson/src/test/java/com/google/gson/functional/DefaultTypeAdaptersTest.java"]
 hidden_tests = ["DefaultTypeAdaptersTest"]
+body_sha256 = "93a90d5a14f0ac84b1e22ff60e0e2236d8548dfd3221fac5a1cc68bdeae3cee8"
 
 [verified]
 base = "fail"

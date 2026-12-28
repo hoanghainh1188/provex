@@ -13,6 +13,7 @@ fix_pr = 3122
 source_files = ["src/StackExchange.Redis/ExceptionFactory.cs", "src/StackExchange.Redis/RedisDatabase.cs"]
 test_files = ["tests/StackExchange.Redis.Tests/RoundTripUnitTests/AdhocMessageRoundTrip.cs"]
 hidden_tests = ["StackExchange.Redis.Tests.RoundTripUnitTests.AdHocMessageRoundTrip"]
+body_sha256 = "d14c9f59ca8d63de3af39577baecba8457ebc5fa0f6603dbc57a2fd9ac0f426c"
 
 [verified]
 base = "fail"

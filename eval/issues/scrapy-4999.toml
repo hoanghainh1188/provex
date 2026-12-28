@@ -13,6 +13,7 @@ fix_pr = 7992
 source_files = ["scrapy/core/scraper.py", "scrapy/core/spidermw.py", "scrapy/spidermiddlewares/base.py", "scrapy/spidermiddlewares/start.py"]
 test_files = ["tests/test_spidermiddleware_output_chain.py"]
 hidden_tests = ["tests/test_spidermiddleware_output_chain.py"]
+body_sha256 = "429b8d8f20cca61cace1a57280439b47e52e822ce7c901de732990c1a4803d14"
 
 [verified]
 base = "fail"

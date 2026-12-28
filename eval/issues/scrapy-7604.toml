@@ -13,6 +13,7 @@ fix_pr = 7605
 source_files = ["scrapy/utils/url.py"]
 test_files = ["tests/test_utils_url.py"]
 hidden_tests = ["tests/test_utils_url.py"]
+body_sha256 = "a9794be5cd4dec6fb757dfd95293e8d3877c50c5c0621c65a92bdc6998df2861"
 
 [verified]
 base = "fail"

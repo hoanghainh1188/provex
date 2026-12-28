@@ -13,6 +13,7 @@ fix_pr = 3057
 source_files = ["gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java", "gson/src/main/java/com/google/gson/internal/bind/ObjectTypeAdapter.java"]
 test_files = ["gson/src/test/java/com/google/gson/functional/MapTest.java", "gson/src/test/java/com/google/gson/internal/ConstructorConstructorTest.java"]
 hidden_tests = ["MapTest", "ConstructorConstructorTest"]
+body_sha256 = "88b7e386bef5a904a456ffb4e5f1c0cf01d5b53800e8418a2e26d1303df0aec3"
 upstream_bound = "Tests require a null key to deserialize successfully; the issue proposes IllegalArgumentException, which upstream did not do."
 
 [verified]

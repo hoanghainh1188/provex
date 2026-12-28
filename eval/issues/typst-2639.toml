@@ -13,6 +13,7 @@ fix_pr = 8712
 source_files = ["crates/typst-layout/src/rules.rs", "crates/typst-library/src/model/bibliography.rs"]
 test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/bibliography-hanging-indent.png", "tests/ref/svg/hashes.txt", "tests/suite/model/bibliography.typ"]
 hidden_tests = ["bibliography-hanging-indent"]
+body_sha256 = "e386103b0e6a81ad5678f5ed8311f621235ab2f6857290dfc66efd3eda848a43"
 
 [verified]
 base = "fail"

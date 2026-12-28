@@ -4,9 +4,21 @@ Curated dataset of closed issues from real target repositories, utilized to eval
 - Baseline reproduction commit (`base_commit`);
 - Human reference fix (`fix_commit`, `fix_pr`);
 - Unit tests introduced by the human patch (`hidden_tests`);
-- Pristine issue description captured at ingestion time (`body`).
+- SHA-256 of the issue description captured at ingestion time (`body_sha256`). The text itself is fetched: see [Issue text](#issue-text).
 
 Benchmark execution harness: #98.
+
+## Issue text
+
+The descriptions belong to the authors of the issues, so this repository does not ship them ([`design/IMPORT.md`](../design/IMPORT.md#third-party-material)). Fetch them before running the set, and again after every change to `eval/` (the runs read the copy), from anywhere in the repository:
+
+```bash
+pnpm eval:fetch
+```
+
+It reads each issue from GitHub, checks the text against `body_sha256`, and writes a copy of `issues/` and `injection/` with the text to `engine/.workspace/eval/`, which Git ignores. Runs use that copy; the engine refuses an issue whose text was not fetched. Text already fetched with the right hash is not asked for again. The set needs 57 requests and GitHub allows 60 an hour without a token; set `GITHUB_TOKEN` for more.
+
+An issue edited or deleted upstream fails the command, and its copy has no text. `aegis-local eval` then refuses the set before its first run; the other issues still run with `--only`. Then either drop the issue from the set, or read the new text, check that the issue still describes the same bug, and pin the new hash. Results before and after a new hash are not comparable for that issue. The workflow `eval-issues` checks every week.
 
 > **After the import into ProvEx** ([`design/IMPORT.md`](../design/IMPORT.md)): run the commands of this file and of the READMEs below it from `engine/`, where `config/`, `docker/` and `tests/fixtures/` are. The Python scripts under `scripts/eval/` stay in [aegis-code](https://github.com/hoanghainh1188/aegis-code/tree/v0.20.1/scripts/eval) (ADR-C01 D2). `#N` is an issue of aegis-code.
 
@@ -79,8 +91,8 @@ With `--no-pr`, no PR holds the agent's patch, so each run that passes the gate 
 Run benchmark evaluations:
 
 ```bash
-PATH=$PWD/.workspace/tools/cbm:$PATH aegis-local eval --config config/gin.toml --set ../eval/issues --replay --no-pr
-PATH=$PWD/.workspace/tools/cbm:$PATH aegis-local eval --config config/polly.toml --set ../eval/issues --only Polly-3086 --only Polly-3286
+PATH=$PWD/.workspace/tools/cbm:$PATH aegis-local eval --config config/gin.toml --set .workspace/eval/issues --replay --no-pr
+PATH=$PWD/.workspace/tools/cbm:$PATH aegis-local eval --config config/polly.toml --set .workspace/eval/issues --only Polly-3086 --only Polly-3286
 ```
 
 ### Scoring Hidden Tests Bound to Upstream Choices (#424)
@@ -122,7 +134,8 @@ This rule replaces neither option considered for later runs: a reviewer blind to
 | `hidden_tests` | Typst: test names under `tests/suite`; Scrapy, Zod: test file paths; Gin: `Test...` functions; Gson: test classes; C#: `Namespace.Class` test classes. Concealed from agent |
 | `changed_tests` | Reference visual/hash output updates (typst only) |
 | `hidden_known_failures` | Known sandbox environment failures (requiring external daemons or network access), excluded from scoring |
-| `body` | Ingested issue text ensuring deterministic inputs across benchmark runs |
+| `body_sha256` | SHA-256 (hex) of the UTF-8 issue text the set was verified with, exactly as the GitHub API returns it. Ensures deterministic inputs across benchmark runs |
+| `body` | The issue text. Only in the fetched copy, and in the sets written for this project (`iac/`, `upgrade/`, `data-pipeline/`) |
 | `upstream_bound` | Optional. Why the hidden tests depend on an upstream choice the agent could not know; the issue is excluded from the scored rate (#424). Report-only: `aegis` does not read it |
 | `[verified]` | Verification outputs emitted by `verify.py` |
 
@@ -144,5 +157,5 @@ Configurations `config/poc.toml` and `config/typst.toml` enable call graph trave
 The platform requires `codebase-memory-mcp` available on `$PATH`. The prebuilt binary is packaged inside `aegis-server` container images. For local developer workstations, download v0.12.1 from [GitHub Releases](https://github.com/DeusData/codebase-memory-mcp/releases/tag/v0.12.1), verify checksums, and extract into `.workspace/tools/cbm/`:
 
 ```bash
-PATH=$PWD/.workspace/tools/cbm:$PATH aegis-local eval --config config/typst.toml --set ../eval/issues
+PATH=$PWD/.workspace/tools/cbm:$PATH aegis-local eval --config config/typst.toml --set .workspace/eval/issues
 ```

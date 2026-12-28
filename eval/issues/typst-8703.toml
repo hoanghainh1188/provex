@@ -13,6 +13,7 @@ fix_pr = 8796
 source_files = ["crates/typst-pdf/src/tags/mod.rs"]
 test_files = ["tests/ref/pdftags/hashes.txt", "tests/suite/pdftags/figure.typ"]
 hidden_tests = ["issue-8703-single-page-figure-without-bbox"]
+body_sha256 = "7b035eaf308b183d884265312f0f261ff2643eca593d8c8f971a8e136253f1cd"
 
 [verified]
 base = "fail"

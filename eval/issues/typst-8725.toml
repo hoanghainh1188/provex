@@ -13,6 +13,7 @@ fix_pr = 8905
 source_files = ["crates/typst-html/src/encode.rs"]
 test_files = ["tests/ref/html/hashes.txt", "tests/suite/html/syntax.typ"]
 hidden_tests = ["issue-8725-html-raw-multi-byte-char"]
+body_sha256 = "a53952fcff83438246f0b57cdd2ab7fe773abfce066f127ad559600f6a5b60ac"
 
 [verified]
 base = "fail"

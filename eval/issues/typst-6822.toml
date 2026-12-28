@@ -13,6 +13,7 @@ fix_pr = 8789
 source_files = ["crates/typst-layout/src/flow/collect.rs"]
 test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/issue-6822-layout-expand.png", "tests/ref/render/issue-6822-layout-multiple.png", "tests/ref/svg/hashes.txt", "tests/suite/layout/layout.typ"]
 hidden_tests = ["issue-6822-layout-expand", "issue-6822-layout-multiple"]
+body_sha256 = "1ef9cb2a4a3a675c9c17da7a5d701fe144519138caf58e27975f22be9303b7b2"
 
 [verified]
 base = "fail"

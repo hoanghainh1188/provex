@@ -156,9 +156,57 @@ license. A folder ends with `/`.
 |---|---|---|
 | `engine/crates/aegis-web/static/htmx-2.0.11.min.js` | 0BSD | `htmx-LICENSE.txt` |
 | `engine/crates/aegis-web/static/fonts/` | OFL-1.1 | Be Vietnam Pro, Bricolage Grotesque; `OFL-*.txt`. Keep the files unmodified; neither font declares a Reserved Font Name |
-| `eval/issues/` | None given: the text belongs to its authors | Title and description of 57 public issues. Each file names its `repo`, `issue` and `url` |
+| `eval/issues/` | None given: the titles belong to their authors | Titles of 57 public issues, with `repo`, `issue` and `url`. Their descriptions are not shipped: below |
 | `eval/candidates/` | None given: the text belongs to its authors | Titles of public issues, with `repo` and `url` |
 
-`eval/` quotes issues of typst, scrapy, zod, gin, gson, detekt, Polly, NSubstitute and
-StackExchange.Redis, so that every run gets the same input. It is imported while this repository is
-private. Whether it ships publicly is decided in #29, before the repository becomes public (#20).
+#### Upstream issue text
+
+`eval/` uses issues of typst, scrapy, zod, gin, gson, detekt, Polly, NSubstitute and
+StackExchange.Redis. Decided on 2026-12-28 (#29): their descriptions are **fetched at run time**, not
+shipped. This is a record, not legal advice.
+
+- Why: the text has no license that lets us redistribute it. Attribution alone does not give one.
+- `body_sha256` in each `eval/issues/*.toml` pins the text the set was verified with, so every run
+  still gets the same input. `pnpm eval:fetch` fetches it and fails on an issue that was edited or
+  deleted; `eval/README.md` says what to do then. On the day of the decision all 57 still matched.
+- Cost, accepted: an issue whose author edits or deletes it can no longer be run by someone who has
+  not fetched it before.
+- Titles stay, with the link: they are short, and they name the issue in reports.
+- The engine part of the eval harness is frozen (ADR-C01 section 4). Harry allowed one exception
+  here: the engine refuses an issue whose text was not fetched, instead of running it without.
+- aegis-code still ships the text, in public. That is not changed here.
+
+#### Removing the text from the history
+
+The text is in every commit of `main` from `bf88772` (#31) until #29. It has to go before the
+repository becomes public. This is a step of #20, done once, by the person, with no pull request
+open:
+
+1. Keep a private backup: `git clone --mirror` of the repository.
+2. In a fresh `git clone --single-branch --branch main`, with [git-filter-repo](https://github.com/newren/git-filter-repo)
+   2.47 or later:
+
+   ```bash
+   git filter-repo --file-info-callback '
+   import re
+   if not re.fullmatch(rb"eval/issues/[^/]+\.toml", filename):
+       return (filename, mode, blob_id)
+   text = value.get_contents_by_identifier(blob_id)
+   kept = re.sub(rb"(?m)^body = .*\n", b"", text)
+   return (filename, mode, value.insert_file_with_contents(kept))
+   '
+   ```
+
+3. Check: `git log -p --all -- eval/issues | grep -c '^[+-]body = '` prints 0, and `git diff`
+   between the old and the new `main` is empty. filter-repo removed the remote `origin`; add it again.
+4. Force-push `main`, and delete every other branch on GitHub. Every clone and worktree is made again.
+5. GitHub keeps the old commits: the refs of the pull requests since #31 (`refs/pull/*`) cannot be
+   pushed to, and pull request #31 and the one of #29 show the text in their diffs. Ask GitHub
+   Support to remove these refs and the cached commits.
+6. Check with `gh api repos/hoanghainh1188/provex/commits/bf88772`: it must answer 404 or 422. If
+   Support refuses, do not make this repository public: push the new `main` to a new repository
+   instead, which loses the pull requests and the issue numbers.
+
+Every commit hash changes, also before #31, because the rewrite drops GitHub's signatures. A link to an
+old hash of this repository stops working; links to the source repositories do not. Steps 2 and 3 were
+tried on a clone on 2026-12-28.

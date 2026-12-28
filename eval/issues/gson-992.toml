@@ -13,6 +13,7 @@ fix_pr = 3059
 source_files = ["gson/src/main/java/com/google/gson/JsonPrimitive.java"]
 test_files = ["gson/src/test/java/com/google/gson/JsonPrimitiveTest.java"]
 hidden_tests = ["JsonPrimitiveTest"]
+body_sha256 = "a851e87a5debf78885a5f22ab3be090841a246912ef4188228f1959b42a627a7"
 
 [verified]
 base = "fail"

@@ -13,6 +13,7 @@ fix_pr = 8131
 source_files = ["crates/typst-layout/src/inline/collect.rs", "crates/typst-layout/src/inline/line.rs"]
 test_files = ["tests/ref/pdf/hashes.txt", "tests/ref/render/issue-8130-overhang-in-show-rule.png", "tests/ref/render/overhang-dash.png", "tests/ref/render/overhang-label.png", "tests/ref/svg/hashes.txt", "tests/suite/layout/inline/overhang.typ"]
 hidden_tests = ["overhang-label", "overhang-dash", "issue-8130-overhang-in-show-rule"]
+body_sha256 = "4f9ec64eb91c155663b11b8d7517301f928db83347bfbba1015cd6a6b2be42c3"
 
 [verified]
 base = "fail"

@@ -13,6 +13,7 @@ fix_pr = 7647
 source_files = ["scrapy/crawler.py"]
 test_files = ["tests/test_crawl.py", "tests/test_crawler.py"]
 hidden_tests = ["tests/test_crawl.py", "tests/test_crawler.py"]
+body_sha256 = "3fc6402340e909ee631b6b6070e4d78b972c0af830e24625af5a3cf839c98b58"
 
 [verified]
 base = "fail"

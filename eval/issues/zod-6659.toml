@@ -13,6 +13,7 @@ fix_pr = 6662
 source_files = ["packages/zod/src/v4/core/schemas.ts"]
 test_files = ["packages/zod/src/v4/classic/tests/union.test.ts"]
 hidden_tests = ["packages/zod/src/v4/classic/tests/union.test.ts"]
+body_sha256 = "705b6dc6836e0a972f1d12fbed463af57aeb2c19fe1debfa84c7a6cea9076743"
 
 [verified]
 base = "fail"

@@ -13,6 +13,7 @@ fix_pr = 7891
 source_files = ["scrapy/core/engine.py", "scrapy/core/scraper.py"]
 test_files = ["tests/test_spider_start.py"]
 hidden_tests = ["tests/test_spider_start.py"]
+body_sha256 = "d04d2b1ff3fe1005af6741355b8fbef462a4a259e211439d5d7fff6a6f0aab19"
 
 [verified]
 base = "fail"
