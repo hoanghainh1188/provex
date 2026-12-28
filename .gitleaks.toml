@@ -1,0 +1,116 @@
+# Gitleaks configuration. Uses the default rules; every finding blocks CI (scan.yml). The runner's
+# scan of an agent's diff reads this file too, at the run's base commit (design/ADR-M93).
+#
+# Accepted exceptions: add an allowlist entry below only with a reason, for the narrowest rule, path
+# and text; the person approves it in the pull request. Never allow-list a real secret: rotate it.
+# The entries that name a PR come from governed-adlc-fw, and so do those PR numbers.
+
+[extend]
+useDefault = true
+
+# Approved by: Harry (Person B), 2026-09-25, PR #50.
+# False positive: the Docker image name valkey/valkey:<version tag> contains "key", so
+# generic-api-key reads the tag as a key value. Only lines that name this image are skipped;
+# a real key elsewhere on such a line (e.g. in a trailing comment) is still reported.
+[[allowlists]]
+description = "valkey/valkey image tag is not a secret (PR #50)"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''valkey/valkey:[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?`?\s*(\|.*)?$''']
+
+# Approved by: Harry (Person B), 2026-09-25, PR #68 (task A04).
+# False positive: the unit tests of the OpenBao client (platform/tests/secrets/) use made-up
+# credentials that all contain the marker "S3CR3T", so the redaction tests can prove that no
+# secret value reaches an error or a log. Only generic-api-key matches that contain the marker,
+# in the .ts files of that one folder, are skipped. Any other value there is still reported.
+[[allowlists]]
+description = "Made-up test credentials with the S3CR3T marker in platform/tests/secrets (PR #68)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^platform/tests/secrets/[^/]+\.ts$''']
+regexTarget = "match"
+regexes = ['''S3CR3T''']
+
+# Approved by: Harry (Person B), 2026-09-27, PR #90 (task B03).
+# False positive: generic-api-key reads the script line `"test:api": "SDLC_API_TEST=1 …"` in
+# package.json as an "api" key and its value. The line is in the history, which CI scans, so it
+# cannot be renamed away without rewriting history. Only this exact line in package.json is
+# skipped; any other value on it, or in any other file, is still reported.
+[[allowlists]]
+description = "The test:api script line in package.json is not a key (PR #90)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^package\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"test:api": "SDLC_API_TEST=1 vitest run --config vitest\.integration\.config\.ts platform/tests/integration/api",$''']
+
+# Approved by: Harry (Person B), 2026-11-15, PR #541 (task H09 PR 1).
+# False positive: generic-api-key reads a line of the migration lock file as a key and its value
+# when the migration's file name contains a word such as "auth", "key" or "token" (here
+# `0059-auth-tenant-lookups.ts`). The value is the SHA-256 of the migration file (R075), not a
+# secret. Only lines of exactly that form in that one file are skipped; anything else there, or
+# any other file, is still reported.
+[[allowlists]]
+description = "SHA-256 lines of the migration lock file are not keys (PR #541)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^platform/packages/core/src/db/migrations/migrations\.lock\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"[0-9]{4}-[a-z0-9-]+\.ts": "[0-9a-f]{64}",?$''']
+
+# Platform API tokens (task B03, ADR-M26 D6; requested by Harry, 2026-09-27). Every personal API
+# token starts with `sdlc_pat_` followed by 32 random bytes in base64url (43 characters), so a
+# leaked token is always found, in any file type.
+[[rules]]
+id = "sdlc-api-token"
+description = "Agentic SDLC platform API token"
+regex = '''sdlc_pat_[A-Za-z0-9_-]{43}'''
+keywords = ["sdlc_pat_"]
+
+# Approved by: Harry (Person B), 2026-09-27, task B03.
+# The rule's own test fixture: a clearly fake token (it contains FAKE) in one folder only. Any
+# other token, or a token without the marker in that folder, is still reported.
+[[allowlists]]
+description = "Fake platform token fixture for the sdlc-api-token rule test (B03)"
+targetRules = ["sdlc-api-token"]
+condition = "AND"
+paths = ['''^platform/tests/gitleaks/fixtures/[^/]+$''']
+regexTarget = "match"
+regexes = ['''FAKE''']
+
+# Issue #7. The engine's own secret redactor and its tests hold made-up secrets and PEM markers, and
+# the sample configuration shows a SonarQube project key, which is a name and not a credential. They
+# are in the history, which CI scans. Only these exact texts in these files are skipped.
+[[allowlists]]
+description = "Made-up secrets in the tests of the engine's redactor and memory recall (#7)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''^engine/crates/aegis-gate/src/secrets\.rs$''',
+  '''^engine/crates/aegis-server/tests/memory_vector\.rs$''',
+]
+regexTarget = "secret"
+regexes = [
+  '''^tok-12345678$''',
+  '''^vL2qR5wT0yN4bC7zF3aE8dH1jK6mP9sU$''',
+  '''^sk-live-0123456789abcdef$''',
+]
+
+[[allowlists]]
+description = "The sample SonarQube project key is a name, not a credential (#7)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^engine/config/poc\.toml$''']
+regexTarget = "line"
+regexes = ['''^\s*# project_key = "hoanghainh1188_scrapy"$''']
+
+[[allowlists]]
+description = "PEM markers in the code that reads a GitHub App key, no key between them (#7)"
+targetRules = ["private-key"]
+condition = "AND"
+paths = ['''^engine/crates/aegis-pr/src/app\.rs$''']
+regexTarget = "match"
+regexes = [
+  '''^-----BEGIN RSA PRIVATE KEY-----"\) \{\s+PemKind::Pkcs1\s+\} else if pem\.contains\("-----BEGIN PRIVATE KEY-----$''',
+  '''^-----BEGIN PRIVATE KEY-----\\n\{\}\\n-----END PRIVATE KEY-----''',
+]

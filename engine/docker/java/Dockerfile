@@ -55,5 +55,7 @@ ENV HOME=/home/aegis \
     MAVEN_CONFIG=/home/aegis/.m2 \
     MAVEN_OPTS=-Duser.home=/home/aegis \
     GRADLE_USER_HOME=/home/aegis/.gradle
+# No USER: the gate always starts this image with --user (sandbox.rs).
+# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
 ENTRYPOINT []
 WORKDIR /work

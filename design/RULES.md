@@ -45,7 +45,7 @@ This register lists every rule of the root `CLAUDE.md` and the check that enforc
 | R031b | No secrets/client data in logs, events, audit | runtime+test | packages/core/src/observability/logger.ts:89 | partial | keep-root | platform/CLAUDE.md |
 | R032 | Evidence retention ≥180 days, holds | test | tests/retention/rules.test.ts:34 | full | pointer-only | platform/CLAUDE.md |
 | R033 | Vendors behind interfaces | lint+test | eslint.config.mjs:60; tests/workspace/boundaries.test.ts:40 | partial | pointer-only | platform/CLAUDE.md |
-| R034a | No secrets in repo | ci | none here until #7 (governed-adlc-fw: ci.yml, gitleaks) | none | pointer-only | platform/CLAUDE.md |
+| R034a | No secrets in repo | ci+test | .github/workflows/scan.yml (Gitleaks, whole history); tests/gitleaks/rule.test.ts | full | pointer-only | platform/CLAUDE.md |
 | R034b | Secrets in OpenBao, AppRole, files not env | test | tests/deploy/worker-static.test.ts:43 | full | move:platform/deploy | platform/CLAUDE.md |
 | R034c | Sandboxes never reach OpenBao | runtime+test | apps/runner/src/docker/guard.ts:138 | full | pointer-only | platform/CLAUDE.md |
 | R034d | Never write key shares/root tokens to files | test | tests/deploy/openbao-static.test.ts:72 | partial | keep-root | platform/CLAUDE.md |

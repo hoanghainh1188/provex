@@ -1,7 +1,6 @@
 #!/bin/sh
 # Fetches Gitleaks for the runner's secret scan of a run's diff (task H04, design/ADR-M93 §2.1).
-# Pinned by version and SHA-256: the same version as the CI `scan` job (`GITLEAKS_VERSION` in
-# .github/workflows/ci.yml; a unit test keeps them equal).
+# Pinned by version and SHA-256, here only: the CI job `scan` uses this script too.
 #
 # Usage: platform/deploy/scripts/gitleaks.sh   → prints the path of the executable
 #
@@ -11,8 +10,7 @@
 #   developer machine: `export SDLC_RUNNER_GITLEAKS_PATH="$(platform/deploy/scripts/gitleaks.sh)"`.
 # - Cache: SDLC_GITLEAKS_DIR (default ~/.cache/sdlc/gitleaks) keeps the archive; it is checked
 #   again on every run and the executable extracted again, so a changed cache is never run.
-# - To upgrade: change VERSION and the four digests here and `GITLEAKS_VERSION` and
-#   `GITLEAKS_SHA256` in ci.yml in the same PR.
+# - To upgrade: change VERSION and the four digests here.
 set -eu
 
 VERSION=8.30.1

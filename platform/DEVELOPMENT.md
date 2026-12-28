@@ -27,7 +27,7 @@ Then run the suites of section 2 that cover the code you changed (section 5 list
 
 ## 2. Test suites
 
-> **CI in this repository.** The job `ts` runs `pnpm check`, so section 1. The other CI jobs named in this document (`checks`, `scan`, `db`, `compose`, `sandbox-image`, `runner-rootless`, `fresh-deploy`, `upgrade`, `trial-up`, …) are those of governed-adlc-fw. They are not here yet (`design/IMPORT.md`, Platform): run those suites by hand when you change the area. `pnpm test:upgrade` needs release tags and works only after the first release here (#9).
+> **CI in this repository.** The job `ts` runs `pnpm check`, so section 1. The job `scan` (`.github/workflows/scan.yml`) runs the scanners on every pull request and weekly on `main`; its blocking thresholds are in the `env` of that file. The other CI jobs named in this document (`checks`, `db`, `compose`, `sandbox-image`, `runner-rootless`, `fresh-deploy`, `upgrade`, `trial-up`, …) are those of governed-adlc-fw. They are not here yet (`design/IMPORT.md`, Platform): run those suites by hand when you change the area. `pnpm test:upgrade` needs release tags and works only after the first release here (#9).
 
 | Command | What it runs | Needs | Where it runs |
 |---|---|---|---|
@@ -67,7 +67,7 @@ Then run the suites of section 2 that cover the code you changed (section 5 list
 | `pnpm test:agent-real` | Owner's developer machine only (section 3) | | Never in CI |
 | `pnpm test:agent-api` | Owner only (section 3) | | Never in CI |
 
-CI layout (`.github/workflows/ci.yml`): pull requests, a daily run on `main` (the `scan` job only), a weekly run with every job, and manual dispatch. The heavy jobs (`compose`, `runner-rootless`, `sandbox-runsc`, `sandbox-image`) run only when their paths change, after `checks` passed, never on a draft pull request. After a pull request that changes the gate steps, the worker or the pilot suite, run the weekly jobs on the branch: `gh workflow run ci --ref <branch>`.
+CI layout: `.github/workflows/ci.yml` runs on pull requests and by manual dispatch (every job); `.github/workflows/scan.yml` also runs weekly on `main`. From governed-adlc-fw, not here yet: a weekly run with every job. The heavy jobs (`compose`, `runner-rootless`, `sandbox-runsc`, `sandbox-image`) run only when their paths change, after `checks` passed, never on a draft pull request. After a pull request that changes the gate steps, the worker or the pilot suite, run the weekly jobs on the branch: `gh workflow run ci --ref <branch>`.
 
 CI installs no tool with apt where it can avoid it: GitHub's runners cannot always reach the Ubuntu mirror. `age` (jobs `compose` and `upgrade`) is the release binary pinned by `AGE_VERSION` and `AGE_SHA256`, like Gitleaks, Trivy and actionlint. gVisor (job `sandbox-runsc`, H06) is the release archive pinned by `GVISOR_RELEASE` and `GVISOR_SHA512` (gVisor publishes SHA-512 only). Chromium for `pnpm test:dashboard` comes from Playwright without `--with-deps`; apt (with retries) runs only when the runner image lacks one of its libraries. On a developer machine or the server, install `age` as before.
 

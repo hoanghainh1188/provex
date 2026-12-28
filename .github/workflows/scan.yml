@@ -1,0 +1,133 @@
+# Security scans: secrets, dependencies, configuration, code and the workflows themselves.
+#
+# One job for all of them: GitHub bills every job rounded up to a whole minute. ci.yml calls it on
+# every pull request; the weekly run finds what was published since for the code on main.
+name: scan
+
+on:
+  workflow_call:
+    inputs:
+      cargo-deny:
+        description: Files that cargo-deny reads changed. Counts on a pull request only.
+        type: boolean
+        default: true
+      npm-audit:
+        description: Files that pnpm audit reads changed. Counts on a pull request only.
+        type: boolean
+        default: true
+  schedule:
+    - cron: '23 19 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Blocking thresholds. Change them here only. Gitleaks and cargo-deny have no level: every
+  # finding blocks. Accepted exceptions need a reason, in .gitleaks.toml, deny.toml, a
+  # .trivyignore, or a `nosemgrep: <rule>` comment on the line above.
+  PNPM_AUDIT_BLOCK_SEVERITY: high
+  TRIVY_BLOCK_SEVERITY: CRITICAL
+  TRIVY_REPORT_SEVERITY: HIGH,CRITICAL # listed in the job summary
+  SEMGREP_BLOCK_SEVERITY: ERROR
+  SEMGREP_RULESETS: p/default p/github-actions
+  # Pinned tools: version and SHA-256 of the linux x64 archive. Dependabot does not update these.
+  # Gitleaks is pinned in platform/deploy/scripts/gitleaks.sh, for the runner too.
+  ACTIONLINT_VERSION: 1.7.12
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+  TRIVY_VERSION: 0.74.0
+  TRIVY_SHA256: 2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a
+  SEMGREP_IMAGE: semgrep/semgrep:1.178.0@sha256:32e459968daabe7ab86968184a29109b9564aa00392401156f9788452b42786b
+
+jobs:
+  # Every scanner runs even when an earlier one failed, so one run shows every finding.
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # Gitleaks reads the whole history.
+
+      - name: Secrets (Gitleaks)
+        if: ${{ !cancelled() }}
+        run: |
+          gitleaks="$(sh platform/deploy/scripts/gitleaks.sh)"
+          # Self-test: a platform token must be found; its fake fixture stays allow-listed.
+          mkdir "$RUNNER_TEMP/leak"
+          printf 'sdlc_pat_%s\n' "$(head -c 32 /dev/urandom | basenc --base64url | tr -d '=\n')" \
+            > "$RUNNER_TEMP/leak/token.txt"
+          status=0
+          "$gitleaks" dir --config .gitleaks.toml --redact --no-banner --exit-code 9 \
+            "$RUNNER_TEMP/leak" || status=$?
+          if [ "$status" -ne 9 ]; then
+            echo "::error::the rule sdlc-api-token did not find a platform token (exit $status)"
+            exit 1
+          fi
+          # HEAD: the history of this commit, not of other branches.
+          "$gitleaks" git --config .gitleaks.toml --log-opts HEAD --redact --verbose --no-banner .
+
+      - name: Workflows (actionlint)
+        if: ${{ !cancelled() }}
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+
+      # Advisories, licenses, bans and sources of the Rust workspace (deny.toml).
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
+        if: ${{ !cancelled() && (inputs.cargo-deny || github.event_name != 'pull_request') }}
+        with:
+          tool: cargo-deny@0.20.2
+      - name: Rust dependencies (cargo-deny)
+        if: ${{ !cancelled() && (inputs.cargo-deny || github.event_name != 'pull_request') }}
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo deny --locked check
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: ${{ !cancelled() && (inputs.npm-audit || github.event_name != 'pull_request') }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() && (inputs.npm-audit || github.event_name != 'pull_request') }}
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: npm dependencies (pnpm audit)
+        if: ${{ !cancelled() && (inputs.npm-audit || github.event_name != 'pull_request') }}
+        run: pnpm audit --audit-level "$PNPM_AUDIT_BLOCK_SEVERITY"
+
+      # Both lockfiles again with another database, and the Dockerfiles and other configuration.
+      - name: File system (Trivy)
+        if: ${{ !cancelled() }}
+        run: |
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$archive"
+          echo "$TRIVY_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" trivy
+          trivy="$RUNNER_TEMP/trivy"
+          # The engine's fixtures are sample projects with flaws on purpose; nothing ships them.
+          "$trivy" fs --scanners vuln,misconfig --include-dev-deps \
+            --skip-dirs engine/tests/fixtures --disable-telemetry --skip-version-check \
+            --format json --output "$RUNNER_TEMP/trivy.json" .
+          {
+            echo "### Trivy: $TRIVY_REPORT_SEVERITY (blocks: $TRIVY_BLOCK_SEVERITY)"
+            echo '```text'
+            "$trivy" convert --severity "$TRIVY_REPORT_SEVERITY" "$RUNNER_TEMP/trivy.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          "$trivy" convert --severity "$TRIVY_BLOCK_SEVERITY" --exit-code 1 "$RUNNER_TEMP/trivy.json"
+
+      # The rule sets come from the Semgrep registry at run time; the code stays here.
+      - name: Code (Semgrep)
+        if: ${{ !cancelled() }}
+        run: |
+          configs=()
+          for ruleset in $SEMGREP_RULESETS; do configs+=(--config "$ruleset"); done
+          docker run --rm -v "$PWD:/src:ro" -w /src "$SEMGREP_IMAGE" \
+            semgrep scan "${configs[@]}" --severity "$SEMGREP_BLOCK_SEVERITY" --error \
+            --metrics off --disable-version-check

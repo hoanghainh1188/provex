@@ -1,0 +1,8 @@
+# What Semgrep skips. This file replaces its built-in list, which also skips every test.
+# Accept a single finding with a `nosemgrep: <rule>` comment and a reason, not here.
+node_modules/
+dist/
+coverage/
+target/
+# Sample projects with flaws on purpose; nothing ships them.
+engine/tests/fixtures/

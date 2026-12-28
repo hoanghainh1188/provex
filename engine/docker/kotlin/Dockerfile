@@ -62,5 +62,7 @@ RUN printf 'org.gradle.daemon=false\norg.gradle.console=plain\norg.gradle.welcom
 ENV HOME=/home/aegis \
     GRADLE_USER_HOME=/home/aegis/.gradle \
     JAVA_TOOL_OPTIONS=-Duser.home=/home/aegis
+# No USER: the gate always starts this image with --user (sandbox.rs).
+# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
 ENTRYPOINT []
 WORKDIR /work

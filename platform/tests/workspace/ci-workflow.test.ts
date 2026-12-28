@@ -1,6 +1,7 @@
 // D-08 A09: every pull request runs the platform's checks. In this repository the job `ts` runs
-// `pnpm check`, the same command as `just check`. The scanners come with #7, the release workflows
-// with #9; the suites that need Docker or a database run by hand (platform/DEVELOPMENT.md).
+// `pnpm check`, the same command as `just check`. The scanners and the rules of every workflow are
+// in workflow-rules.test.ts; the release workflows come with #9; the suites that need Docker or a
+// database run by hand (platform/DEVELOPMENT.md).
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';

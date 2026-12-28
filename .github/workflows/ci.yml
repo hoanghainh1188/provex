@@ -3,8 +3,9 @@
 # GitHub Free gives a private repository 2,000 Actions minutes a month and no required checks.
 # So: one cheap `changes` job decides which areas run; a push to main runs no checks (its pull
 # request already ran), only rust-cache.yml when the dependencies change; `ci-ok` is the one check
-# to make required once the repository is public (or on GitHub Pro). Pin every action to a commit
-# SHA before the repository goes public.
+# to make required once the repository is public (or on GitHub Pro). Every action is pinned to a
+# commit SHA, which Dependabot updates; platform/tests/workspace/workflow-rules.test.ts checks this
+# and the other rules of the workflows.
 name: ci
 
 on:
@@ -22,6 +23,7 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -30,10 +32,18 @@ jobs:
       ts: ${{ steps.filter.outputs.ts }}
       rust: ${{ steps.filter.outputs.rust }}
       eval-text: ${{ steps.filter.outputs.eval-text }}
+      cargo-deny: ${{ steps.filter.outputs.cargo-deny }}
+      npm-audit: ${{ steps.filter.outputs.npm-audit }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
+        # Only a pull request gives the changed files over the API. On a manual run of a branch the
+        # action fetches main with git, and the checkout keeps no token for that. No filter is needed
+        # there: a manual run starts every job.
+        if: github.event_name == 'pull_request'
         with:
           filters: |
             contracts:
@@ -46,9 +56,10 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
+            # Not contracts/**: no platform code imports the contracts yet, and the job parity runs
+            # their checks in a minute. A test fails when a platform package starts to import them.
             ts:
               - 'platform/**'
-              - 'contracts/**'
               # The platform's checks read these: codes table, rules register, runbooks, configuration.
               - 'handbook/**'
               - 'design/**'
@@ -72,6 +83,10 @@ jobs:
               - '**/Cargo.toml'
               - '**/Dockerfile*'
               - '.github/workflows/**'
+              - '.github/actions/**'
+              - '.github/CODEOWNERS'
+              - '.github/dependabot.yml'
+              - '.gitleaks.toml'
             # Not contracts/**: the parity job tests the contract crates, in far less time.
             rust:
               - 'engine/**'
@@ -91,6 +106,28 @@ jobs:
               - 'engine/crates/aegis-lifecycle/src/flags/**'
               - 'scripts/fetch-eval-issues.mjs'
               - '.github/workflows/ci.yml'
+            cargo-deny:
+              - 'engine/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'deny.toml'
+              - 'rust-toolchain.toml'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/scan.yml'
+            npm-audit:
+              - '**/package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.npmrc'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/scan.yml'
+
+  scan:
+    needs: changes
+    uses: ./.github/workflows/scan.yml
+    with:
+      cargo-deny: ${{ needs.changes.outputs.cargo-deny == 'true' }}
+      npm-audit: ${{ needs.changes.outputs.npm-audit == 'true' }}
 
   ts:
     needs: changes
@@ -98,9 +135,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -130,7 +169,9 @@ jobs:
       # The JUnit 4 fixture fetches into a Maven repository of its own, cached below.
       AEGIS_JUNIT4_MAVEN_REPO: /home/runner/.cache/aegis-junit4-m2
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The test build and the toolchains can fill the disk: drop SDKs this job does not use. In the
       # background: it takes over a minute, and the build needs the space only later.
       - name: Free disk
@@ -141,7 +182,7 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       # rust-cache.yml saves this key on main. A pull request only reads it: caches of its own would
       # push those of main out of the 10 GB a repository has.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: lint-lang
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -154,7 +195,7 @@ jobs:
         with:
           maven-cache: maven
       # No restore-keys: a new fixture starts empty, so a fetch that misses something fails.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.AEGIS_JUNIT4_MAVEN_REPO }}
           key: junit4-m2-${{ runner.os }}-${{ hashFiles('engine/tests/fixtures/java-junit4/pom.xml', 'engine/profiles/java.toml') }}
@@ -195,7 +236,9 @@ jobs:
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The test build and the toolchains can fill the disk: drop SDKs this job does not use. In the
       # background: it takes over a minute, and the build needs the space only later.
       - name: Free disk
@@ -205,7 +248,7 @@ jobs:
             /opt/hostedtoolcache/CodeQL /usr/share/swift >/dev/null 2>&1 &
       - run: rustup show active-toolchain || rustup toolchain install
       # Saved on main only, as in `rust-lint-lang`.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: engine
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -213,12 +256,12 @@ jobs:
       # In its own venv: its pins must not move the Python profile's tools.
       - name: IaC profile tools
         run: pipx install --python "$(command -v python)" checkov==3.4.3
-      - uses: opentofu/setup-opentofu@v2
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           tofu_version: 1.10.7
           tofu_wrapper: false
       # The Rust profile's audit step runs cargo-deny.
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
         with:
           tool: cargo-deny@0.20.2
       # The text of the upstream issues is not in the repository (design/IMPORT.md).
@@ -250,32 +293,37 @@ jobs:
     needs: changes
     if: needs.changes.outputs.contracts == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       CARGO_INCREMENTAL: 0
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: rustup show active-toolchain || rustup toolchain install
       # Saved on main only, as in `rust-lint-lang`.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: parity
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
+      - run: pnpm check:contracts
       - run: pnpm --filter @provex/contracts check:parity
       - run: cargo test --locked -p provex-contract -p provex-contract-codegen
 
   ci-ok:
     if: always()
-    needs: [changes, ts, rust, rust-lint-lang, parity]
+    needs: [changes, scan, ts, rust, rust-lint-lang, parity]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Every job that ran passed
         run: |
-          for r in "${{ needs.changes.result }}" "${{ needs.ts.result }}" "${{ needs.rust.result }}" "${{ needs.rust-lint-lang.result }}" "${{ needs.parity.result }}"; do
+          for r in "${{ needs.changes.result }}" "${{ needs.scan.result }}" "${{ needs.ts.result }}" "${{ needs.rust.result }}" "${{ needs.rust-lint-lang.result }}" "${{ needs.parity.result }}"; do
             case "$r" in success|skipped) ;; *) echo "a job ended $r"; exit 1 ;; esac
           done
