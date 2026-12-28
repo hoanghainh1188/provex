@@ -108,10 +108,12 @@ jobs:
           sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
             /opt/hostedtoolcache/CodeQL /usr/share/swift >/dev/null 2>&1 &
       - run: rustup show active-toolchain || rustup toolchain install
-      # rust-cache.yml saves this key on main, so a new pull request starts warm.
+      # rust-cache.yml saves this key on main. A pull request only reads it: caches of its own would
+      # push those of main out of the 10 GB a repository has.
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: lint-lang
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # Before the slow setup, so a formatting or lint error shows early.
       - run: cargo fmt --all --check
       - run: engine/scripts/check-test-targets.sh
@@ -171,10 +173,11 @@ jobs:
           sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
             /opt/hostedtoolcache/CodeQL /usr/share/swift >/dev/null 2>&1 &
       - run: rustup show active-toolchain || rustup toolchain install
-      # rust-cache.yml saves this key on main, so a new pull request starts warm.
+      # Saved on main only, as in `rust-lint-lang`.
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: engine
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/profile-tools
       # In its own venv: its pins must not move the Python profile's tools.
       - name: IaC profile tools
@@ -205,6 +208,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.contracts == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    env:
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -213,7 +218,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: rustup show active-toolchain || rustup toolchain install
+      # Saved on main only, as in `rust-lint-lang`.
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: parity
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @provex/contracts check:parity
       - run: cargo test --locked -p provex-contract -p provex-contract-codegen

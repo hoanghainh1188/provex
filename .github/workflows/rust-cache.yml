@@ -1,7 +1,7 @@
 # Builds the Rust dependencies on main and saves them for the Rust jobs of ci.yml.
 #
-# A pull request can read caches of its own ref and of main only, so without this the first run of
-# every pull request compiles all dependencies. Runs when they change, and twice a week: a new
+# Pull requests read these caches and save none, so without this every run compiles all
+# dependencies. Runs when they change, and twice a week: a new
 # runner image changes the cache key, and GitHub drops a cache nobody read for 7 days. A run that
 # finds its exact key builds nothing, to save minutes.
 name: rust-cache
@@ -44,6 +44,10 @@ jobs:
               cargo clippy --all-targets --locked
               cargo clippy -p aegis-provider --all-targets --features bedrock --locked
               cargo test -p aegis-lang --locked --no-run
+          - key: parity
+            build: |
+              cargo build --locked -p provex-contract --example verdicts
+              cargo test --locked -p provex-contract -p provex-contract-codegen --no-run
     env:
       # Part of the cache key, as is every CARGO* and RUST* variable: same as in ci.yml.
       CARGO_INCREMENTAL: 0
