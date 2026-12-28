@@ -7,16 +7,16 @@ imported area records its source commit here.
 | Area | From | Source commit | Issue / PR | Notes |
 |---|---|---|---|---|
 | `contracts/` | new | — | #1 | Run Contract v6, Run Event v1 |
-| `platform/` | governed-adlc-fw `platform/` | | | Rename `@sdlc/*` → `@provex/*` |
+| `platform/` | governed-adlc-fw `platform/` and the root files it needs | [`607eaf8`](https://github.com/hoanghainh1188/governed-adlc-fw/commit/607eaf805051e49f4103a18478e79f2c29e1b0f1) (tag `provex-import-m0`) | #4 | Rename `@sdlc/*` → `@provex/*`. Details: [Platform](#platform) |
 | `engine/` | aegis-code `crates/` and what the crates read | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | Rename `aegis-*` crates → `provex-*` when touched. Details: [Engine](#engine) |
-| `handbook/` | governed-adlc-fw `handbook/` | | | CC BY 4.0 |
-| `diagrams/` (undecided) | governed-adlc-fw `diagrams/` | | | CC BY 4.0 there; the handbook and `design/` both link to it. Decide the place in #4: under `handbook/` it stays CC BY 4.0, elsewhere it becomes Apache-2.0 |
+| `handbook/` | governed-adlc-fw `handbook/` | [`607eaf8`](https://github.com/hoanghainh1188/governed-adlc-fw/commit/607eaf805051e49f4103a18478e79f2c29e1b0f1) (tag `provex-import-m0`) | #4 | CC BY 4.0 |
+| `handbook/diagrams/` | governed-adlc-fw `diagrams/` | [`607eaf8`](https://github.com/hoanghainh1188/governed-adlc-fw/commit/607eaf805051e49f4103a18478e79f2c29e1b0f1) (tag `provex-import-m0`) | #4 | Under `handbook/`, so it keeps its license, CC BY 4.0. The handbook and `design/` both link to it |
 | `design/ADR-E*` | aegis-code `docs/adr/` | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | Mapping: [ADR numbers](#adr-numbers) |
-| `design/ADR-M*` | governed-adlc-fw `design/` | | | ADR-Mxx kept |
+| `design/`: `ADR-M*`, `D-*` and the rest | governed-adlc-fw `design/` | [`607eaf8`](https://github.com/hoanghainh1188/governed-adlc-fw/commit/607eaf805051e49f4103a18478e79f2c29e1b0f1) (tag `provex-import-m0`) | #4 | All file names kept: code and ADRs cite them |
 | `deploy/presets/` | aegis-code `deploy/presets/` | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | The engine's tests load every preset |
-| `deploy/` (rest) | both | | | aegis-code: #30 |
+| `deploy/` (rest) | both | | | aegis-code: #30. governed-adlc-fw: stays in `platform/deploy/` with #4, for the same reason as `platform/eval/` |
 | `eval/` | aegis-code `eval/` | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | Upstream issue text: [Third-party material](#third-party-material) |
-| `eval/` (rest) | governed-adlc-fw | | | |
+| `eval/` (rest) | governed-adlc-fw `platform/eval/` | | | Stays in `platform/eval/` with #4: a workspace package that its tests and scripts read by path |
 
 The source repositories take bug fixes and security patches only (ADR-C01 section 6). Areas that are
 also frozen in this monorepo: ADR-C01 section 4.
@@ -80,6 +80,43 @@ aegis-code's ADR 00NN is ADR-ENN here. Only the numbers and the links changed.
 | ADR 0022 | [ADR-E22](ADR-E22-data-pipeline-maintenance.md) | Data Pipeline Maintenance (dbt, Airflow) (GO / NO-GO) |
 | ADR 0023 | [ADR-E23](ADR-E23-sandbox-backends-and-kubernetes-pods.md) | Sandbox Backends, and Gate Steps as Kubernetes Pods |
 
+## Platform
+
+Status: planned. The files come in with the import pull request of #4, which removes this line.
+
+Every file was copied byte for byte in one commit and adapted in the next ones, as for the engine.
+
+| Here | In governed-adlc-fw | Why there |
+|---|---|---|
+| `platform/` | `platform/`, without `spikes/` | Same path, so relative paths in scripts, Compose files and tests stay valid |
+| `tsconfig.json`, `tsconfig.base.json`, `eslint.config.mjs`, `vitest.config.ts`, `vitest.integration.config.ts`, `.prettierrc.json`, `.prettierignore` | the same, at the root | They work on paths from the repository root |
+| `package.json` scripts (`trial:up`, `test:*`, …), `pnpm-workspace.yaml`, `pnpm-lock.yaml` | the same, at the root | Merged. pnpm moves up to governed-adlc-fw's 10.34.5 |
+| `platform/TRIAL.md` | `TRIAL.md` | The guide of the local trial |
+| `platform/CLAUDE.md` | `CLAUDE.md` | Its rules for the platform (IDs `Rnnn` in `design/RULES.md`). Its workflow, branch and release rules are replaced by the root `CLAUDE.md` |
+| `.claude/settings.json`: a `PreToolUse` hook | the same | Runs `platform/tools/claude-hooks/guard-bash.mjs`, which refuses commands these rules forbid. It only blocks; it allows nothing new |
+
+Renamed or relicensed, and nothing else changed in the frozen areas (ADR-C01 section 4):
+
+- `@sdlc/<name>` → `@provex/<name>`, except `@sdlc/contracts` → `@provex/platform-contracts`:
+  `@provex/contracts` is the contract between platform and engine (`contracts/`). The package holds
+  the platform's internal types and Run Contract v5, so the two are not merged here.
+- `MIT` → `Apache-2.0` in package manifests and image labels.
+- Kept: the `SDLC_*` variables, the `sdlc-*` images, Compose projects and volumes, and the command
+  `adlc`. A new name would break running stacks; #9 decides the names that are published.
+
+`#N` in an imported file is an issue of governed-adlc-fw, or a question of `design/QUESTIONS.md`.
+
+Not imported, still in governed-adlc-fw at the same tag:
+
+| What | Where it goes |
+|---|---|
+| `platform/spikes/` | Stays there: one-off measurements, some in Python (ADR-C01 D2). Links point to the tag |
+| `scripts/*.py` | Stays there: Python. The backlog (`design/D-08-*`) is now a record; new work is a GitHub issue. The diagrams have no render command until one has to change |
+| `release*.yml`, `npm-publish.yml`, `RELEASING.md`, `platform/tools/release/`, `CHANGELOG.md` | #9 decides |
+| CI job `scan`, `.gitleaks.toml`, `.trivyignore`, `.semgrepignore` | #7 |
+| CI jobs with services or Docker (`compose`, `db`, `sandbox-image`, `trial-up`, …) | A follow-up issue. The `pnpm test:*` commands are here and run by hand |
+| `_review/`, `assets/`, `README.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` | Stays there |
+
 ## Licenses
 
 Rule (ADR-C01 section 6): Apache-2.0 for everything except `handbook/` (CC BY 4.0).
@@ -91,6 +128,7 @@ Authorship, checked on 2026-12-27 for #6. This is a record, not legal advice.
 | Source | Checked at | License there | Commit authors |
 |---|---|---|---|
 | governed-adlc-fw | `a523e9a` | MIT; `handbook/`, `design/`, `diagrams/` CC BY 4.0 | Harry Nguyen 431, Claude 8, dependabot 8 |
+| governed-adlc-fw | `607eaf8` (one commit later, for #4) | the same | Harry Nguyen 431, Claude 8, dependabot 9 |
 | aegis-code | `0991441` | Apache-2.0 | Harry Nguyen 488 |
 | aegis-code | `8062927` (one release commit later, for #5) | Apache-2.0 | Harry Nguyen 489 |
 
