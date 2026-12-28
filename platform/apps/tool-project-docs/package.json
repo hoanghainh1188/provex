@@ -1,0 +1,17 @@
+{
+  "name": "@provex/tool-project-docs",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The first register tool: search a project's Markdown documents (MCP over Streamable HTTP). See design/ADR-M89.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/adapter-knowledge-pgvector": "workspace:*",
+    "@provex/adapter-model-litellm": "workspace:*",
+    "@provex/platform-contracts": "workspace:*"
+  }
+}

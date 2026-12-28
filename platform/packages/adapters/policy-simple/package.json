@@ -1,0 +1,15 @@
+{
+  "name": "@provex/adapter-policy-simple",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Policy engine adapter: simple rules read from the validated project configuration. See design/D-03 section 7.3, D-08 B01.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/platform-contracts": "workspace:*"
+  }
+}

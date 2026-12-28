@@ -1,0 +1,47 @@
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> G1: submit (AI record checked)
+    G1 --> G2: approve (HITL, Person A)
+    G2 --> G3: approve / HOTL pass
+    G3 --> G4: approve plan / HOTL pass
+    G3 --> G2: spec changed at head of default branch
+    G4 --> G2: spec changed at head of default branch
+    G4 --> G3: new plan submitted
+    G4 --> Running: agent registered + autonomy + contract OK
+    G4 --> Blocked: Critical / bad config
+    Running --> G5: run finished / cost sync
+    Running --> Stopped: kill switch / loop / timeout
+    Running --> ProposalReady: L1 run finished (proposal stored, paused at G4)
+    ProposalReady --> Rejected: Person A rejects G4 after taking the proposal forward
+    G5 --> G3: changes outside plan
+    G5 --> Escalated: instruction files / cost cap / iteration or time cap / stalled
+    Escalated --> Running: decision = resume (bound, not expired)
+    Escalated --> G4: resume after a G5 breach, a failed or a killed run (new run after G4)
+    Escalated --> G3: modify / roll back after a G5 breach or a failed run (G3 HITL)
+    Escalated --> Cancelled: terminate after a G5 breach, a failed or a killed run, a G8 stop
+    Escalated --> Frozen: no acknowledgement within SLA
+    Frozen --> Escalated: backup / governance acknowledges
+    G5 --> G6: pass
+    G6 --> G4: CI fail (retries left)
+    G6 --> G3: CI fail (no retries left)
+    G6 --> Escalated: critical security finding
+    G6 --> Escalated: push or pull request refused, CI timeout
+    G6 --> G7: pass
+    G7 --> G4: request changes (new run from the pushed commit)
+    G7 --> G3: reject (G3 HITL)
+    G7 --> Escalated: pull request closed or changed, merged before approval
+    Escalated --> G7: resume after a G7 stop, or after the G7 feedback was gone (same head)
+    G7 --> G8: approved (+ 2nd approver if flagged) + merged by a person
+    G8 --> Done: Person B approves the release (+ 2nd at Critical), pack sealed
+    G8 --> Escalated: evidence file fails its hash check (security)
+    Escalated --> G8: resume after a G8 stop (pack built again)
+    G8 --> G8: no AI record (fail, waits) / request changes
+    G1 --> Rejected: reject
+    G2 --> Rejected: reject
+    G3 --> Rejected: reject
+    G8 --> Rejected: reject
+    Stopped --> Escalated: always reviewed
+    Done --> [*]
+    Rejected --> [*]
+    Blocked --> [*]
+    Cancelled --> [*]

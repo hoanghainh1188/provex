@@ -1,0 +1,15 @@
+{
+  "name": "@provex/adapter-git-github",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Git host adapter: GitHub App, polling, comments. See design/D-03 section 7.1, D-08 B05, ADR-M23.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/platform-contracts": "workspace:*"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "containerCreate": {
+    "refusePrivileged": true,
+    "refuseHostNamespaces": [
+      "PidMode",
+      "IpcMode",
+      "UTSMode",
+      "NetworkMode",
+      "CgroupnsMode",
+      "UsernsMode"
+    ],
+    "refuseContainerNamespaces": ["PidMode", "IpcMode", "NetworkMode"],
+    "refuseHostNetworkMode": true,
+    "refuseCapAdd": true,
+    "refuseDevices": true,
+    "refuseDeviceCgroupRules": true,
+    "refuseBinds": true,
+    "refuseBindMounts": true,
+    "refusePublishAllPorts": true,
+    "refusePortBindings": true,
+    "refuseSecurityOptSubstrings": ["seccomp:unconfined", "apparmor:unconfined"]
+  },
+  "networkCreate": {
+    "requireInternal": true,
+    "refuseDrivers": ["host"]
+  },
+  "networkConnect": {
+    "allowNetworkNames": [
+      "^sdlc-run-[0-9a-f-]{36}$",
+      "^sdlc-tool-[0-9a-f-]{36}$",
+      "^sdlc-toolsvc-[0-9a-f-]{36}-[a-z][a-z0-9-]{1,62}$"
+    ]
+  },
+  "volumeCreate": {
+    "allowDrivers": ["local"],
+    "refuseDriverOpts": true
+  },
+  "containerExec": {
+    "refuseAll": true
+  }
+}

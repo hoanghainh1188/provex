@@ -1,0 +1,59 @@
+// The worker's retention store (task E05, design/ADR-M51). The SeaweedFS identity `worker-purge`
+// comes from OpenBao (`kv/worker/purge`, written by `openbao:bootstrap worker-purge-credentials`):
+// it may delete under `evidence/proposals/*`, `evidence/diffs/*`, `evidence/packs/*` and
+// `evidence/plans/*` (uploaded plans, U10), `evidence/documents/*` (X05 PR 3c; SeaweedFS `Write`), list the bucket, bypass the GOVERNANCE lock, and set legal holds and locks; it never
+// reads a file. A missing credential is a warning at start, not a failure: no retention loop.
+import { S3RetentionStore } from '@provex/adapter-evidence-s3';
+import type { SecretReader } from '@provex/platform-contracts';
+import type { PlatformLogger } from '@provex/core';
+import { t } from '@provex/messages';
+import { SecretsError } from '@provex/secrets';
+
+import { EVIDENCE_ACCESS_KEY_FIELD, EVIDENCE_SECRET_KEY_FIELD } from './evidence-store.js';
+import type { WorkerSettings } from './settings.js';
+
+/**
+ * The prefixes the purge identity works under (ADR-M51 §2.3; `plans/`: uploaded plans, U10;
+ * `documents/`: documents uploaded to a project, X05 PR 3c).
+ */
+export const RETENTION_PREFIXES = [
+  'proposals/',
+  'diffs/',
+  'packs/',
+  'plans/',
+  'documents/',
+] as const;
+
+export async function openRetentionStore(
+  settings: WorkerSettings['retention'],
+  secrets: SecretReader,
+  log: PlatformLogger,
+): Promise<S3RetentionStore | undefined> {
+  if (!settings) {
+    log.log('warn', 'worker.retention_off', { message: t('worker.start.retention_off') });
+    return undefined;
+  }
+  const missing = () => {
+    log.log('warn', 'worker.retention_missing', {
+      message: t('worker.start.retention_missing'),
+    });
+    return undefined;
+  };
+  let entry;
+  try {
+    entry = await secrets.read(settings.secretPath);
+  } catch (error) {
+    if (!(error instanceof SecretsError) || error.key !== 'secrets.not_found') throw error;
+    return missing();
+  }
+  const accessKeyId = entry.data[EVIDENCE_ACCESS_KEY_FIELD];
+  const secretAccessKey = entry.data[EVIDENCE_SECRET_KEY_FIELD];
+  if (!accessKeyId || !secretAccessKey) return missing();
+  return new S3RetentionStore({
+    endpoint: settings.url,
+    bucket: settings.bucket,
+    prefixes: RETENTION_PREFIXES,
+    accessKeyId,
+    secretAccessKey,
+  });
+}

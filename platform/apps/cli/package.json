@@ -1,0 +1,26 @@
+{
+  "name": "@provex/cli",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The adlc command-line tool. See design/D-03 section 5.1 and design/ADR-M100.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "adlc": "dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/adapter-policy-simple": "workspace:*",
+    "@provex/api-schemas": "workspace:*",
+    "@provex/config": "workspace:*",
+    "@provex/platform-contracts": "workspace:*",
+    "@provex/core": "workspace:*",
+    "@provex/eval": "workspace:*",
+    "@provex/messages": "workspace:*",
+    "yaml": "2.9.1",
+    "zod": "4.6.6"
+  }
+}

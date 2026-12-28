@@ -26,6 +26,12 @@ docker run -d --name provex-test-pg -e POSTGRES_PASSWORD=aegis -p 127.0.0.1:5432
 AEGIS_TEST_DATABASE_URL=postgres://postgres:aegis@localhost:5432/postgres just check
 ```
 
+## Try the platform
+
+`pnpm trial:up` starts the control plane on your machine with throw-away keys. Steps:
+[`platform/GETTING-STARTED.md`](platform/GETTING-STARTED.md#start-the-local-trial). The guides of the
+platform are listed in [`platform/README.md`](platform/README.md).
+
 ## Frozen areas
 
 Some parts of the two source projects are frozen: bug fixes and security patches only, no new

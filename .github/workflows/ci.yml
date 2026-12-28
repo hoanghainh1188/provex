@@ -48,14 +48,25 @@ jobs:
             ts:
               - 'platform/**'
               - 'contracts/**'
+              # The platform's checks read these: codes table, rules register, runbooks, configuration.
+              - 'handbook/**'
+              - 'design/**'
+              - '*.md'
+              - '*.mjs'
+              - '*.ts'
+              - 'tsconfig*.json'
+              - '.claude/settings.json'
+              - '.gitignore'
+              - '.npmrc'
+              - '.prettierignore'
+              - '.prettierrc.json'
+              - 'justfile'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'scripts/**'
               - 'LICENSE'
               - 'NOTICE'
-              - 'handbook/LICENSE.md'
-              - 'design/IMPORT.md' # check:licenses reads its third-party table
               - '**/package.json'
               - '**/Cargo.toml'
               - '**/Dockerfile*'
@@ -76,6 +87,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.ts == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -84,7 +96,17 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The runner's secret scan needs its pinned Gitleaks: without it, the runs in the tests are
+      # held at G5 (ADR-M93).
+      - name: Gitleaks of the runner
+        run: |
+          gitleaks="$(sh platform/deploy/scripts/gitleaks.sh)"
+          dirname "$gitleaks" >> "$GITHUB_PATH"
+          echo "SDLC_RUNNER_GITLEAKS_PATH=$gitleaks" >> "$GITHUB_ENV"
       - run: pnpm check
+        env:
+          # The typed lint of the platform needs about 3 GB; Node's default on this runner is 2 GB.
+          NODE_OPTIONS: --max-old-space-size=4096
 
   # Lints of the whole workspace and the tests of `aegis-lang`, whose Gradle builds take minutes.
   # Beside `rust`, which runs the tests of every other crate, to keep both under 15 minutes.

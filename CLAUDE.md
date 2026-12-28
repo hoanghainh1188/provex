@@ -26,6 +26,7 @@ its provenance (who, what, with which agent fingerprint, under which policy) and
   code, prompts or personal data.
 - No floating point in contracts or money.
 - Before a pull request: `just check`.
+- Under `platform/`: also the rules of `platform/CLAUDE.md` and of the folder's own `CLAUDE.md`.
 
 ## Frozen areas
 

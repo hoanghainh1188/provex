@@ -1,0 +1,16 @@
+{
+  "name": "@provex/adapter-agent-opencode",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Agent adapter: OpenCode's HTTP server (`opencode serve`). See design/D-08 X03, ADR-M68, ADR-M88.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/agent-kit": "workspace:*",
+    "@provex/platform-contracts": "workspace:*"
+  }
+}

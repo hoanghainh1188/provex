@@ -1,0 +1,23 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "experimentalDecorators": true
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../../packages/contracts" },
+    { "path": "../../packages/api-schemas" },
+    { "path": "../../packages/config" },
+    { "path": "../../packages/messages" },
+    { "path": "../../packages/core" },
+    { "path": "../../eval" },
+    { "path": "../../packages/secrets" },
+    { "path": "../../packages/workflow-client" },
+    { "path": "../../packages/adapters/evidence-s3" },
+    { "path": "../../packages/adapters/git-github" },
+    { "path": "../../packages/adapters/policy-simple" },
+    { "path": "../../packages/telemetry" }
+  ]
+}

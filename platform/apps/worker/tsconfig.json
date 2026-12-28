@@ -1,0 +1,58 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../../packages/contracts"
+    },
+    {
+      "path": "../../packages/config"
+    },
+    {
+      "path": "../../packages/messages"
+    },
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/secrets"
+    },
+    {
+      "path": "../../packages/adapters/evidence-s3"
+    },
+    {
+      "path": "../../packages/adapters/knowledge-pgvector"
+    },
+    {
+      "path": "../../packages/adapters/code-treesitter"
+    },
+    {
+      "path": "../../packages/adapters/docreader"
+    },
+    {
+      "path": "../../packages/adapters/git-github"
+    },
+    {
+      "path": "../../packages/adapters/policy-simple"
+    },
+    {
+      "path": "../../packages/adapters/model-litellm"
+    },
+    {
+      "path": "../../packages/adapters/traces-langfuse"
+    },
+    {
+      "path": "../../packages/workflow-client"
+    },
+    {
+      "path": "../../packages/telemetry"
+    },
+    {
+      "path": "../../eval"
+    }
+  ]
+}

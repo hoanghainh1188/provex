@@ -1,0 +1,19 @@
+{
+  "name": "@provex/config",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Reads and validates project configuration (YAML). See design/D-03 section 11, D-08 A05, ADR-M18.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "defaults"
+  ],
+  "dependencies": {
+    "@provex/platform-contracts": "workspace:*",
+    "@provex/messages": "workspace:*",
+    "yaml": "2.9.1",
+    "zod": "4.6.6"
+  }
+}

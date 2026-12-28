@@ -82,27 +82,31 @@ aegis-code's ADR 00NN is ADR-ENN here. Only the numbers and the links changed.
 
 ## Platform
 
-Status: planned. The files come in with the import pull request of #4, which removes this line.
-
 Every file was copied byte for byte in one commit and adapted in the next ones, as for the engine.
 
 | Here | In governed-adlc-fw | Why there |
 |---|---|---|
 | `platform/` | `platform/`, without `spikes/` | Same path, so relative paths in scripts, Compose files and tests stay valid |
-| `tsconfig.json`, `tsconfig.base.json`, `eslint.config.mjs`, `vitest.config.ts`, `vitest.integration.config.ts`, `.prettierrc.json`, `.prettierignore` | the same, at the root | They work on paths from the repository root |
-| `package.json` scripts (`trial:up`, `test:*`, …), `pnpm-workspace.yaml`, `pnpm-lock.yaml` | the same, at the root | Merged. pnpm moves up to governed-adlc-fw's 10.34.5 |
+| `.npmrc`, `tsconfig.json`, `tsconfig.base.json`, `eslint.config.mjs`, `vitest.config.ts`, `vitest.integration.config.ts`, `.prettierrc.json`, `.prettierignore` | the same, at the root | They work on paths from the repository root |
+| `package.json` scripts (`trial:up`, `test:*`, …), `pnpm-workspace.yaml`, `pnpm-lock.yaml` | the same, at the root | Merged. pnpm moves up to governed-adlc-fw's 10.34.5. The root package is no longer `"type": "module"`: the platform's tests and tools are CommonJS |
 | `platform/TRIAL.md` | `TRIAL.md` | The guide of the local trial |
 | `platform/CLAUDE.md` | `CLAUDE.md` | Its rules for the platform (IDs `Rnnn` in `design/RULES.md`). Its workflow, branch and release rules are replaced by the root `CLAUDE.md` |
-| `.claude/settings.json`: a `PreToolUse` hook | the same | Runs `platform/tools/claude-hooks/guard-bash.mjs`, which refuses commands these rules forbid. It only blocks; it allows nothing new |
+| `.claude/settings.json`: a `PreToolUse` hook | the same | Runs `platform/tools/claude-hooks/guard-bash.mjs`, which refuses commands these rules forbid. It only blocks; it allows nothing new. It covers the whole repository, so `git rebase` is refused for engine work too |
+| `.github/ISSUE_TEMPLATE/bug_report.yml`, `trial-report.yml` | the same | `platform/TRIAL.md` and `adlc trial report` name them |
 
 Renamed or relicensed, and nothing else changed in the frozen areas (ADR-C01 section 4):
 
 - `@sdlc/<name>` → `@provex/<name>`, except `@sdlc/contracts` → `@provex/platform-contracts`:
   `@provex/contracts` is the contract between platform and engine (`contracts/`). The package holds
   the platform's internal types and Run Contract v5, so the two are not merged here.
-- `MIT` → `Apache-2.0` in package manifests and image labels.
+- `MIT` → `Apache-2.0` in package manifests and image labels; the eight manifests of `platform/deploy/` that named no license now name it.
 - Kept: the `SDLC_*` variables, the `sdlc-*` images, Compose projects and volumes, and the command
   `adlc`. A new name would break running stacks; #9 decides the names that are published.
+- Kept as they are, because they are records: `@sdlc/*` in the design documents (except `design/RULES.md`), and in three migrations, whose SHA-256 is locked.
+- `PLATFORM_VERSION` 0.18.0 → 0.0.0, the version of this repository until its first release (#9).
+- `adlc lesson issue` opens its issue in this repository: the handbook lives here now.
+- Kept until #9: the image registry, the release download address and the npm metadata of governed-adlc-fw (`images.sh`, `verify-images.sh`, `platform/apps/cli/npm/`). A release tag here without that change would look for the images in the wrong place.
+- Links to files that stayed in governed-adlc-fw point to the tag. The register `design/RULES.md` marks the rules that no longer apply.
 
 `#N` in an imported file is an issue of governed-adlc-fw, or a question of `design/QUESTIONS.md`.
 
@@ -111,10 +115,13 @@ Not imported, still in governed-adlc-fw at the same tag:
 | What | Where it goes |
 |---|---|
 | `platform/spikes/` | Stays there: one-off measurements, some in Python (ADR-C01 D2). Links point to the tag |
-| `scripts/*.py` | Stays there: Python. The backlog (`design/D-08-*`) is now a record; new work is a GitHub issue. The diagrams have no render command until one has to change |
-| `release*.yml`, `npm-publish.yml`, `RELEASING.md`, `platform/tools/release/`, `CHANGELOG.md` | #9 decides |
-| CI job `scan`, `.gitleaks.toml`, `.trivyignore`, `.semgrepignore` | #7 |
-| CI jobs with services or Docker (`compose`, `db`, `sandbox-image`, `trial-up`, …) | A follow-up issue. The `pnpm test:*` commands are here and run by hand |
+| `scripts/*.py` | Stays there: Python. The backlog (`design/D-08-*`) is now a record; new work is a GitHub issue. The diagrams have no render command here; a test still checks that each SVG matches its source |
+| `release*.yml`, `npm-publish.yml`, `RELEASING.md`, `platform/tools/release/` (except `verify-images.sh`, which `pnpm images verify` runs), `CHANGELOG.md`, and their tests | #9 decides. Until then `pnpm test:upgrade` cannot run: it needs release tags and the changelog |
+| CI job `scan`, `.gitleaks.toml`, `.trivyignore`, `.semgrepignore`, and the test of its rule for platform tokens | #7 |
+| Dependabot for the Compose images of `platform/deploy/` (monthly, no major versions, ClickHouse on its LTS line, Temporal grouped) | #48: an image update needs the `compose` job to test it. Until then nobody proposes updates of these images |
+| `actionlint`, and the tests of the workflow rules (actions pinned by SHA, `persist-credentials: false`, no `pull_request_target`, no `git push`, a timeout for each job) and of `CODEOWNERS` and Dependabot | #7, with the pinning of the actions. Until then review checks these |
+| `.nvmrc`, `.editorconfig`, Prettier on `.github/` | Stays there. `engines` and `.npmrc` enforce Node 24; the other two would also change how the engine's files are edited |
+| CI jobs with services or Docker (`compose`, `db`, `sandbox-image`, `trial-up`, …) | #48. The `pnpm test:*` commands are here and run by hand |
 | `_review/`, `assets/`, `README.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` | Stays there |
 
 ## Licenses

@@ -1,0 +1,15 @@
+{
+  "name": "@provex/adapter-model-litellm",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Model gateway adapter: LiteLLM Proxy (virtual keys, tenant budgets, spend). See design/D-03 section 7.4, D-08 C03, ADR-M24.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/platform-contracts": "workspace:*"
+  }
+}

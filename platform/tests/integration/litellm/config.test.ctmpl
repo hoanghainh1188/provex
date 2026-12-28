@@ -1,0 +1,114 @@
+{{- /*
+  TEST ONLY (task C03 live test, platform/tests/integration/litellm/litellm-live.test.ts).
+  The production template platform/deploy/litellm/config.ctmpl plus a stub model on the
+  throw-away Compose network. Selected with SDLC_LITELLM_TEMPLATE. A static test keeps the
+  parts shared with the production template identical.
+*/ -}}
+{{- $providers := secrets "kv/metadata/litellm/providers/" }}
+model_list:
+{{- if in $providers "stub" }}
+{{- with secret "kv/data/litellm/providers/stub" }}
+  # Stub model of the live test (stub-model.mjs). Fake price: USD 0.000001 per input token,
+  # 0.000002 per output token, so budgets and spend are visible.
+  - model_name: stub-model
+    litellm_params:
+      model: openai/stub
+      api_base: http://stub-model:8080/v1
+      api_key: {{ .Data.data.api_key | toJSON }}
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000002
+    model_info:
+      provider_type: api
+{{- end }}
+{{- end }}
+{{- if in $providers "anthropic" }}
+{{- with secret "kv/data/litellm/providers/anthropic" }}
+  # Small current Claude model (ADR-M10 section 3). Prices from LiteLLM's built-in price list.
+  # The gateway name carries the model version (QUESTIONS #93): the agent register's `model_ref`.
+  - model_name: claude-haiku-4-5-20251001
+    litellm_params:
+      model: anthropic/claude-haiku-4-5-20251001
+      api_key: {{ .Data.data.api_key | toJSON }}
+    model_info:
+      provider_type: api
+{{- end }}
+{{- end }}
+
+{{- if in $providers "ollama" }}
+{{- with secret "kv/data/litellm/providers/ollama" }}
+  # DEVELOPER MACHINES ONLY (QUESTIONS #78, ADR-M10 section 3): a local Ollama model, used for the
+  # C05 real-model run. Never on the internal server (no GPU). Ollama has no key: the entry holds
+  # its address as LiteLLM sees it (field api_base, for example http://host.docker.internal:11434).
+  # Local tag only: Ollama ":cloud" models send data to ollama.com and are not self-hosted.
+  # Internal cost above 0 so budgets still apply (D-07 section 3); [Proposal] placeholder values
+  # until the GPU cost per token is known.
+  - model_name: gpt-oss-20b
+    litellm_params:
+      model: ollama_chat/gpt-oss:20b
+      api_base: {{ .Data.data.api_base | toJSON }}
+      num_ctx: 32768
+      reasoning_effort: low
+      input_cost_per_token: 0.0000001
+      output_cost_per_token: 0.0000004
+    model_info:
+      provider_type: self_hosted
+  # X04 PR 3a (ADR-M89 §2.3): the embedding model of the tool `read_documents` (K01 measured
+  # bge-m3, MIT). Self-hosted, so the index may hold any data class but `prohibited` (D-07 §4).
+  - model_name: bge-m3
+    litellm_params:
+      model: ollama/bge-m3
+      api_base: {{ .Data.data.api_base | toJSON }}
+      input_cost_per_token: 0.00000001
+      # An embedding has no output tokens; the value only keeps the self-hosted rule (above 0).
+      output_cost_per_token: 0.00000001
+    model_info:
+      provider_type: self_hosted
+      mode: embedding
+{{- end }}
+{{- end }}
+{{- if in $providers "vllm" }}
+{{- with secret "kv/data/litellm/providers/vllm" }}
+  # L01 (ADR-M71 §2.3): the self-hosted vLLM of the Compose profile models-local, on the server's
+  # GPU. Not a secret: field api_base (http://vllm:8000/v1, the internal network `models`) and
+  # field model (= SDLC_VLLM_SERVED_NAME, the agent register's model_ref, with its version). No key:
+  # only LiteLLM can reach vllm. At most SDLC_VLLM_MAX_NUM_SEQS requests at a time, the same limit
+  # as vLLM's --max-num-seqs; rendering fails if it is not a number. Internal cost above 0 so
+  # budgets still apply (D-07 section 3); [Proposal] the Ollama placeholder until L03.
+  - model_name: {{ .Data.data.model | toJSON }}
+    litellm_params:
+      model: {{ printf "hosted_vllm/%s" .Data.data.model | toJSON }}
+      api_base: {{ .Data.data.api_base | toJSON }}
+      max_parallel_requests: {{ or (env "SDLC_VLLM_MAX_NUM_SEQS") "4" | parseInt }}
+      input_cost_per_token: 0.0000001
+      output_cost_per_token: 0.0000004
+    model_info:
+      provider_type: self_hosted
+{{- end }}
+{{- end }}
+general_settings:
+{{- with secret "kv/data/cost-controller/litellm-master-key" }}
+  master_key: {{ .Data.data.value | toJSON }}
+{{- end }}
+  database_url: os.environ/DATABASE_URL
+
+environment_variables:
+{{- with secret "kv/data/litellm/salt-key" }}
+  LITELLM_SALT_KEY: {{ .Data.data.value | toJSON }}
+{{- end }}
+{{- with env "SDLC_OTEL_ENDPOINT" }}
+  # Read before the callbacks are set up. LiteLLM adds /v1/traces.
+  OTEL_EXPORTER: otlp_http
+  OTEL_ENDPOINT: {{ . | toJSON }}
+  OTEL_SERVICE_NAME: sdlc-litellm
+{{- end }}
+{{- with env "SDLC_OTEL_ENDPOINT" }}
+
+litellm_settings:
+  callbacks: ["langfuse_otel"]
+{{- end }}
+
+# Same as config.yaml: Valkey keys must expire (noeviction, design/ADR-M17 section 2.4).
+router_settings:
+  redis_host: os.environ/REDIS_HOST
+  redis_port: os.environ/REDIS_PORT
+  redis_password: os.environ/REDIS_PASSWORD

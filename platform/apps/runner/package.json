@@ -1,0 +1,32 @@
+{
+  "name": "@provex/runner",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Runner: provisions sandboxes and runs the agent. See design/D-03 section 5.1 and ADR-M25.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/adapter-agent-openhands": "workspace:*",
+    "@provex/adapter-agent-opencode": "workspace:*",
+    "@provex/adapter-evidence-s3": "workspace:*",
+    "@provex/adapter-git-github": "workspace:*",
+    "@provex/adapter-model-litellm": "workspace:*",
+    "@provex/adapter-policy-simple": "workspace:*",
+    "@provex/platform-contracts": "workspace:*",
+    "@provex/core": "workspace:*",
+    "@provex/docker-authz": "workspace:*",
+    "@provex/eval": "workspace:*",
+    "@provex/messages": "workspace:*",
+    "@provex/secrets": "workspace:*",
+    "@provex/telemetry": "workspace:*",
+    "@temporalio/activity": "1.25.0",
+    "@temporalio/worker": "1.25.0"
+  },
+  "bin": {
+    "sdlc-runner": "dist/main.js"
+  }
+}

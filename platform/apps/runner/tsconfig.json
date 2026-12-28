@@ -1,0 +1,49 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../../deploy/docker-authz"
+    },
+    {
+      "path": "../../eval"
+    },
+    {
+      "path": "../../packages/adapters/agent-opencode"
+    },
+    {
+      "path": "../../packages/adapters/agent-openhands"
+    },
+    {
+      "path": "../../packages/adapters/evidence-s3"
+    },
+    {
+      "path": "../../packages/adapters/git-github"
+    },
+    {
+      "path": "../../packages/adapters/model-litellm"
+    },
+    {
+      "path": "../../packages/adapters/policy-simple"
+    },
+    {
+      "path": "../../packages/contracts"
+    },
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/messages"
+    },
+    {
+      "path": "../../packages/secrets"
+    },
+    {
+      "path": "../../packages/telemetry"
+    }
+  ]
+}

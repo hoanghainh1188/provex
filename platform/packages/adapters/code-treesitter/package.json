@@ -1,0 +1,16 @@
+{
+  "name": "@provex/adapter-code-treesitter",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Code symbol extractor: Tree-sitter in WebAssembly. See design/ADR-M108.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/platform-contracts": "workspace:*",
+    "@vscode/tree-sitter-wasm": "0.3.1"
+  }
+}

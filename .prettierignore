@@ -1,0 +1,25 @@
+# Documents are never reformatted by tools (handbook and design docs are reviewed text).
+handbook/
+design/
+*.md
+
+# Outside the platform: the Rust side, the contracts, and this repository's own scripts and CI.
+.claude/
+.github/
+.sqlx/
+contracts/
+deploy/
+engine/
+eval/
+scripts/
+target/
+
+# The evaluation tasks (L02): code of the sample repository, kept exactly as the task check ran it.
+platform/eval/tasks/
+
+# Generated output
+node_modules/
+dist/
+coverage/
+pnpm-lock.yaml
+*.tsbuildinfo

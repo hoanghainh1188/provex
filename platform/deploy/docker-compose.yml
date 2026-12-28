@@ -1,0 +1,1271 @@
+# Agentic SDLC platform: infrastructure (D-03 section 10, D-08 task A02, design/ADR-M17).
+#
+# Profiles:
+#   core           PostgreSQL, Temporal (+ UI), LiteLLM, Valkey, SeaweedFS, OpenBao
+#   observability  Langfuse (web + worker), ClickHouse and the OpenTelemetry Collector (A08,
+#                  design/ADR-M35); reuses PostgreSQL, Valkey, SeaweedFS
+#   models         OpenBao Agent sidecar that gives LiteLLM its keys from OpenBao (C03,
+#                  design/ADR-M24). Always on on the server: pnpm compose:models
+#   platform       The platform processes built from this repo: sdlc-api (B03, design/ADR-M26) and
+#                  sdlc-worker (B06, design/ADR-M27). Needs core, OpenBao configured and the api and
+#                  worker credentials delivered first.
+#   sandbox        The runner and what its sandboxes need (C04, design/ADR-M25): sdlc-runner,
+#                  the Docker socket proxy, the npm package proxy (Verdaccio) and the local
+#                  registry for sandbox images. Needs core, OpenBao configured and the runner
+#                  credentials delivered first: pnpm compose:sandbox
+#   access         Team access (V09, design/ADR-M67): an nginx TLS reverse proxy that publishes
+#                  the API and the dashboard on one LAN port. Needs the profile platform and the
+#                  SDLC_ACCESS_* settings: pnpm compose:access
+#   knowledge      The index of project documents (X04 PR 3a, design/ADR-M89): knowledge-db, a
+#                  PostgreSQL with pgvector of its own, never the platform's database. Then
+#                  openbao:bootstrap worker-knowledge-credentials: pnpm compose:knowledge
+#                  X05 PR 2 (design/ADR-M114): also docreader, which turns Word, Excel,
+#                  PowerPoint and PDF files into text for the worker only.
+#   models-local   A self-hosted model service (L01, design/ADR-M71): vLLM on the server's GPU,
+#                  reached by LiteLLM only. Optional, off by default. Weights first
+#                  (pnpm models-local:pull, profile models-local-pull): pnpm compose:models-local
+#   models-remote  vLLM on a separate GPU host (L01 PR 2, design/ADR-M71 §4): an nginx link on
+#                  `models` named vllm, mutual TLS to the GPU host (gpu-host/docker-compose.yml).
+#                  Never with models-local: pnpm compose:models-remote
+#
+# Usage (from the repo root; see platform/deploy/README.md):
+#   platform/deploy/scripts/init-env.sh           # once: creates platform/deploy/.env (mode 600)
+#   pnpm compose:core                             # core profile, waits until healthy
+#   pnpm compose:obs                              # core + observability
+#   pnpm compose:models                           # core + models (OpenBao configured first)
+#   pnpm compose:down                             # stop (volumes are kept)
+#
+# Rules:
+#   - Images are pinned to exact versions. Never use "latest" or a bare major tag.
+#   - No MinIO, no Redis, no Elasticsearch (D-01 section 5.8e, D-03 section 10.1).
+#   - Secrets come only from .env (never committed). Secret variables use ${VAR:?}, so a missing
+#     value stops Compose instead of falling back to a default. Exception: the LiteLLM master and
+#     salt keys, which come from OpenBao with the profile "models" (litellm/start.sh, ADR-M24).
+#   - Host ports bind to 127.0.0.1 by default (SDLC_BIND_ADDR): the server accepts no inbound
+#     internet connections (D-03 section 9).
+
+name: ${COMPOSE_PROJECT_NAME:-sdlc}
+
+x-healthcheck-defaults: &healthcheck-defaults
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 20s
+
+networks:
+  sdlc:
+    name: ${COMPOSE_PROJECT_NAME:-sdlc}-net
+    # Fixed subnet and gateway: OpenBao AppRole secret IDs are bound to the subnet WITHOUT the
+    # gateway, because host processes reach containers from it (A03, A11, design/ADR-M19 §2.5).
+    ipam:
+      config:
+        - subnet: ${SDLC_NETWORK_SUBNET:-172.30.0.0/24}
+          gateway: ${SDLC_NETWORK_GATEWAY:-172.30.0.1}
+  # Team access (V09, design/ADR-M67 §2.5): a small network for the proxy and the api only. The
+  # proxy is never on `sdlc`; its fixed address is outside the allocation range, so Docker never
+  # gives it to the api. The api always joins it (the network holds only the api until the proxy
+  # starts); existing stacks need no network step (ADR-M67 §2.6).
+  access:
+    name: ${COMPOSE_PROJECT_NAME:-sdlc}-access
+    ipam:
+      config:
+        - subnet: ${SDLC_ACCESS_NETWORK_SUBNET:-172.30.1.0/29}
+          ip_range: ${SDLC_ACCESS_NETWORK_IP_RANGE:-172.30.1.0/30}
+  # Self-hosted models (L01, design/ADR-M71 §2.1): internal, so vLLM has no route to the internet.
+  # LiteLLM always joins it (the network holds only LiteLLM until vllm starts); nothing else does.
+  models:
+    name: ${COMPOSE_PROJECT_NAME:-sdlc}-models
+    internal: true
+  # vLLM on a separate GPU host (L01 PR 2, design/ADR-M71 §4.2): only vllm-link joins it, to reach
+  # the GPU host's gateway; `models` stays internal.
+  models-link:
+    name: ${COMPOSE_PROJECT_NAME:-sdlc}-models-link
+  # The document reader (X05 PR 2, design/ADR-M114 §2): internal, so docreader has no route out.
+  # The worker always joins it (the network holds only the worker until docreader starts); nothing
+  # else does: never a run, tool or sandbox network.
+  docreader:
+    name: ${COMPOSE_PROJECT_NAME:-sdlc}-docreader
+    internal: true
+
+volumes:
+  postgres-data:
+  knowledge-db-data:
+  seaweedfs-data:
+  openbao-data:
+  openbao-audit:
+  # OpenBao's TLS key and certificate (owner openbao, key mode 600) and the CA certificate every
+  # client mounts read-only (mode 644). Written by the job openbao-tls-init from the folder
+  # SDLC_OPENBAO_TLS_DIR (A10, design/ADR-M63).
+  openbao-tls:
+  openbao-ca:
+  # AppRole role ID and secret ID of the LiteLLM sidecar (mode 600). Written by
+  # `openbao/bootstrap.sh litellm-credentials` (runbook T11).
+  litellm-approle:
+  # LiteLLM configuration with keys, rendered by the sidecar. In memory only (tmpfs), gone when
+  # the containers stop. Owned by the sidecar's user (openbao, uid 100); LiteLLM runs as root.
+  litellm-config:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1m,uid=100,gid=1000,mode=0700
+  valkey-data:
+  clickhouse-data:
+  clickhouse-logs:
+  # AppRole role ID and secret ID of sdlc-api (mode 600, owner node). Written by
+  # `openbao/bootstrap.sh api-credentials` (B03, runbook T11).
+  api-approle:
+  # AppRole role ID and secret ID of sdlc-worker (mode 600, owner node). Written by
+  # `openbao/bootstrap.sh worker-credentials` (B06, runbook T11).
+  worker-approle:
+  # The worker's second AppRole, cost-controller (the LiteLLM master key for agent runs; C06,
+  # design/ADR-M33 §2.5). Written by `openbao/bootstrap.sh worker-credentials`.
+  worker-cost-approle:
+  # --- profile sandbox (C04, design/ADR-M25) ---
+  # The socket proxy's filtered socket; mounted by the proxy and the runner only. In memory,
+  # writable by the proxy's user; the socket gets the Docker socket's group (mode 0660).
+  docker-proxy:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=64k,uid=65534,gid=${SDLC_DOCKER_GID:-0},mode=0770
+  # AppRole role ID and secret ID of the backup job (A10 PR 2, design/ADR-M63 §5): it may only read
+  # OpenBao's Raft snapshot. Written by `openbao/bootstrap.sh backup-credentials`.
+  backup-approle:
+  # AppRole role ID and secret ID of sdlc-runner (mode 600, owner node). Written by
+  # `openbao/bootstrap.sh runner-credentials` (runbook T11).
+  runner-approle:
+  # The runner's clones before they go into a sandbox (removed right after the upload).
+  runner-work:
+  # npm packages cached by the package proxy.
+  npm-proxy-storage:
+  # Sandbox images of the local registry.
+  registry-data:
+  # The team access proxy's certificate, key (owner 101, mode 600) and CA certificate; written by
+  # the job access-tls-init from SDLC_ACCESS_TLS_DIR (V09, design/ADR-M67 §2.7).
+  access-tls:
+  # The self-hosted model's weights (L01, design/ADR-M71 §2.2): written once by vllm-pull, mounted
+  # read-only by vllm.
+  vllm-models:
+  # The link's client certificate (L01 PR 2, design/ADR-M71 §4.3): written by vllm-link-tls-init.
+  vllm-link-tls:
+
+services:
+  # ---------------------------------------------------------------- core ----
+
+  postgres:
+    image: postgres:17.11-trixie
+    profiles: [core, observability]
+    restart: unless-stopped
+    networks: [sdlc]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in .env}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:?set PLATFORM_DB_PASSWORD in .env}
+      PLATFORM_APP_DB_PASSWORD: ${PLATFORM_APP_DB_PASSWORD:?set PLATFORM_APP_DB_PASSWORD in .env}
+      TEMPORAL_DB_PASSWORD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD in .env}
+      LITELLM_DB_PASSWORD: ${LITELLM_DB_PASSWORD:?set LITELLM_DB_PASSWORD in .env}
+      LANGFUSE_DB_PASSWORD: ${LANGFUSE_DB_PASSWORD:?set LANGFUSE_DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - ${SDLC_BIND_ADDR:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD-SHELL, pg_isready -U postgres -d postgres]
+
+  # X04 PR 3a (ADR-M89 §2.1, QUESTIONS #534): the index of project documents. Its own PostgreSQL
+  # with pgvector, pinned by digest (R038), on `sdlc` only and without a host port. The worker
+  # connects as `knowledge` with the password from OpenBao (`kv/worker/knowledge-db`).
+  knowledge-db:
+    image: pgvector/pgvector:0.8.6-pg17@sha256:cf134a767f474095eeba57e0117be8e568e011a63f33fbf252f14c9b760f8e6f
+    profiles: [knowledge]
+    restart: unless-stopped
+    networks: [sdlc]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${KNOWLEDGE_DB_SUPERUSER_PASSWORD:?set KNOWLEDGE_DB_SUPERUSER_PASSWORD in .env}
+    volumes:
+      - knowledge-db-data:/var/lib/postgresql/data
+      - ./knowledge-db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD-SHELL, pg_isready -U postgres -d knowledge]
+
+  # The document reader (X05 PR 2, design/ADR-M114 §2, QUESTIONS #763, #770): WeKnora's parsers
+  # for Word, Excel, PowerPoint and PDF behind a small HTTP server; one file per request, each in a
+  # child process with CPU, memory and time limits. Only the worker calls it, on the internal
+  # network `docreader`: no host port, no egress. Non-root, read-only root, no capability.
+  docreader:
+    image: sdlc-docreader:0.0.0
+    build:
+      context: ../apps/docreader
+    profiles: [knowledge]
+    restart: unless-stopped
+    networks: [docreader]
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${SDLC_DOCREADER_MEMORY:-1536m}
+    cpus: ${SDLC_DOCREADER_CPUS:-1}
+    pids_limit: 64
+    environment:
+      # The server's own ceiling; the worker sends smaller limits per file (knowledge.converted).
+      DOCREADER_MAX_FILE_BYTES: ${SDLC_DOCREADER_MAX_FILE_BYTES:-52428800}
+      DOCREADER_CHILD_MEMORY_MB: ${SDLC_DOCREADER_CHILD_MEMORY_MB:-1024}
+    healthcheck:
+      <<: *healthcheck-defaults
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4)
+
+  temporal-schema:
+    image: temporalio/admin-tools:1.32.0
+    profiles: [core, observability]
+    restart: 'no'
+    networks: [sdlc]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TEMPORAL_DB_PASSWORD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD in .env}
+    volumes:
+      - ./temporal/setup-schema.sh:/scripts/setup-schema.sh:ro
+    entrypoint: [/bin/sh, /scripts/setup-schema.sh]
+
+  temporal:
+    image: temporalio/server:1.32.0
+    profiles: [core, observability]
+    restart: unless-stopped
+    networks: [sdlc]
+    depends_on:
+      temporal-schema:
+        condition: service_completed_successfully
+    environment:
+      DB: postgres12
+      DB_PORT: '5432'
+      POSTGRES_SEEDS: postgres
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?set TEMPORAL_DB_PASSWORD in .env}
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      BIND_ON_IP: 0.0.0.0
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/dynamicconfig/dynamicconfig.yaml
+      LOG_LEVEL: warn
+    volumes:
+      - ./temporal/dynamicconfig.yaml:/etc/temporal/dynamicconfig/dynamicconfig.yaml:ro
+    ports:
+      - ${SDLC_BIND_ADDR:-127.0.0.1}:${TEMPORAL_HOST_PORT:-7233}:7233
+    healthcheck:
+      <<: *healthcheck-defaults
+      # The server image has no Temporal CLI; the frontend gRPC port must accept connections.
+      # temporal-namespace (below) then checks real cluster health with the CLI.
+      test: [CMD-SHELL, 'nc -z "$$(hostname -i | cut -d" " -f1)" 7233']
+
+  temporal-namespace:
+    image: temporalio/admin-tools:1.32.0
+    profiles: [core, observability]
+    restart: 'no'
+    networks: [sdlc]
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_NAMESPACE_RETENTION: ${TEMPORAL_NAMESPACE_RETENTION:-30d}
+    volumes:
+      - ./temporal/create-namespace.sh:/scripts/create-namespace.sh:ro
+    entrypoint: [/bin/sh, /scripts/create-namespace.sh]
+
+  temporal-ui:
+    image: temporalio/ui:2.57.0
+    profiles: [core, observability]
+    restart: unless-stopped
+    networks: [sdlc]
+    depends_on:
+      temporal-namespace:
+        condition: service_completed_successfully
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_DEFAULT_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+    ports:
+      - ${SDLC_BIND_ADDR:-127.0.0.1}:${TEMPORAL_UI_HOST_PORT:-8080}:8080
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD-SHELL, 'wget -q --spider "http://$$(hostname -i | cut -d" " -f1):8080/" || exit 1']
+
+  valkey:
+    image: valkey/valkey:8.1.11-alpine3.24
+    profiles: [core, observability]
+    restart: unless-stopped
+    networks: [sdlc]
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env}
+      VALKEY_MAXMEMORY: ${VALKEY_MAXMEMORY:-256mb}
+    # noeviction is required by Langfuse (BullMQ queues). It applies to the whole server:
+    # when maxmemory is reached, writes fail for Langfuse AND LiteLLM (design/ADR-M17).
+    # The password goes into a mode-600 config file, never into the server's arguments.
+    # docker-entrypoint.sh then drops root and runs valkey-server as the valkey user.
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        umask 077 &&
+        printf 'requirepass %s\nmaxmemory %s\nmaxmemory-policy noeviction\nappendonly yes\nsave ""\n'
+        "$$VALKEY_PASSWORD" "$$VALKEY_MAXMEMORY" > /tmp/valkey.conf &&
+        chown valkey:valkey /tmp/valkey.conf &&
+        exec docker-entrypoint.sh valkey-server /tmp/valkey.conf
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$VALKEY_PASSWORD" valkey-cli ping | grep -q PONG']
+
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.106.6
+    profiles: [core, observability]
+    restart: unless-stopped
+    # L01 (ADR-M71 §2.1): `models` reaches the self-hosted vLLM; it has no route to the internet.
+    networks: [sdlc, models]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      # Profile "models": wait until the sidecar has rendered the configuration with the keys.
+      # Without the profile, LiteLLM starts with config.yaml (development only).
+      litellm-agent:
+        condition: service_healthy
+        required: false
+    environment:
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?set LITELLM_DB_PASSWORD in .env}@postgres:5432/litellm
+      # Development without the profile "models" only. With it, the keys come from OpenBao and
+      # start.sh drops these. On the server both stay empty in .env (runbook T11).
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:-}
+      REDIS_HOST: valkey
+      REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env}
+      STORE_MODEL_IN_DB: 'False'
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+      - ./litellm/start.sh:/sdlc/start.sh:ro
+      - litellm-config:/run/litellm:ro
+    entrypoint: [sh, /sdlc/start.sh]
+    command: [--port, '4000', --telemetry, 'False']
+    ports:
+      - ${SDLC_BIND_ADDR:-127.0.0.1}:${LITELLM_HOST_PORT:-4000}:4000
+    healthcheck:
+      <<: *healthcheck-defaults
+      start_period: 60s
+      test:
+        - CMD
+        - python3
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=4)
+
+  # OpenBao Agent: renders LiteLLM's configuration with the provider keys, the master key and the
+  # salt key from OpenBao into tmpfs (C03, QUESTIONS #1 option B, design/ADR-M24). Same image as
+  # OpenBao. Needs OpenBao unsealed and configured, and its AppRole credentials delivered
+  # (`openbao/bootstrap.sh litellm-credentials`, runbook T11).
+  litellm-agent:
+    image: openbao/openbao:2.7.2
+    profiles: [models]
+    restart: unless-stopped
+    networks: [sdlc]
+    depends_on:
+      openbao:
+        condition: service_healthy
+    command: [agent, -config=/openbao/agent/agent.hcl]
+    environment:
+      # TLS (A10, ADR-M63): the agent verifies OpenBao's certificate with this CA.
+      BAO_ADDR: https://openbao:8200
+      BAO_CACERT: /openbao/ca/ca.pem
+      # Tracing (A08, ADR-M35 §2.4): when set, config.ctmpl turns on LiteLLM's langfuse_otel and
+      # points it at the collector. Empty: no tracing. Set by up.sh with the profile observability.
+      SDLC_OTEL_ENDPOINT: ${SDLC_OTEL_ENDPOINT:-}
+      # L01 (ADR-M71 §2.3): LiteLLM's max_parallel_requests for vllm, equal to vLLM's --max-num-seqs.
+      SDLC_VLLM_MAX_NUM_SEQS: ${SDLC_VLLM_MAX_NUM_SEQS:-4}
+    volumes:
+      - ./litellm/agent.hcl:/openbao/agent/agent.hcl:ro
+      # The template. Live tests point SDLC_LITELLM_TEMPLATE at a test template (stub model).
+      - ${SDLC_LITELLM_TEMPLATE:-./litellm/config.ctmpl}:/openbao/litellm-template/config.ctmpl:ro
+      - litellm-approle:/openbao/approle
+      - litellm-config:/run/litellm
+      - openbao-ca:/openbao/ca:ro
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD-SHELL, 'test -s /run/litellm/config.yaml']
+
+  # ---------------------------------------------------------- models-local ----
+  # A self-hosted model service (L01, design/ADR-M71). Optional, off by default (R041): a server
+  # without a GPU never starts it. vLLM (Apache-2.0) pinned by tag and digest (R038). Only on the
+  # internal network `models` with LiteLLM, and no host port: only LiteLLM calls it, with the run's
+  # virtual key and labels (R027). vLLM logs no prompts (--enable-log-requests stays off, R031).
+  # LiteLLM lists the model once its entry kv/litellm/providers/vllm exists (runbook T11 §5d.1).
+  vllm:
+    image: vllm/vllm-openai:v0.32.0@sha256:befccf0e7e4089aa23926bb6f887a85c0d46c2a99e6de5c5ffdf5cb7957c5b34
+    profiles: [models-local]
+    restart: unless-stopped
+    networks: [models]
+    # The image's `vllm` user (UID 2000, GID 0), never root. Its caches live in /cache (tmpfs).
+    user: '2000:0'
+    environment:
+      HOME: /cache
+      XDG_CACHE_HOME: /cache
+      VLLM_CACHE_ROOT: /cache/vllm
+      HF_HOME: /models
+      # Never download at run time: the weights come from vllm-pull (ADR-M71 §2.2).
+      HF_HUB_OFFLINE: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      VLLM_NO_USAGE_STATS: '1'
+      DO_NOT_TRACK: '1'
+    # The image's entrypoint is `vllm serve`. Each setting has a default (.env.example).
+    command:
+      - ${SDLC_VLLM_MODEL:-Qwen/Qwen3-Coder-30B-A3B-Instruct}
+      - --revision=${SDLC_VLLM_MODEL_REVISION:-main}
+      - --served-model-name=${SDLC_VLLM_SERVED_NAME:-qwen3-coder-30b-a3b-instruct}
+      - --host=0.0.0.0
+      - --port=8000
+      - --max-num-seqs=${SDLC_VLLM_MAX_NUM_SEQS:-4}
+      - --max-model-len=${SDLC_VLLM_MAX_MODEL_LEN:-32768}
+      - --gpu-memory-utilization=${SDLC_VLLM_GPU_MEMORY_UTILIZATION:-0.90}
+      - --tensor-parallel-size=${SDLC_VLLM_GPU_COUNT:-1}
+      # Tool calls: the coding agents need them.
+      - --enable-auto-tool-choice
+      - --tool-call-parser=${SDLC_VLLM_TOOL_PARSER:-qwen3_coder}
+    volumes:
+      - vllm-models:/models:ro
+    tmpfs:
+      - /cache:uid=2000,gid=0,mode=0700
+    # PyTorch shares tensors between processes through /dev/shm.
+    shm_size: ${SDLC_VLLM_SHM_SIZE:-8gb}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: ${SDLC_VLLM_GPU_COUNT:-1}
+              capabilities: [gpu]
+    healthcheck:
+      <<: *healthcheck-defaults
+      # Loading the weights onto the GPU takes minutes.
+      start_period: 900s
+      test:
+        - CMD
+        - python3
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)
+
+  # Downloads the weights once into vllm-models (ADR-M71 §2.2). Run by an operator only:
+  # `pnpm models-local:pull` (docker compose run). On `sdlc`, which has internet access; public
+  # models only, so no Hugging Face token. Weights, configuration and tokenizer files only, never
+  # model code (vllm never trusts remote code).
+  vllm-pull:
+    image: vllm/vllm-openai:v0.32.0@sha256:befccf0e7e4089aa23926bb6f887a85c0d46c2a99e6de5c5ffdf5cb7957c5b34
+    profiles: [models-local-pull]
+    restart: 'no'
+    networks: [sdlc]
+    environment:
+      HF_HOME: /models
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      SDLC_VLLM_MODEL: ${SDLC_VLLM_MODEL:-Qwen/Qwen3-Coder-30B-A3B-Instruct}
+      SDLC_VLLM_MODEL_REVISION: ${SDLC_VLLM_MODEL_REVISION:-main}
+    entrypoint:
+      - python3
+      - -c
+      - |
+        import os
+        from huggingface_hub import snapshot_download
+        path = snapshot_download(
+            repo_id=os.environ['SDLC_VLLM_MODEL'],
+            revision=os.environ['SDLC_VLLM_MODEL_REVISION'],
+            allow_patterns=['*.json', '*.safetensors', '*.txt', '*.model', '*.tiktoken', '*.jinja'],
+        )
+        print('vllm-pull: weights in', path)
+    volumes:
+      - vllm-models:/models
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  # ---------------------------------------------------------- models-remote ----
+  # vLLM on a separate GPU host (L01 PR 2, design/ADR-M71 §4.2). Optional, off by default. Copies
+  # the link's client certificate files from SDLC_VLLM_LINK_TLS_DIR (outside the repository, made
+  # by gpu-link/tls.sh) into the volume vllm-link-tls (owner 101, the nginx user; key mode 600).
+  # Runs at every start; `gpu-link/tls.sh reload platform` runs it again.
+  vllm-link-tls-init:
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    profiles: [models-remote]
+    restart: 'no'
+    network_mode: none
+    user: root
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        for f in ca.pem client.pem client-key.pem; do
+          test -s "/src/$$f" || { echo "vllm-link-tls-init: $$f missing in SDLC_VLLM_LINK_TLS_DIR (gpu-link/tls.sh; runbook T11 section 5d.2)" >&2; exit 1; }
+        done
+        test ! -e /src/ca-key.pem || { echo "vllm-link-tls-init: SDLC_VLLM_LINK_TLS_DIR holds a CA key; remove it" >&2; exit 1; }
+        cp /src/client.pem /tls/client.pem.new
+        cp /src/client-key.pem /tls/client-key.pem.new
+        cp /src/ca.pem /tls/ca.pem.new
+        chown 101:101 /tls/client.pem.new /tls/client-key.pem.new /tls/ca.pem.new
+        chmod 0644 /tls/client.pem.new /tls/ca.pem.new
+        chmod 0600 /tls/client-key.pem.new
+        chmod 0755 /tls
+        mv /tls/client.pem.new /tls/client.pem
+        mv /tls/client-key.pem.new /tls/client-key.pem
+        mv /tls/ca.pem.new /tls/ca.pem
+        echo 'vllm-link-tls-init: certificates in place'
+    volumes:
+      # Long syntax with create_host_path: false, so an unset folder is an error, never an empty
+      # folder Docker creates on the host. up.sh checks the setting before it starts the profile.
+      - type: bind
+        source: ${SDLC_VLLM_LINK_TLS_DIR:-./gpu-link/tls-dir-not-set}
+        target: /src
+        read_only: true
+        bind:
+          create_host_path: false
+      - vllm-link-tls:/tls
+
+  # The link (ADR-M71 §4.2): on `models` under the name `vllm`, so LiteLLM's entry
+  # (http://vllm:8000/v1) does not change; on its own network `models-link` to reach the GPU host.
+  # No host port. Mutual TLS to the GPU host's gateway, four routes (gpu-link/link.conf.template).
+  # Never together with models-local (up.sh refuses it: two services named vllm).
+  vllm-link:
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    profiles: [models-remote]
+    restart: unless-stopped
+    networks:
+      models:
+        aliases: [vllm]
+      models-link: {}
+    depends_on:
+      vllm-link-tls-init:
+        condition: service_completed_successfully
+    # The GPU host's name, as its certificate holds it, at its address: no DNS needed.
+    extra_hosts:
+      - ${SDLC_GPU_HOST_NAME:-gpu-host-name-not-set}:${SDLC_GPU_HOST_ADDR:-127.0.0.1}
+    environment:
+      NGINX_ENVSUBST_FILTER: ^SDLC_GPU_
+      SDLC_GPU_HOST_NAME: ${SDLC_GPU_HOST_NAME:-gpu-host-name-not-set}
+      SDLC_GPU_LINK_PORT: ${SDLC_GPU_LINK_PORT:-8443}
+      SDLC_GPU_LINK_READ_TIMEOUT: ${SDLC_GPU_LINK_READ_TIMEOUT:-600}
+    volumes:
+      - ./gpu-link/link.conf.template:/etc/nginx/templates/sdlc-vllm-link.conf.template:ro
+      - vllm-link-tls:/etc/nginx/tls:ro
+    read_only: true
+    tmpfs:
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0755
+      - /tmp:uid=101,gid=101,mode=0755
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      <<: *healthcheck-defaults
+      # nginx's own status page on 127.0.0.1:8081 inside the container; never published.
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8081/healthz']
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.50
+    profiles: [core, observability]
+    restart: unless-stopped
+    networks: [sdlc]
+    environment:
+      # One S3 admin identity, read by SeaweedFS from these variables.
+      AWS_ACCESS_KEY_ID: ${SEAWEEDFS_S3_ACCESS_KEY:?set SEAWEEDFS_S3_ACCESS_KEY in .env}
+      AWS_SECRET_ACCESS_KEY: ${SEAWEEDFS_S3_SECRET_KEY:?set SEAWEEDFS_S3_SECRET_KEY in .env}
+    # A12 (design/ADR-M52): start.sh writes four JWT signing keys made at this start (filer and
+    # volume, write and read) to /etc/seaweedfs/security.toml, then runs the image's entrypoint.
+    # It fails closed: no keys, no SeaweedFS.
+    entrypoint: [/bin/sh, /scripts/start.sh]
+    # A12: the master, volume and filer (HTTP and gRPC) listen on 127.0.0.1 only; nothing else on
+    # the network reaches them. The S3 API (8333, and its gRPC 18333, which SeaweedFS cannot bind
+    # apart) is the only way in; the filer key refuses unauthenticated calls on 18333. Iceberg and
+    # Lance are off. Admin work: `docker compose exec seaweedfs weed shell -master=127.0.0.1:9333`.
+    command:
+      - server
+      - -dir=/data
+      - -ip=127.0.0.1
+      - -ip.bind=127.0.0.1
+      - -s3.ip.bind=0.0.0.0
+      - -master.volumeSizeLimitMB=${SEAWEEDFS_VOLUME_SIZE_LIMIT_MB:-1024}
+      - -volume.max=0
+      - -s3
+      - -s3.port=8333
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+    volumes:
+      - seaweedfs-data:/data
+      - ./seaweedfs/start.sh:/scripts/start.sh:ro
+    ports:
+      - ${SDLC_BIND_ADDR:-127.0.0.1}:${SEAWEEDFS_S3_HOST_PORT:-8333}:8333
+    healthcheck:
+      <<: *healthcheck-defaults
+      test:
+        [
+          CMD-SHELL,
+          'wget -q -O /dev/null http://127.0.0.1:9333/cluster/healthz && wget -q -O /dev/null http://127.0.0.1:8333/healthz',
+        ]
+
+  seaweedfs-init:
+    image: chrislusf/seaweedfs:4.50
+    profiles: [core, observability]
+    restart: 'no'
+    # A12 (ADR-M52): the master and the filer listen on 127.0.0.1 inside the seaweedfs container,
+    # so the init job shares its network namespace. No other service may do this.
+    network_mode: service:seaweedfs
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    environment:
+      SEAWEEDFS_BUCKETS: evidence langfuse audit-anchors
+      # A plain delete keeps the older versions (C06 session 2b, ADR-M33 §2.9).
+      SEAWEEDFS_VERSIONED_BUCKETS: evidence audit-anchors
+      # E05 (ADR-M51): object lock on `evidence`, GOVERNANCE, every new version locked 180 days.
+      # No writer can delete a locked version; only the purge identity (`worker-purge`) may bypass
+      # it. The days equal rule M31's floor; never lower them without a handbook change.
+      # E05 PR 2 (ADR-M51 §2.9): `audit-anchors`, COMPLIANCE, 731 days: nobody can delete an audit
+      # anchor or shorten its lock through S3, the admin included. Never lower or change the mode.
+      SEAWEEDFS_LOCKED_BUCKETS: evidence:GOVERNANCE:180 audit-anchors:COMPLIANCE:731
+      # The admin identity sets the lock's default retention through the S3 API (on curl's stdin).
+      SEAWEEDFS_S3_ACCESS_KEY: ${SEAWEEDFS_S3_ACCESS_KEY:?set SEAWEEDFS_S3_ACCESS_KEY in .env}
+      SEAWEEDFS_S3_SECRET_KEY: ${SEAWEEDFS_S3_SECRET_KEY:?set SEAWEEDFS_S3_SECRET_KEY in .env}
+    volumes:
+      - ./seaweedfs/create-buckets.sh:/scripts/create-buckets.sh:ro
+    entrypoint: [/bin/sh, /scripts/create-buckets.sh]
+
+  # Copies OpenBao's TLS files from the host folder SDLC_OPENBAO_TLS_DIR into the volumes
+  # openbao-tls (key and certificate, owner openbao) and openbao-ca (the CA certificate, readable
+  # by every client), so no host file needs the container's user (A10, design/ADR-M63). Runs at
+  # every start; `openbao/tls.sh reload` runs it again after a renewal. No network.
+  openbao-tls-init:
+    image: openbao/openbao:2.7.2
+    profiles: [core, observability]
+    restart: 'no'
+    network_mode: none
+    user: root
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        for f in ca.pem server.pem server-key.pem; do
+          test -s "/src/$$f" || { echo "openbao-tls-init: $$f missing in SDLC_OPENBAO_TLS_DIR (openbao/tls.sh dev, or runbook T11 section 3c)" >&2; exit 1; }
+        done
+        cp /src/server.pem /tls/server.pem.new
+        cp /src/server-key.pem /tls/server-key.pem.new
+        cp /src/ca.pem /ca/ca.pem.new
+        chown 100:1000 /tls/server.pem.new /tls/server-key.pem.new
+        chmod 0644 /tls/server.pem.new /ca/ca.pem.new
+        chmod 0600 /tls/server-key.pem.new
+        chmod 0755 /tls /ca
+        mv /tls/server.pem.new /tls/server.pem
+        mv /tls/server-key.pem.new /tls/server-key.pem
+        mv /ca/ca.pem.new /ca/ca.pem
+        echo 'openbao-tls-init: certificates in place'
+    volumes:
+      - ${SDLC_OPENBAO_TLS_DIR:?set SDLC_OPENBAO_TLS_DIR in .env (openbao/tls.sh dev)}:/src:ro
+      - openbao-tls:/tls
+      - openbao-ca:/ca
+
+  openbao:
+    image: openbao/openbao:2.7.2
+    profiles: [core, observability]
+    restart: unless-stopped
+    networks: [sdlc]
+    depends_on:
+      openbao-tls-init:
+        condition: service_completed_successfully
+    # Starts uninitialised and sealed. Never dev mode. Initialise, unseal and configure it with
+    # openbao/bootstrap.sh (task A03, runbook handbook/03-templates/T11-openbao-runbook.md).
+    command: [server]
+    environment:
+      # Admin commands inside the container go through TLS too (the certificate names 127.0.0.1).
+      BAO_ADDR: https://127.0.0.1:8200
+      BAO_CACERT: /openbao/ca/ca.pem
+    volumes:
+      - ./openbao/openbao.hcl:/openbao/config/openbao.hcl:ro
+      # Bootstrap scripts, settings and policies; outside /openbao/config (every .hcl file
+      # there is read as server configuration).
+      - ./openbao/bootstrap:/openbao/bootstrap:ro
+      - openbao-data:/openbao/file
+      # File audit device (openbao.hcl). Its own volume, kept when the container is removed.
+      - openbao-audit:/openbao/logs
+      - openbao-tls:/openbao/tls:ro
+      - openbao-ca:/openbao/ca:ro
+    # No published port (A11, design/QUESTIONS.md #27): OpenBao is reachable only on the Compose
+    # network. Key holders and admins use `docker compose exec openbao` (runbook T11).
+    healthcheck:
+      <<: *healthcheck-defaults
+      # Healthy = the API answers over TLS with a certificate the CA accepts. It does NOT mean
+      # initialised or unsealed (see README): `bao status` exits 0 (unsealed) or 2 (sealed or
+      # uninitialised); 1 is an error, for example a bad certificate.
+      test:
+        - CMD-SHELL
+        - bao status >/dev/null 2>&1; s=$$?; [ "$$s" -eq 0 ] || [ "$$s" -eq 2 ]
+
+  # The Raft snapshot for backup/backup.sh (A10 PR 2, design/ADR-M63 §5). Profile "backup": never
+  # started by up.sh; backup.sh runs it once (`docker compose run`), and it writes the snapshot to
+  # stdout, where backup.sh encrypts it with age. Logs in with the AppRole "backup" (only
+  # sys/storage/raft/snapshot), over TLS with the CA.
+  backup-agent:
+    image: openbao/openbao:2.7.2
+    profiles: [backup]
+    restart: 'no'
+    networks: [sdlc]
+    user: '100:1000'
+    entrypoint: [/bin/sh, /openbao/backup/snapshot.sh]
+    environment:
+      BAO_ADDR: https://openbao:8200
+      BAO_CACERT: /openbao/ca/ca.pem
+    volumes:
+      - ./backup/snapshot.sh:/openbao/backup/snapshot.sh:ro
+      - backup-approle:/openbao/approle
+      - openbao-ca:/openbao/ca:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  # ------------------------------------------------------- observability ----
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.3.62.3
+    profiles: [observability]
+    restart: unless-stopped
+    networks: [sdlc]
+    user: '101:101'
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
+      # No access management for `langfuse` (A10, ADR-M63 §6): the loopback-only user
+      # `sdlc_admin` (clickhouse/sdlc-admin.xml) makes `sdlc_purge` for
+      # `openbao:bootstrap worker-langfuse-credentials`.
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - clickhouse-logs:/var/log/clickhouse-server
+      - ./clickhouse/low-memory.xml:/etc/clickhouse-server/config.d/low-memory.xml:ro
+      - ./clickhouse/sdlc-admin.xml:/etc/clickhouse-server/users.d/sdlc-admin.xml:ro
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:8123/ping || exit 1']
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:4.71.0
+    profiles: [observability]
+    restart: unless-stopped
+    networks: [sdlc]
+    depends_on: &langfuse-depends-on
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      seaweedfs-init:
+        condition: service_completed_successfully
+    environment: &langfuse-env
+      DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:?set LANGFUSE_DB_PASSWORD in .env}@postgres:5432/langfuse
+      NEXTAUTH_URL: ${LANGFUSE_URL:-http://localhost:3000}
+      SALT: ${LANGFUSE_SALT:?set LANGFUSE_SALT in .env}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?set LANGFUSE_ENCRYPTION_KEY in .env}
+      TELEMETRY_ENABLED: 'false'
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: 'false'
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
+      CLICKHOUSE_CLUSTER_ENABLED: 'false'
+      REDIS_HOST: valkey
+      REDIS_PORT: '6379'
+      REDIS_AUTH: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://seaweedfs:8333
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${SEAWEEDFS_S3_ACCESS_KEY:?set SEAWEEDFS_S3_ACCESS_KEY in .env}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${SEAWEEDFS_S3_SECRET_KEY:?set SEAWEEDFS_S3_SECRET_KEY in .env}
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: 'true'
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://seaweedfs:8333
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${SEAWEEDFS_S3_ACCESS_KEY:?set SEAWEEDFS_S3_ACCESS_KEY in .env}
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${SEAWEEDFS_S3_SECRET_KEY:?set SEAWEEDFS_S3_SECRET_KEY in .env}
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: 'true'
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+    healthcheck:
+      <<: *healthcheck-defaults
+      start_period: 60s
+      test:
+        [
+          CMD-SHELL,
+          'wget -q -O /dev/null "http://$$(hostname -i | cut -d" " -f1):3030/api/health" || exit 1',
+        ]
+
+  langfuse-web:
+    image: langfuse/langfuse:4.71.0
+    profiles: [observability]
+    restart: unless-stopped
+    networks: [sdlc]
+    depends_on: *langfuse-depends-on
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?set LANGFUSE_NEXTAUTH_SECRET in .env}
+      # No open sign-up. The only account is the admin created by headless initialisation.
+      AUTH_DISABLE_SIGNUP: 'true'
+      LANGFUSE_INIT_ORG_ID: ${LANGFUSE_INIT_ORG_ID:-sdlc}
+      LANGFUSE_INIT_ORG_NAME: ${LANGFUSE_INIT_ORG_NAME:-Agentic SDLC}
+      LANGFUSE_INIT_PROJECT_ID: ${LANGFUSE_INIT_PROJECT_ID:-sdlc-platform}
+      LANGFUSE_INIT_PROJECT_NAME: ${LANGFUSE_INIT_PROJECT_NAME:-Agentic SDLC platform}
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:?set LANGFUSE_INIT_PROJECT_PUBLIC_KEY in .env}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:?set LANGFUSE_INIT_PROJECT_SECRET_KEY in .env}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:?set LANGFUSE_INIT_USER_EMAIL in .env}
+      LANGFUSE_INIT_USER_NAME: ${LANGFUSE_INIT_USER_NAME:-Platform admin}
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?set LANGFUSE_INIT_USER_PASSWORD in .env}
+    ports:
+      - ${SDLC_BIND_ADDR:-127.0.0.1}:${LANGFUSE_HOST_PORT:-3000}:3000
+    healthcheck:
+      <<: *healthcheck-defaults
+      start_period: 90s
+      test:
+        [
+          CMD-SHELL,
+          'wget -q -O /dev/null "http://$$(hostname -i | cut -d" " -f1):3000/api/public/health" || exit 1',
+        ]
+
+  # OpenTelemetry Collector (task A08, design/ADR-M35 §2.4; QUESTIONS #4). One OTLP pipeline to
+  # Langfuse v4: sdlc-api, sdlc-worker and LiteLLM send traces here without credentials, and only
+  # this service holds the Langfuse project key. up.sh points SDLC_OTEL_ENDPOINT at it when the
+  # profile is on. No published port, only the network sdlc: sandboxes never reach it (ADR-M25).
+  otel-collector:
+    image: sdlc-otel-collector:0.161.0
+    build:
+      context: ./otel-collector
+    profiles: [observability]
+    restart: unless-stopped
+    networks: [sdlc]
+    depends_on:
+      langfuse-web:
+        condition: service_healthy
+    environment:
+      # The key of the project Langfuse creates at start (.env); OpenBao with A10 (ADR-M35 §4).
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:?set LANGFUSE_INIT_PROJECT_PUBLIC_KEY in .env}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:?set LANGFUSE_INIT_PROJECT_SECRET_KEY in .env}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:13133/']
+
+  # ------------------------------------------------------------ platform ----
+
+  # REST API for the CLI (B03, design/ADR-M26). Built from platform/apps/api/Dockerfile; the tag
+  # follows the package version. Reads the platform_app database password from OpenBao
+  # (kv/api/database) with the AppRole "api"; no secret in the environment or the image.
+  sdlc-api:
+    image: sdlc-api:0.0.0
+    build:
+      context: ../..
+      dockerfile: platform/apps/api/Dockerfile
+    profiles: [platform]
+    restart: unless-stopped
+    # `access` (V09, ADR-M67 §2.5): the small network shared with the team access proxy only.
+    networks: [sdlc, access]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      openbao:
+        condition: service_healthy
+      temporal-namespace:
+        condition: service_completed_successfully
+      # The bucket `evidence` with versioning (Evidence Packs, E02).
+      seaweedfs-init:
+        condition: service_completed_successfully
+    environment:
+      SDLC_API_HOST: 0.0.0.0
+      SDLC_API_PORT: '8080'
+      SDLC_API_DB_HOST: postgres
+      SDLC_API_DB_NAME: platform
+      # Wakes the intent workflow after a change (B07, ADR-M30). Plain gRPC on the Compose network.
+      SDLC_API_TEMPORAL_ADDRESS: temporal:7233
+      SDLC_API_TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      # The read-only dashboard (U01, ADR-M54): built into the image; `off` turns it off.
+      SDLC_API_DASHBOARD_DIR: /app/dashboard
+      # Dashboard sign-in with GitHub (U05, ADR-M73 §2.2): off by default. With `github`, the
+      # public origin is the address people open (http only on localhost) and the GitHub App's
+      # client secret is in OpenBao (kv/api/github-oauth, runbook T11 §5n).
+      SDLC_API_WEB_SIGNIN: ${SDLC_API_WEB_SIGNIN:-off}
+      SDLC_API_PUBLIC_ORIGIN: ${SDLC_API_PUBLIC_ORIGIN:-}
+      # Actions in the dashboard (U06, ADR-M73 §2.3): off by default; on needs the sign-in.
+      SDLC_API_DASHBOARD_ACTIONS: ${SDLC_API_DASHBOARD_ACTIONS:-off}
+      # Team access (V09, ADR-M67 §2.5): the proxy's fixed address on `access`; only its
+      # X-Forwarded-For counts. Empty (the default): no forwarded header is trusted.
+      SDLC_API_TRUSTED_PROXY: ${SDLC_API_TRUSTED_PROXY:-}
+      # GitHub webhooks (O08, ADR-M112 §2.7): off by default; on needs kv/api/github-webhook.
+      SDLC_API_GITHUB_WEBHOOKS: ${SDLC_API_GITHUB_WEBHOOKS:-off}
+      # E02 (ADR-M48): Evidence Packs in SeaweedFS with the api's identity from OpenBao
+      # (kv/api/evidence, `openbao:bootstrap api-evidence-credentials`): reads proposals and diffs
+      # to re-check their hashes, reads and writes packs/ only.
+      SDLC_API_EVIDENCE_URL: http://seaweedfs:8333
+      SDLC_API_EVIDENCE_BUCKET: evidence
+      # Traces over OTLP to the collector (A08, ADR-M35). Empty: off. Set by up.sh (observability).
+      SDLC_OTEL_ENDPOINT: ${SDLC_OTEL_ENDPOINT:-}
+      # TLS (A10, ADR-M63): the client always verifies OpenBao's certificate with this CA.
+      SDLC_OPENBAO_ADDR: https://openbao:8200
+      SDLC_OPENBAO_CA_CERT_FILE: /run/sdlc/openbao-ca/ca.pem
+      SDLC_OPENBAO_ROLE_ID_FILE: /run/sdlc/approle/role_id
+      SDLC_OPENBAO_SECRET_ID_FILE: /run/sdlc/approle/secret_id
+    volumes:
+      - api-approle:/run/sdlc/approle
+      - openbao-ca:/run/sdlc/openbao-ca:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - ${SDLC_BIND_ADDR:-127.0.0.1}:${SDLC_API_HOST_PORT:-8090}:8080
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD, node, /app/dist/healthcheck.js]
+
+  # The worker: GitHub poller (B06), escalation clocks (B11) and the Temporal worker of the intent
+  # workflow (B07, task queue sdlc-intents). No published port. It reaches GitHub (HTTPS),
+  # PostgreSQL, OpenBao and Temporal.
+  sdlc-worker:
+    image: sdlc-worker:0.0.0
+    build:
+      context: ../..
+      dockerfile: platform/apps/worker/Dockerfile
+    profiles: [platform]
+    restart: unless-stopped
+    # X05 PR 2: `docreader`, the internal network of the document reader (ADR-M114 §2).
+    networks: [sdlc, docreader]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      openbao:
+        condition: service_healthy
+      temporal-namespace:
+        condition: service_completed_successfully
+      # The bucket `evidence` with versioning (G8's release pack, E03).
+      seaweedfs-init:
+        condition: service_completed_successfully
+    environment:
+      SDLC_WORKER_DB_HOST: postgres
+      SDLC_WORKER_DB_NAME: platform
+      SDLC_WORKER_TEMPORAL_ADDRESS: temporal:7233
+      SDLC_WORKER_TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      # Traces over OTLP to the collector (A08, ADR-M35). Empty: off. Set by up.sh (observability).
+      SDLC_OTEL_ENDPOINT: ${SDLC_OTEL_ENDPOINT:-}
+      # TLS (A10, ADR-M63): the client always verifies OpenBao's certificate with this CA.
+      SDLC_OPENBAO_ADDR: https://openbao:8200
+      SDLC_OPENBAO_CA_CERT_FILE: /run/sdlc/openbao-ca/ca.pem
+      SDLC_OPENBAO_ROLE_ID_FILE: /run/sdlc/approle/role_id
+      SDLC_OPENBAO_SECRET_ID_FILE: /run/sdlc/approle/secret_id
+      # C06 session 2 (ADR-M33 §2.5): the second AppRole "cost-controller" (the LiteLLM master key)
+      # for agent runs, delivered by `openbao:bootstrap worker-credentials`. Without the files the
+      # worker starts with runs off (intents wait at G4).
+      SDLC_WORKER_COST_ROLE_ID_FILE: /run/sdlc/cost-approle/role_id
+      SDLC_WORKER_COST_SECRET_ID_FILE: /run/sdlc/cost-approle/secret_id
+      SDLC_WORKER_LITELLM_URL: http://litellm:4000
+      SDLC_WORKER_RUN_EGRESS: litellm:4000,npm-proxy:4873
+      # E03 (ADR-M49): G8's release pack in SeaweedFS with the worker's identity from OpenBao
+      # (kv/worker/evidence, `openbao:bootstrap worker-evidence-credentials`): reads proposals and
+      # diffs to re-check their hashes, reads and writes packs/ only. Without it intents wait at G8.
+      SDLC_WORKER_EVIDENCE_URL: http://seaweedfs:8333
+      SDLC_WORKER_EVIDENCE_BUCKET: evidence
+      # E05 (ADR-M51): the evidence retention loop with its own identity `worker-purge`
+      # (kv/worker/purge, `openbao:bootstrap worker-purge-credentials`). `report` (default) counts
+      # and deletes nothing; set `purge` in .env to delete. Without the credential: no loop.
+      SDLC_WORKER_RETENTION_URL: http://seaweedfs:8333
+      SDLC_WORKER_RETENTION_BUCKET: evidence
+      SDLC_WORKER_RETENTION_MODE: ${SDLC_WORKER_RETENTION_MODE:-report}
+      SDLC_WORKER_RETENTION_ARCHIVE_GRACE_DAYS: ${SDLC_WORKER_RETENTION_ARCHIVE_GRACE_DAYS:-7}
+      SDLC_CLIENT_DELETION_GRACE_DAYS: ${SDLC_CLIENT_DELETION_GRACE_DAYS:-14}
+      # O04 (ADR-M103): ended web sessions and used or expired passkey challenges, removed in the
+      # same loop after the days and hours below (database floors: 7 days, 1 hour). `report`
+      # counts, `off` stops it. Needs no credential.
+      SDLC_WORKER_HOUSEKEEPING_MODE: ${SDLC_WORKER_HOUSEKEEPING_MODE:-remove}
+      SDLC_WORKER_SESSION_KEEP_DAYS: ${SDLC_WORKER_SESSION_KEEP_DAYS:-30}
+      SDLC_WORKER_CHALLENGE_KEEP_HOURS: ${SDLC_WORKER_CHALLENGE_KEEP_HOURS:-24}
+      # E05 PR 2 (ADR-M51 §2.9): the daily audit anchor in `audit-anchors` with its own identity
+      # `worker-anchor` (kv/worker/anchor, `openbao:bootstrap worker-anchor-credentials`).
+      # Without the credential: no anchors.
+      SDLC_WORKER_ANCHOR_URL: http://seaweedfs:8333
+      SDLC_WORKER_ANCHOR_BUCKET: audit-anchors
+      # E08 (ADR-M53): the Langfuse purge in the retention loop with kv/worker/langfuse
+      # (`openbao:bootstrap worker-langfuse-credentials`). `off` = Langfuse not deployed
+      # (`project.purged` records `not_deployed`); up.sh sets http://langfuse-web:3000 with the
+      # profile observability, or when Langfuse's ClickHouse volume exists (data may be there).
+      SDLC_WORKER_LANGFUSE_URL: ${SDLC_WORKER_LANGFUSE_URL:-off}
+      # X04 PR 3a (ADR-M89): the index of project documents (profile knowledge); off by default.
+      SDLC_WORKER_KNOWLEDGE_DB_URL: ${SDLC_WORKER_KNOWLEDGE_DB_URL:-off}
+      # X05 PR 2b: the document reader on the internal network `docreader` (up.sh sets it with
+      # the profile knowledge); `off`: Office and PDF files are not read.
+      SDLC_WORKER_DOCREADER_URL: ${SDLC_WORKER_DOCREADER_URL:-off}
+      # The Langfuse project the collector writes to: the worker's key must belong to it.
+      SDLC_WORKER_LANGFUSE_PROJECT_ID: ${LANGFUSE_INIT_PROJECT_ID:-sdlc-platform}
+      SDLC_WORKER_LANGFUSE_CLICKHOUSE_URL: http://clickhouse:8123
+      SDLC_WORKER_LANGFUSE_RAW_URL: http://seaweedfs:8333
+      SDLC_WORKER_LANGFUSE_RAW_BUCKET: langfuse
+      SDLC_WORKER_LANGFUSE_RAW_MAX_AGE_HOURS: ${SDLC_WORKER_LANGFUSE_RAW_MAX_AGE_HOURS:-24}
+    volumes:
+      - worker-approle:/run/sdlc/approle
+      - worker-cost-approle:/run/sdlc/cost-approle
+      - openbao-ca:/run/sdlc/openbao-ca:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD, node, /app/dist/healthcheck.js]
+
+  # ------------------------------------------------------------- sandbox ----
+
+  # Filtered Docker socket for the runner (design/ADR-M25 §2.5). wollomatic/socket-proxy (MIT,
+  # Go, from scratch, no shell). The only service that mounts the Docker socket, read-only; it
+  # joins no network and listens on a Unix socket in the volume docker-proxy only.
+  # The allowlist is the runner's ALLOWED_ENDPOINTS (docker/client.ts) with the API version; a
+  # test keeps both equal (platform/tests/deploy/sandbox-profile.test.ts). The proxy checks the
+  # method and path only, not the request body: docker/guard.ts inside the runner checks the
+  # container definition (ADR-M25 §2.5, residual risk). Bind mounts are refused by the proxy too.
+  docker-socket-proxy:
+    image: wollomatic/socket-proxy:1.13.2@sha256:ff95d6ff6c27853005ef85eb8f4ab5923dc3d2f1e055f98fb6aeeaceec3fe848
+    profiles: [sandbox]
+    restart: unless-stopped
+    network_mode: none
+    user: 65534:${SDLC_DOCKER_GID:-0}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - docker-proxy:/run/docker-proxy
+    command:
+      - -socketpath=/var/run/docker.sock
+      - -proxysocketendpoint=/run/docker-proxy/docker.sock
+      - -proxysocketendpointfilemode=0660
+      - -allowbindmountfrom=/nonexistent-sdlc-no-bind-mounts
+      - -allowhealthcheck
+      - -logjson
+      - -loglevel=WARN
+      - -shutdowngracetime=5
+      - '-allowGET=/v1\.44/(_ping|info|images/[a-zA-Z0-9][a-zA-Z0-9_.-]*(:[0-9]{1,5})?(/[a-zA-Z0-9][a-zA-Z0-9_.-]*)*(:[\w.-]+)?(@sha256:[0-9a-f]{64})?/json|containers/json|containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/(json|logs)|containers/sdlc-sandbox-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/archive|networks|networks/[a-zA-Z0-9][a-zA-Z0-9_.-]*|volumes)'
+      - '-allowPOST=/v1\.44/(images/create|containers/create|containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/(start|wait)|containers/sdlc-sandbox-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/kill|networks/create|networks/[a-zA-Z0-9][a-zA-Z0-9_.-]*/(connect|disconnect)|volumes/create)'
+      - '-allowPUT=/v1\.44/containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/archive'
+      - '-allowDELETE=/v1\.44/(containers|networks|volumes)/[a-zA-Z0-9][a-zA-Z0-9_.-]*'
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD, /healthcheck]
+
+  # npm package proxy of the sandboxes (QUESTIONS #59 option C, ADR-M25 §2.10). Verdaccio (MIT).
+  # Its only uplink is registry.npmjs.org; publishing is refused; no web UI; no host port. The
+  # runner attaches it to each run's internal network under the alias npm-proxy.
+  npm-proxy:
+    image: verdaccio/verdaccio:6.11.1@sha256:82f4decaf1c9eff885bf7a1227335f78581ff715288d5f38898e67e28b3bfbdd
+    profiles: [sandbox]
+    restart: unless-stopped
+    networks: [sdlc]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ./verdaccio/config.yaml:/verdaccio/conf/config.yaml:ro
+      - npm-proxy-storage:/verdaccio/storage
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:4873/-/ping]
+
+  # Local registry for sandbox images (QUESTIONS #54: no GHCR for now). distribution registry:2
+  # (Apache-2.0). Published on 127.0.0.1 only, with no authentication: only operators on the
+  # server push (platform/sandbox-images/build.sh); the Docker Engine pulls by digest.
+  registry:
+    image: registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+    profiles: [sandbox]
+    restart: unless-stopped
+    networks: [sdlc]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      REGISTRY_STORAGE_DELETE_ENABLED: 'true'
+    volumes:
+      - registry-data:/var/lib/registry
+    ports:
+      - 127.0.0.1:${SDLC_REGISTRY_HOST_PORT:-5050}:5000
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:5000/v2/]
+
+  # Runner (C04, design/ADR-M25): provisions one hardened sandbox per run. Built from
+  # platform/apps/runner/Dockerfile. Reads the platform_app password from OpenBao
+  # (kv/runner/database) with the AppRole "runner"; reaches Docker only through the socket proxy.
+  sdlc-runner:
+    image: sdlc-runner:0.0.0
+    build:
+      context: ../..
+      dockerfile: platform/apps/runner/Dockerfile
+    profiles: [sandbox]
+    restart: unless-stopped
+    networks: [sdlc]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      openbao:
+        condition: service_healthy
+      docker-socket-proxy:
+        condition: service_healthy
+      npm-proxy:
+        condition: service_healthy
+      temporal-namespace:
+        condition: service_completed_successfully
+      # The bucket `evidence` with versioning (L1 proposals, C06 session 2b).
+      seaweedfs-init:
+        condition: service_completed_successfully
+    # Group of the proxy socket (mode 0660, group = the socket proxy's group).
+    group_add: ['${SDLC_DOCKER_GID:-0}']
+    environment:
+      SDLC_RUNNER_DOCKER_SOCKET: /run/docker-proxy/docker.sock
+      SDLC_RUNNER_INSTANCE: ${COMPOSE_PROJECT_NAME:-sdlc}
+      SDLC_RUNNER_MAX_SANDBOXES: ${SDLC_RUNNER_MAX_SANDBOXES:-1}
+      # L04 (ADR-M81 §2.3): free slots only, never above the line before; 0 turns evaluations off.
+      SDLC_RUNNER_MAX_EVAL_SANDBOXES: ${SDLC_RUNNER_MAX_EVAL_SANDBOXES:-1}
+      # H06 (ADR-M25 §2.12): runsc or kata on a rootful runner Engine only; empty = the Engine default.
+      SDLC_RUNNER_SANDBOX_RUNTIME: ${SDLC_RUNNER_SANDBOX_RUNTIME:-}
+      SDLC_RUNNER_SWEEP_INTERVAL_SECONDS: ${SDLC_RUNNER_SWEEP_INTERVAL_SECONDS:-300}
+      SDLC_RUNNER_EGRESS_SERVICES: litellm=${COMPOSE_PROJECT_NAME:-sdlc}-litellm-1:4000,npm-proxy=${COMPOSE_PROJECT_NAME:-sdlc}-npm-proxy-1:4873
+      SDLC_RUNNER_NPM_REGISTRY: http://npm-proxy:4873/
+      # X04 PR 3b (ADR-M69 §2.4, ADR-M89): the backing services a register tool may reach on its
+      # own service network: the index (profile knowledge) and LiteLLM for its query embeddings.
+      SDLC_RUNNER_TOOL_SERVICES: knowledge-db=${COMPOSE_PROJECT_NAME:-sdlc}-knowledge-db-1:5432,litellm=${COMPOSE_PROJECT_NAME:-sdlc}-litellm-1:4000
+      # C05 (ADR-M29): the runner joins each run's network with its own container to call the
+      # Agent Server, and leaves at clean-up. LiteLLM as the sandbox sees it.
+      SDLC_RUNNER_SELF_CONTAINER: ${COMPOSE_PROJECT_NAME:-sdlc}-sdlc-runner-1
+      SDLC_RUNNER_AGENT_LLM_URL: http://litellm:4000
+      SDLC_RUNNER_WORK_DIR: /var/lib/sdlc-runner/work
+      SDLC_RUNNER_DB_HOST: postgres
+      SDLC_RUNNER_DB_NAME: platform
+      # C06 session 2 (ADR-M33 §2.6): the task queue sdlc-runner; one activity slot per sandbox.
+      SDLC_RUNNER_TEMPORAL_ADDRESS: temporal:7233
+      SDLC_RUNNER_TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      # C06 session 2b (ADR-M33 §2.9): L1 proposals go to SeaweedFS with the runner's write-only
+      # identity from OpenBao (kv/runner/evidence, `openbao:bootstrap runner-evidence-credentials`).
+      SDLC_RUNNER_EVIDENCE_URL: http://seaweedfs:8333
+      SDLC_RUNNER_EVIDENCE_BUCKET: evidence
+      # TLS (A10, ADR-M63): the client always verifies OpenBao's certificate with this CA.
+      SDLC_OPENBAO_ADDR: https://openbao:8200
+      SDLC_OPENBAO_CA_CERT_FILE: /run/sdlc/openbao-ca/ca.pem
+      SDLC_OPENBAO_ROLE_ID_FILE: /run/sdlc/approle/role_id
+      SDLC_OPENBAO_SECRET_ID_FILE: /run/sdlc/approle/secret_id
+    volumes:
+      - docker-proxy:/run/docker-proxy
+      - runner-approle:/run/sdlc/approle
+      - runner-work:/var/lib/sdlc-runner/work
+      - openbao-ca:/run/sdlc/openbao-ca:ro
+    read_only: true
+    # /tmp holds the heartbeat file the health check reads.
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD, node, /app/dist/healthcheck.js]
+
+  # ------------------------------------------------------------ access ----
+  # Team access (V09, design/ADR-M67, runbook T11 section 3d). Copies the proxy's certificate
+  # files from SDLC_ACCESS_TLS_DIR (outside the repository, made by access/tls.sh) into the
+  # volume access-tls (owner 101, the nginx user; key mode 600). Runs at every start, like
+  # openbao-tls-init; `access/tls.sh reload` runs it again and makes nginx read the new files.
+  access-tls-init:
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    profiles: [access]
+    restart: 'no'
+    network_mode: none
+    user: root
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        for f in ca.pem server.pem server-key.pem; do
+          test -s "/src/$$f" || { echo "access-tls-init: $$f missing in SDLC_ACCESS_TLS_DIR (access/tls.sh dev, import or server; runbook T11 section 3d)" >&2; exit 1; }
+        done
+        cp /src/server.pem /tls/server.pem.new
+        cp /src/server-key.pem /tls/server-key.pem.new
+        cp /src/ca.pem /tls/ca.pem.new
+        chown 101:101 /tls/server.pem.new /tls/server-key.pem.new /tls/ca.pem.new
+        chmod 0644 /tls/server.pem.new /tls/ca.pem.new
+        chmod 0600 /tls/server-key.pem.new
+        chmod 0755 /tls
+        mv /tls/server.pem.new /tls/server.pem
+        mv /tls/server-key.pem.new /tls/server-key.pem
+        mv /tls/ca.pem.new /tls/ca.pem
+        echo 'access-tls-init: certificates in place'
+    volumes:
+      # Long syntax with create_host_path: false, so an unset folder is an error, never an empty
+      # folder Docker creates on the host. up.sh checks the folder before it starts the profile.
+      - type: bind
+        source: ${SDLC_ACCESS_TLS_DIR:-./access/tls-dir-not-set}
+        target: /src
+        read_only: true
+        bind:
+          create_host_path: false
+      - access-tls:/tls
+
+  # The proxy (ADR-M67 §2.1-§2.4). The only service published on an address that is not
+  # 127.0.0.1, and only with SDLC_ACCESS_BIND_ADDR set (up.sh refuses the profile without it; the
+  # fallback 127.0.0.1 never exposes it). Only on the network `access`: it reaches the api and
+  # nothing else. Configuration: access/nginx.conf.template, filled from SDLC_ACCESS_* only.
+  sdlc-access:
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    profiles: [access]
+    restart: unless-stopped
+    networks:
+      access:
+        ipv4_address: ${SDLC_ACCESS_PROXY_IP:-172.30.1.6}
+    depends_on:
+      access-tls-init:
+        condition: service_completed_successfully
+      sdlc-api:
+        condition: service_healthy
+    environment:
+      NGINX_ENVSUBST_FILTER: ^SDLC_ACCESS_
+      SDLC_ACCESS_SERVER_NAMES: ${SDLC_ACCESS_HOSTNAME:-} ${SDLC_ACCESS_IPS:-}
+      SDLC_ACCESS_RATE_PER_SECOND: ${SDLC_ACCESS_RATE_PER_SECOND:-10}
+      SDLC_ACCESS_RATE_BURST: ${SDLC_ACCESS_RATE_BURST:-40}
+      SDLC_ACCESS_SIGNIN_RATE_PER_MINUTE: ${SDLC_ACCESS_SIGNIN_RATE_PER_MINUTE:-30}
+      SDLC_ACCESS_SIGNIN_BURST: ${SDLC_ACCESS_SIGNIN_BURST:-10}
+      SDLC_ACCESS_CONN_PER_ADDR: ${SDLC_ACCESS_CONN_PER_ADDR:-20}
+      # GitHub webhooks (O08, ADR-M112 §2.1): the edge's address; unset admits no peer.
+      SDLC_ACCESS_WEBHOOK_ALLOW_CIDR: ${SDLC_ACCESS_WEBHOOK_ALLOW_CIDR:-127.0.0.1/32}
+      SDLC_ACCESS_WEBHOOK_RATE_PER_SECOND: ${SDLC_ACCESS_WEBHOOK_RATE_PER_SECOND:-20}
+      SDLC_ACCESS_WEBHOOK_RATE_BURST: ${SDLC_ACCESS_WEBHOOK_RATE_BURST:-100}
+    volumes:
+      - ./access/nginx.conf.template:/etc/nginx/templates/sdlc-access.conf.template:ro
+      - access-tls:/etc/nginx/tls:ro
+    read_only: true
+    # The entrypoint writes the filled-in configuration to conf.d; nginx keeps its pid file and
+    # temporary files in /tmp. Both in memory, owned by the nginx user.
+    tmpfs:
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0755
+      - /tmp:uid=101,gid=101,mode=0755
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - ${SDLC_ACCESS_BIND_ADDR:-127.0.0.1}:${SDLC_ACCESS_HOST_PORT:-8443}:8443
+      # GitHub webhooks (O08, ADR-M112 §2.1): their own port, 127.0.0.1 unless set.
+      - ${SDLC_ACCESS_WEBHOOK_BIND_ADDR:-127.0.0.1}:${SDLC_ACCESS_WEBHOOK_HOST_PORT:-8444}:8444
+    healthcheck:
+      <<: *healthcheck-defaults
+      # nginx's own status page on 127.0.0.1:8081 inside the container; never published.
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8081/healthz']

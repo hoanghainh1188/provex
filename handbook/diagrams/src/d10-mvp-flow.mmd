@@ -1,0 +1,31 @@
+sequenceDiagram
+    autonumber
+    actor A as Person A (intent owner)
+    actor B as Person B (independent reviewer and approver)
+    participant P as Platform<br/>(Orchestrator + Registry)
+    participant R as Runner
+    participant AG as Agent (sandbox)
+    participant GW as LLM Gateway
+    participant G as Git host + CI
+
+    A->>P: Create intent + spec + data_class + budget
+    P->>P: Check project AI record (consent, data class)
+    A->>P: /approve G1, /approve G2 (Person B for High+)
+    P-->>B: Request plan approval (G3, oversight from matrix)
+    B->>P: /approve G3 (bound to plan hash, expiry)
+    P->>R: G4: registered agent, autonomy, contract, limits
+    R->>AG: Run the agent in its sandbox (no Git host access)
+    AG->>GW: Call the model (labelled tenant/intent/run)
+    GW-->>R: Tokens used
+    R->>P: G5: file scope, budget, loop detection
+    Note over P,A: Breach → escalation (SLA clocks, backup owner, freeze)
+    R->>G: Push the checked changes to agent/INT-… (after G5)
+    P->>G: Open the PR (template T2, codes only)
+    G-->>P: G6: CI, test, scan results
+    P-->>B: Request review (G7) + Evidence Pack
+    B->>G: Approve PR (+ second approver for sensitive changes)
+    B->>G: Merge the approved PR (a person, never the platform)
+    G-->>P: Merge read → G7 passed (producer never counts)
+    P-->>B: Request release approval (G8) + client AI disclosure
+    B->>P: /approve G8
+    P->>P: Write audit, close intent, record metrics

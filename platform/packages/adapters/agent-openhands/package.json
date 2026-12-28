@@ -1,0 +1,16 @@
+{
+  "name": "@provex/adapter-agent-openhands",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Agent adapter: OpenHands Agent Server. See design/D-03 section 7.2, D-08 C05, ADR-M10, ADR-M29.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/agent-kit": "workspace:*",
+    "@provex/platform-contracts": "workspace:*"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "@provex/worker",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Temporal worker: G1-G8 workflow and GitHub poller. See design/D-03 section 5.1.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/adapter-evidence-s3": "workspace:*",
+    "@provex/adapter-git-github": "workspace:*",
+    "@provex/adapter-code-treesitter": "workspace:*",
+    "@provex/adapter-docreader": "workspace:*",
+    "@provex/adapter-knowledge-pgvector": "workspace:*",
+    "@provex/adapter-model-litellm": "workspace:*",
+    "@provex/adapter-policy-simple": "workspace:*",
+    "@provex/adapter-traces-langfuse": "workspace:*",
+    "@provex/config": "workspace:*",
+    "@provex/platform-contracts": "workspace:*",
+    "@provex/core": "workspace:*",
+    "@provex/eval": "workspace:*",
+    "@provex/messages": "workspace:*",
+    "@provex/secrets": "workspace:*",
+    "@provex/telemetry": "workspace:*",
+    "@provex/workflow-client": "workspace:*",
+    "@temporalio/activity": "1.25.0",
+    "@temporalio/client": "1.25.0",
+    "@temporalio/worker": "1.25.0",
+    "@temporalio/workflow": "1.25.0",
+    "zod": "4.6.6"
+  },
+  "bin": {
+    "sdlc-worker": "dist/main.js"
+  }
+}

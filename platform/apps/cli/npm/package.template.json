@@ -1,0 +1,25 @@
+{
+  "name": "@hoanghainh/governed-adlc",
+  "version": "0.0.0",
+  "description": "The adlc command of governed-adlc-fw: intents, gates G1–G8, escalations, evidence and cost through the platform's API. Formerly agentic-sdlc-cli.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/hoanghainh1188/governed-adlc-fw/blob/main/platform/USER-GUIDE.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hoanghainh1188/governed-adlc-fw.git",
+    "directory": "platform/apps/cli"
+  },
+  "bugs": "https://github.com/hoanghainh1188/governed-adlc-fw/issues",
+  "keywords": ["agentic", "adlc", "sdlc", "ai-agents", "governance", "cli"],
+  "bin": {
+    "adlc": "bin/adlc.cjs"
+  },
+  "files": ["bin/adlc.cjs", "defaults/project-config.default.yaml", "THIRD-PARTY-NOTICES"],
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

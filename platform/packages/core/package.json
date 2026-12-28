@@ -1,0 +1,23 @@
+{
+  "name": "@provex/core",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Core modules: registry, gate engine, escalation, cost, evidence, audit, tenancy. See design/D-03 section 5.2.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/config": "workspace:*",
+    "@provex/platform-contracts": "workspace:*",
+    "@provex/eval": "workspace:*",
+    "@provex/messages": "workspace:*",
+    "kysely": "0.29.6",
+    "pg": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}
