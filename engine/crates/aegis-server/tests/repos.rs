@@ -34,25 +34,63 @@ struct Seen {
     image: Option<String>,
 }
 
+/// Longest wait for the expected jobs to run at once. Only a failing test
+/// waits this long; below the 20 s `run_all` allows.
+const OVERLAP_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// Resolves each job's configuration as the real runner does, records it,
-/// and holds the job a while so that limits show.
+/// and holds the first jobs until `expected_at_once` of them run together,
+/// so that neither the overlap nor a job over a limit depends on how fast
+/// jobs are claimed.
 struct Resolving {
+    store: Store,
     configs: RepoConfigs,
     seen: Mutex<HashMap<String, Seen>>,
     running: Mutex<HashMap<RepoId, (u32, u32)>>,
     at_once: AtomicU32,
     most_at_once: AtomicU32,
+    expected_at_once: u32,
+    /// Fired once `expected_at_once` jobs ran together, or the wait for them
+    /// timed out. Never reset: the jobs after that cannot all overlap.
+    overlapped: CancellationToken,
+    /// The repos of the jobs running while the first ones were held, once
+    /// no other could be claimed.
+    held: Mutex<Vec<RepoId>>,
 }
 
 impl Resolving {
-    fn new(configs: RepoConfigs) -> Self {
+    fn new(store: &Store, modes: Modes, expected_at_once: u32) -> Self {
         Self {
-            configs,
+            store: store.clone(),
+            configs: RepoConfigs::new(modes, store.clone()),
             seen: Mutex::default(),
             running: Mutex::default(),
             at_once: AtomicU32::new(0),
             most_at_once: AtomicU32::new(0),
+            expected_at_once,
+            overlapped: CancellationToken::new(),
+            held: Mutex::default(),
         }
+    }
+
+    /// Claims as another worker with room would, then records every job
+    /// running: more than the limits allow if either worker got one.
+    async fn record_held(&self) {
+        self.store
+            .claim_job("probe", Duration::from_secs(5), 8)
+            .await
+            .unwrap();
+        let jobs = self
+            .store
+            .list_jobs(&JobFilter::default(), Page::first(100))
+            .await
+            .unwrap()
+            .items;
+        *self.held.lock().unwrap() = jobs
+            .iter()
+            .filter(|j| j.status == JobStatus::Running)
+            .map(|j| j.repo_id)
+            .collect();
     }
 
     fn most_of(&self, repo: RepoId) -> u32 {
@@ -87,6 +125,18 @@ impl JobRunner for Resolving {
         }
         let now = self.at_once.fetch_add(1, Ordering::SeqCst) + 1;
         self.most_at_once.fetch_max(now, Ordering::SeqCst);
+        if now == self.expected_at_once && !self.overlapped.is_cancelled() {
+            self.record_held().await;
+            self.overlapped.cancel();
+        }
+        // On a timeout the assertions on the overlap say what was missing.
+        if tokio::time::timeout(OVERLAP_TIMEOUT, self.overlapped.cancelled())
+            .await
+            .is_err()
+        {
+            self.overlapped.cancel();
+        }
+        // The later jobs are held a little too, for `most_of` to count.
         tokio::time::sleep(Duration::from_millis(150)).await;
         self.at_once.fetch_sub(1, Ordering::SeqCst);
         self.running.lock().unwrap().get_mut(&repo).unwrap().0 -= 1;
@@ -221,7 +271,8 @@ async fn two_repos_run_side_by_side_each_with_its_own_configuration_and_limit() 
         job(s, internal.id, &format!("me/scrapy#{n}")).await;
         job(s, customer.id, &format!("me/app#{n}")).await;
     }
-    let runner = Arc::new(Resolving::new(RepoConfigs::new(modes, s.clone())));
+    // Both repos at their limits: 3 of scrapy and 1 of app.jp.
+    let runner = Arc::new(Resolving::new(s, modes, 3 + 1));
     let jobs = run_all(s, &runner).await;
 
     assert!(
@@ -244,9 +295,11 @@ async fn two_repos_run_side_by_side_each_with_its_own_configuration_and_limit() 
     }
     // Each repo within its own limit, and both at once.
     assert_eq!(runner.most_of(customer.id), 1);
-    let poc_most = runner.most_of(internal.id);
-    assert!((2..=3).contains(&poc_most), "scrapy ran {poc_most} at once");
-    assert!(runner.most_at_once.load(Ordering::SeqCst) > poc_most);
+    assert_eq!(runner.most_of(internal.id), 3);
+    assert_eq!(runner.most_at_once.load(Ordering::SeqCst), 3 + 1);
+    let held = runner.held.lock().unwrap().clone();
+    let held_of = |repo: RepoId| held.iter().filter(|r| **r == repo).count();
+    assert_eq!((held_of(internal.id), held_of(customer.id)), (3, 1));
     db.drop().await;
 }
 
@@ -281,7 +334,7 @@ async fn a_job_of_a_repo_whose_mode_is_not_configured_stops_with_the_reason() {
         .unwrap();
     job(s, orphan.id, "me/app#1").await;
     job(s, broken.id, "me/broken#1").await;
-    let runner = Arc::new(Resolving::new(RepoConfigs::new(modes(false), s.clone())));
+    let runner = Arc::new(Resolving::new(s, modes(false), 1));
     let jobs = run_all(s, &runner).await;
 
     for j in &jobs {
