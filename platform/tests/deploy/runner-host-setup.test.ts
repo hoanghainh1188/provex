@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { repoRoot } from '../workspace/helpers';
 
@@ -55,6 +55,41 @@ const CHANGES = [
   'networkctl',
   'tee',
 ];
+/**
+ * The stubs: name → what it does (sh). `D` is the simulated host's folder, `S` its state folder,
+ * `R` its root folder.
+ */
+const STUBS: Record<string, string> = {
+  id: '[ "$1" = -u ] && echo "${FAKE_UID:-0}" || echo root',
+  getent: `[ "$2" = sdlc-runner ] && echo "sdlc-runner:x:${UID}:${UID}::$D/home:/bin/bash" || exit 2`,
+  // sudo -u <user> -H <command> and sudo <command>: run the command as this test's user.
+  sudo: '[ "$1" = -u ] && shift 3\nexec "$@"',
+  usermod:
+    'mkdir -p "$R/etc"; echo "$5:200000:65536" >>"$R/etc/subuid"; echo "$5:200000:65536" >>"$R/etc/subgid"',
+  apparmor_parser: '',
+  systemctl: `case "$*" in
+  "is-active --quiet systemd-networkd") [ -e "$S/networkd-off" ] && exit 1 ;;
+  "start user@${UID}.service")
+    mkdir -p "$R/run/user/${UID}" "$R/sys/fs/cgroup/user.slice/user-${UID}.slice/user@${UID}.service"
+    touch "$R/run/user/${UID}/bus"
+    echo "cpuset cpu io memory pids" >"$R/sys/fs/cgroup/user.slice/user-${UID}.slice/user@${UID}.service/cgroup.controllers" ;;
+esac`,
+  loginctl: 'mkdir -p "$R/var/lib/systemd/linger"; touch "$R/var/lib/systemd/linger/$2"',
+  'dockerd-rootless-setuptool.sh': 'touch "$S/engine"',
+  docker: `case "$*" in
+  *Plugins.Authorization*) [ -e "$S/authz" ] && echo '["sdlc-authz"]' || echo null ;;
+  *SecurityOptions*) echo "[name=seccomp name=rootless name=cgroupns] cgroup=2 driver=systemd version=28.5.1" ;;
+  "volume ls"*) [ -e "$S/volumes" ] && cat "$S/volumes" ;;
+  info) [ -e "$S/engine" ] || exit 1 ;;
+esac`,
+  ip: `[ -e "$S/link" ] && echo "7: sdlc-link    inet ${LINK}/32 scope global sdlc-link\\       valid_lft forever"`,
+  networkctl: 'touch "$S/link"',
+  rootlesskit: '',
+  dockerd: '',
+  newuidmap: '',
+  newgidmap: '',
+  node: '',
+};
 
 interface Host {
   dir: string;
@@ -71,6 +106,21 @@ afterEach(() => {
   for (const dir of hosts.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// One executable for every stub of every host; each host links to it by the stub's name. macOS
+// takes about 0.3 s to start a new executable file for the first time, so a file per stub and
+// host made each test take seconds (#58).
+let shared: { dir: string; stub: string; tools: Map<string, string> };
+beforeAll(() => {
+  const tools = new Map(TOOLS.map((tool) => [tool, which(tool)]));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'v18-stub-'));
+  const stub = path.join(dir, 'stub');
+  shared = { dir, stub, tools };
+  write(stub, stubScript(), 0o755);
+});
+afterAll(() => {
+  fs.rmSync(shared.dir, { recursive: true, force: true });
+});
+
 function write(file: string, text: string, mode = 0o644): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text, { mode });
@@ -83,13 +133,23 @@ function which(tool: string): string {
   return found;
 }
 
-/** A stub: records its name and arguments, then runs `body` (sh). */
-function stub(h: Host, name: string, body = ''): void {
-  write(
-    path.join(h.bin, name),
-    `#!/bin/sh\necho "${name} $*" >>"${h.log}"\nS="${h.state}"\nR="${h.host}"\n${body}\nexit 0\n`,
-    0o755,
-  );
+/** Started as <host>/bin/<name>: records the name and arguments, then runs the stub's body. */
+function stubScript(): string {
+  const bodies = Object.entries(STUBS).map(([name, body]) => `${name})\n${body}\n;;`);
+  return [
+    '#!/bin/sh',
+    'N="${0##*/}"',
+    'D="${0%/bin/*}"',
+    'echo "$N $*" >>"$D/calls.log"',
+    'S="$D/state"',
+    'R="$D/root"',
+    'case "$N" in',
+    ...bodies,
+    '*) echo "no stub $N" >&2; exit 127 ;;',
+    'esac',
+    'exit 0',
+    '',
+  ].join('\n');
 }
 
 function makeHost(options: { apparmor?: boolean } = {}): Host {
@@ -107,7 +167,8 @@ function makeHost(options: { apparmor?: boolean } = {}): Host {
   fs.mkdirSync(h.state, { recursive: true });
   fs.mkdirSync(h.bin, { recursive: true });
   fs.writeFileSync(h.log, '');
-  for (const tool of TOOLS) fs.symlinkSync(which(tool), path.join(h.bin, tool));
+  for (const [tool, file] of shared.tools) fs.symlinkSync(file, path.join(h.bin, tool));
+  for (const name of Object.keys(STUBS)) fs.symlinkSync(shared.stub, path.join(h.bin, name));
   // The checkout: the scripts under test, the .env template, a built AuthZ plugin.
   const deploy = path.join(h.repo, 'platform/deploy');
   for (const file of ['runner-host-setup.sh', 'rootless-engine.sh', 'runner-host.sh'])
@@ -125,51 +186,6 @@ function makeHost(options: { apparmor?: boolean } = {}): Host {
   write(path.join(h.host, 'usr/lib/systemd/user/dbus.socket'), '');
   if (options.apparmor !== false)
     write(path.join(h.host, 'proc/sys/kernel/apparmor_restrict_unprivileged_userns'), '1\n');
-
-  stub(h, 'id', '[ "$1" = -u ] && echo "${FAKE_UID:-0}" || echo root');
-  stub(
-    h,
-    'getent',
-    `[ "$2" = sdlc-runner ] && echo "sdlc-runner:x:${UID}:${UID}::${dir}/home:/bin/bash" || exit 2`,
-  );
-  // sudo -u <user> -H <command> and sudo <command>: run the command as this test's user.
-  stub(h, 'sudo', '[ "$1" = -u ] && shift 3\nexec "$@"');
-  stub(
-    h,
-    'usermod',
-    'mkdir -p "$R/etc"; echo "$5:200000:65536" >>"$R/etc/subuid"; echo "$5:200000:65536" >>"$R/etc/subgid"',
-  );
-  stub(h, 'apparmor_parser');
-  stub(
-    h,
-    'systemctl',
-    `case "$*" in
-  "is-active --quiet systemd-networkd") [ -e "$S/networkd-off" ] && exit 1 ;;
-  "start user@${UID}.service")
-    mkdir -p "$R/run/user/${UID}" "$R/sys/fs/cgroup/user.slice/user-${UID}.slice/user@${UID}.service"
-    touch "$R/run/user/${UID}/bus"
-    echo "cpuset cpu io memory pids" >"$R/sys/fs/cgroup/user.slice/user-${UID}.slice/user@${UID}.service/cgroup.controllers" ;;
-esac`,
-  );
-  stub(h, 'loginctl', 'mkdir -p "$R/var/lib/systemd/linger"; touch "$R/var/lib/systemd/linger/$2"');
-  stub(h, 'dockerd-rootless-setuptool.sh', 'touch "$S/engine"');
-  stub(
-    h,
-    'docker',
-    `case "$*" in
-  *Plugins.Authorization*) [ -e "$S/authz" ] && echo '["sdlc-authz"]' || echo null ;;
-  *SecurityOptions*) echo "[name=seccomp name=rootless name=cgroupns] cgroup=2 driver=systemd version=28.5.1" ;;
-  "volume ls"*) [ -e "$S/volumes" ] && cat "$S/volumes" ;;
-  info) [ -e "$S/engine" ] || exit 1 ;;
-esac`,
-  );
-  stub(
-    h,
-    'ip',
-    `[ -e "$S/link" ] && echo "7: sdlc-link    inet ${LINK}/32 scope global sdlc-link\\       valid_lft forever"`,
-  );
-  stub(h, 'networkctl', 'touch "$S/link"');
-  for (const name of ['rootlesskit', 'dockerd', 'newuidmap', 'newgidmap', 'node']) stub(h, name);
   return h;
 }
 
