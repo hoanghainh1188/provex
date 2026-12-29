@@ -32,6 +32,12 @@ AEGIS_TEST_DATABASE_URL=postgres://postgres:aegis@localhost:5432/postgres just c
 [`platform/GETTING-STARTED.md`](platform/GETTING-STARTED.md#start-the-local-trial). The guides of the
 platform are listed in [`platform/README.md`](platform/README.md).
 
+## Try the engine
+
+`scripts/trial/up.sh` runs the engine on its own (`standalone`), from a labeled issue to an opened pull
+request on a mock GitHub. It needs Ollama or a Claude API key. Steps:
+[`engine/docs/local-trial.md`](engine/docs/local-trial.md).
+
 ## Frozen areas
 
 Some parts of the two source projects are frozen: bug fixes and security patches only, no new

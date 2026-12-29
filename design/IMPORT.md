@@ -14,7 +14,7 @@ imported area records its source commit here.
 | `design/ADR-E*` | aegis-code `docs/adr/` | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | Mapping: [ADR numbers](#adr-numbers) |
 | `design/`: `ADR-M*`, `D-*` and the rest | governed-adlc-fw `design/` | [`607eaf8`](https://github.com/hoanghainh1188/governed-adlc-fw/commit/607eaf805051e49f4103a18478e79f2c29e1b0f1) (tag `provex-import-m0`) | #4 | All file names kept: code and ADRs cite them |
 | `deploy/presets/` | aegis-code `deploy/presets/` | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | The engine's tests load every preset |
-| `deploy/` (rest) | both | | | aegis-code: #30. governed-adlc-fw: stays in `platform/deploy/` with #4, for the same reason as `platform/eval/` |
+| `deploy/` (rest) | both | | | aegis-code: #9 decides. governed-adlc-fw: stays in `platform/deploy/` with #4, for the same reason as `platform/eval/` |
 | `eval/` | aegis-code `eval/` | [`8062927`](https://github.com/hoanghainh1188/aegis-code/commit/80629273dba2afde07c74c56c894c0fcc380a475) (tag `v0.20.1`) | #5 | Upstream issue text: [Third-party material](#third-party-material) |
 | `eval/` (rest) | governed-adlc-fw `platform/eval/` | | | Stays in `platform/eval/` with #4: a workspace package that its tests and scripts read by path |
 
@@ -30,25 +30,45 @@ shows the two apart.
 |---|---|---|
 | `engine/crates/`, `config/`, `policies/`, `profiles/`, `prompts/`, `docker/`, `tests/`, `docs/runbook/` (all under `engine/`) | the same path without `engine/` | The crates embed or test these files by a path relative to their own; error messages name the runbooks |
 | `engine/scripts/check-test-targets.sh` | `scripts/` | Every integration test file is compiled |
+| `scripts/trial/` (#30) | the same | The local trial of the engine in `standalone`. Not under `engine/`, because its mock GitHub is TypeScript |
+| `engine/docs/local-trial.md` (#30) | `docs/` | The walkthrough of the trial, next to the runbooks it links to |
 | `.sqlx/` | `.sqlx/` | sqlx reads its query cache from the workspace root |
 | `Cargo.toml`, `Cargo.lock`, `deny.toml` | the same | Merged. aegis-code's locked versions win, so the engine runs on what it was tested with: 30 of the 112 packages provex had locked moved down to them (for example tokio 1.55.0 → 1.53.3). Only `regex`, `regex-automata`, `regex-syntax`, `toml_datetime` and `toml_parser` moved up a patch version, which provex needs |
 
 - Crate versions are the workspace's `0.0.0` until the first release (#9), not aegis-code's 0.20.1.
 - `#N` in an imported file is an issue of aegis-code. `ADR 00NN` in code and comments is ADR-ENN.
 - In an imported comment or runbook, `docs/...` (except `docs/runbook/`), `scripts/...` (except
-  `scripts/check-test-targets.sh`) and `deploy/...` (except `deploy/presets/`) are paths in aegis-code.
+  `scripts/check-test-targets.sh` and `scripts/trial/`) and `deploy/...` (except `deploy/presets/`) are paths in aegis-code.
 
 Not imported, still in aegis-code at the same tag:
 
 | What | Where it goes |
 |---|---|
 | `scripts/eval/*.py`, `scripts/{gate-bench,kpi-bench,gvisor,vector-bench}/` | Stays there: Python (ADR-C01 D2) and one-off measurements |
-| `scripts/trial/`, `docker/server/`, `deploy/` except the presets, `docs/local-trial.md` | #30 |
+| `docker/server/`, `deploy/` except the presets | #9 decides. This is the installation on a server, which pulls the released images of aegis-code; the local trial builds from source and uses none of it |
 | `docker/ci-runner/`, `scripts/release/`, `npm/`, `release-please` files | #9 decides |
-| CI jobs `helm`, `alerts`, `compose` | With `deploy/` |
+| CI jobs `helm`, `alerts`, `compose` | With `deploy/` (#9) |
 | CI job `deny` | #7. Until then only `just deny`, by hand. #7 also has to check `engine/policies/deny.toml`, which fails on this workspace as it is: provex's `typify` brings in `version-ranges` (MPL-2.0) |
 | CI jobs `coverage`, `sqlx-prepare`, `iac-images` | Not ported. Without `sqlx-prepare`, a migration that no longer matches `.sqlx/` is caught only if a test runs that query |
 | The rest of `docs/`, `assets/` | Links point to the tag |
+
+### Local trial
+
+From the same source commit as the engine, `8062927` (tag `v0.20.1`). What changed in
+`scripts/trial/` after the copy (#30):
+
+- `fake_github.py` is now TypeScript, `scripts/trial/fake-github/` (ADR-C01 D2). Node 24 runs it as it
+  is, so the trial needs no `pnpm install`. The answers are the same, except: a malformed request gets
+  400 or 404 instead of a dropped connection, a branch that was not pushed has an empty `sha`, and the
+  merge request page colors its diff.
+- The Python lines in `send-review.sh` and `send-gitlab-review.sh` are now Node.
+- `AEGIS_TRIAL_PG_PORT` chooses the port of PostgreSQL when 5433 is taken.
+- `up.sh` uses `engine/docker/go` and `engine/config/pricing.toml`, checks for Node 24, and publishes
+  PostgreSQL and the mock SSO on 127.0.0.1 only; before, other machines could reach them.
+- The image `python:3.12-alpine` stays: it runs `engine/docker/egress/egress.py` until #28.
+
+`pnpm check:trial` (part of `just check`) tests the mock and the paths in the scripts and the
+walkthrough. It does not run the trial, which needs Docker and a model.
 
 ### ADR numbers
 

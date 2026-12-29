@@ -10,10 +10,11 @@
     "pnpm": ">=10 <11"
   },
   "scripts": {
-    "check": "pnpm check:licenses && pnpm check:eval-issues && pnpm check:platform && pnpm -r --if-present run check",
+    "check": "pnpm check:licenses && pnpm check:eval-issues && pnpm check:trial && pnpm check:platform && pnpm -r --if-present run check",
     "check:contracts": "pnpm --filter @provex/contracts check",
     "check:licenses": "node --test scripts/check-licenses.test.mjs && node scripts/check-licenses.mjs",
     "check:eval-issues": "node --test scripts/fetch-eval-issues.test.mjs",
+    "check:trial": "tsc -p scripts/trial && node --test scripts/trial/*.test.mts scripts/trial/fake-github/*.test.mts",
     "eval:fetch": "node scripts/fetch-eval-issues.mjs",
     "check:platform": "pnpm build && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm cli:pack-check",
     "build": "tsc -b && pnpm --filter @provex/dashboard build",

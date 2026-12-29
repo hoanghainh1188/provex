@@ -77,6 +77,10 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'scripts/**'
+              # `pnpm check:trial` checks that what the trial uses and links to is there.
+              - 'engine/docs/**'
+              - 'engine/docker/go/**'
+              - 'engine/config/pricing.toml'
               - 'LICENSE'
               - 'NOTICE'
               - '**/package.json'
