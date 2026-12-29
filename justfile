@@ -4,9 +4,13 @@
 default:
     @just --list
 
-# What CI runs, except the pgvector recall tests and the scans of .github/workflows/scan.yml. Tests that miss a tool or database are skipped
+# What CI runs, except the pgvector recall tests and the security scans of .github/workflows/scan.yml. Tests that miss a tool or database are skipped
 # here and required in CI (see check-rust).
-check: check-ts check-rust check-parity
+check: check-links check-ts check-rust check-parity
+
+# Relative links and heading anchors of every Markdown file (ADR-C03). CI runs the same script.
+check-links:
+    scripts/check-links.sh
 
 check-ts:
     pnpm install --frozen-lockfile

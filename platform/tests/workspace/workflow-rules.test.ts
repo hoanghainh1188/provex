@@ -127,6 +127,19 @@ describe('security scans', () => {
     for (const name of others) expect(script).toContain(`needs.${name}.result`);
   });
 
+  it('the Markdown links are checked on every pull request, with the command of just check (#22)', () => {
+    // On every pull request: any file can be the target of a link, so no path filter is safe.
+    const step = scanSteps.find((s) => s.run?.includes('check-links'));
+    expect(step?.run).toBe('scripts/check-links.sh');
+    expect(step?.if).toBe('${{ !cancelled() }}');
+    const justfile = read('justfile');
+    expect(justfile).toMatch(/^check:.* check-links\b/m);
+    expect(justfile).toMatch(/^check-links:\n {4}scripts\/check-links\.sh$/m);
+    const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+    expect(scripts.check).toContain('pnpm check:links');
+    expect(scripts['check:links']).toBe('node --test scripts/check-links.test.mjs');
+  });
+
   it('the blocking thresholds are in the env of scan.yml only', () => {
     expect(scan.env).toMatchObject({
       PNPM_AUDIT_BLOCK_SEVERITY: 'high',

@@ -1,4 +1,5 @@
-# Security scans: secrets, dependencies, configuration, code and the workflows themselves.
+# Security scans: secrets, dependencies, configuration, code and the workflows themselves. Also the
+# links in Markdown files.
 #
 # One job for all of them: GitHub bills every job rounded up to a whole minute. ci.yml calls it on
 # every pull request; the weekly run finds what was published since for the code on main.
@@ -32,7 +33,8 @@ env:
   SEMGREP_BLOCK_SEVERITY: ERROR
   SEMGREP_RULESETS: p/default p/github-actions
   # Pinned tools: version and SHA-256 of the linux x64 archive. Dependabot does not update these.
-  # Gitleaks is pinned in platform/deploy/scripts/gitleaks.sh, for the runner too.
+  # Gitleaks is pinned in platform/deploy/scripts/gitleaks.sh, for the runner too, and lychee in
+  # scripts/check-links.sh, for `just check` too.
   ACTIONLINT_VERSION: 1.7.12
   ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
   TRIVY_VERSION: 0.74.0
@@ -77,6 +79,12 @@ jobs:
           echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint"
+
+      # Not a security scan, but it belongs to every pull request too: any file can be the target of a
+      # link, so a path filter would miss a moved or deleted one (ADR-C03).
+      - name: Markdown links (lychee)
+        if: ${{ !cancelled() }}
+        run: scripts/check-links.sh
 
       # Advisories, licenses, bans and sources of the Rust workspace (deny.toml).
       - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11

@@ -18,6 +18,9 @@ pnpm install
 just check
 ```
 
+The first run downloads a pinned [lychee](https://lychee.cli.rs/), which checks the links in the Markdown
+files (`just check-links` runs only that).
+
 Tests of the engine that need a missing tool, Docker image or database skip themselves; CI runs the
 ones for the language profiles and PostgreSQL always. To run the database tests locally:
 
