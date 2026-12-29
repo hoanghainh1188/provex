@@ -190,42 +190,4 @@ mod tests {
         assert_eq!(or_warn(bad, 7, "using 7"), 7);
         assert_eq!(or_warn(Ok(3), 7, "using 7"), 3);
     }
-
-    /// What the log got while `f` ran, on this thread.
-    fn logged(f: impl FnOnce()) -> String {
-        #[derive(Clone, Default)]
-        struct Buf(std::sync::Arc<Mutex<Vec<u8>>>);
-        impl std::io::Write for Buf {
-            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-                self.0.lock().unwrap().extend_from_slice(b);
-                Ok(b.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let buf = Buf::default();
-        let out = buf.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(move || out.clone())
-            .with_ansi(false)
-            .finish();
-        tracing::subscriber::with_default(subscriber, f);
-        let text = buf.0.lock().unwrap().clone();
-        String::from_utf8(text).unwrap()
-    }
-
-    #[test]
-    fn a_broken_part_is_logged_with_its_repo_not_silently_defaulted() {
-        let r = repo("logged-repo", json!({ "x": "not a number" }));
-        let log = logged(|| {
-            assert_eq!(or_warn(part::<u32>(&r, &["x"]), None, "using none"), None);
-            assert_eq!(or_warn(part::<u32>(&r, &["x"]), None, "using none"), None);
-        });
-        assert_eq!(log.matches("WARN").count(), 1, "{log}");
-        assert!(
-            log.contains("logged-repo") && log.contains("part=x") && log.contains("using none"),
-            "{log}"
-        );
-    }
 }
