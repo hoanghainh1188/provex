@@ -70,6 +70,9 @@ the engine accepts 6 only, and refuses others with `schema_unsupported`.
 
 - No floating point anywhere. Money is a decimal string.
 - Signed bytes = RFC 8785 (JCS) canonical JSON of the contract; signature from OpenBao Transit.
+- The envelope is written as canonical JSON too, so the bytes of its `contract` field are the signed
+  bytes. The engine checks the signature over those bytes as they stand and refuses any other
+  spelling as `bad_signature` (ADR-C04 D2).
 - A Run Event payload holds only IDs, codes, hashes, versions, counts and USD decimals. Never free
   text, personal data, paths, code, prompts or logs. Run events are evidence and cannot be erased.
 

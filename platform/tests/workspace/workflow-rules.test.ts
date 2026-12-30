@@ -207,7 +207,9 @@ describe('a pull request that only changes contracts/', () => {
     const runs = ci.jobs.parity?.steps?.map((s) => s.run) ?? [];
     expect(runs).toContain('pnpm check:contracts');
     expect(runs).toContain('pnpm --filter @provex/contracts check:parity');
-    expect(runs).toContain('cargo test --locked -p provex-contract -p provex-contract-codegen');
+    expect(runs).toContain(
+      'cargo test --locked -p provex-contract -p provex-contract-codegen -p provex-governed',
+    );
   });
 
   it('no platform package or file uses the contracts yet; when one does, ts must run again', () => {

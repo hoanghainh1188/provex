@@ -18,7 +18,7 @@ use std::process::{Command, Stdio};
 
 use aegis_ledger::{CHECKPOINT_VERSION, Checkpoint, IssueId, LedgerStore};
 use aegis_orchestrator::Session;
-use aegis_router::RouterState;
+use aegis_router::{RouterState, ToolRepeats};
 use serde::{Deserialize, Serialize};
 
 use super::env::ExecutionEnv;
@@ -34,6 +34,9 @@ pub(crate) struct DriveState {
     pub first_expert_call: bool,
     pub impact_checks: usize,
     pub known_functions: BTreeSet<String>,
+    /// The job's tool calls, for the Run Contract's loop threshold.
+    #[serde(default)]
+    pub repeats: ToolRepeats,
     /// The router moved to Expert within a loop that a crash cut short:
     /// its reason, for the ledger, which had not been told.
     #[serde(default)]
@@ -360,6 +363,7 @@ mod tests {
             first_expert_call: false,
             impact_checks: 0,
             known_functions: BTreeSet::new(),
+            repeats: ToolRepeats::default(),
             pending_escalation: None,
         };
         let keep = |base: &str, version: u32, turn: u32| Checkpoint {

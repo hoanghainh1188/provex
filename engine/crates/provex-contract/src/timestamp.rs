@@ -6,7 +6,7 @@ use crate::generated::Timestamp;
 ///
 /// The type already guarantees the format, so only the ranges are left to check. A leap second
 /// or hour 24 is refused, as in `contracts/src/invariants.mjs`.
-pub(crate) fn epoch_millis(timestamp: &Timestamp) -> Option<i64> {
+pub fn epoch_millis(timestamp: &Timestamp) -> Option<i64> {
     let text = timestamp.as_str();
     let number = |from: usize, to: usize| text.get(from..to)?.parse::<i64>().ok();
     let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);

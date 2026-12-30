@@ -28,6 +28,7 @@ use aegis_orchestrator::{
 };
 use aegis_pr::ChangeNote;
 use aegis_provider::{CacheTtl, Message, ModelProvider, ProviderConfig, ToolDefinition};
+use aegis_router::{JobLimits, ToolRepeats};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -791,10 +792,22 @@ impl<T: ToolExecutor + Sync> ToolExecutor for ConflictTools<T> {
     }
 }
 
+/// The calls of a conflict pass: its own cap, and with a Run Contract no more
+/// than the job, which made `used` calls, has left (ADR-C04 D5).
+fn pass_calls(own_cap: usize, contract: Option<JobLimits>, used: u32) -> usize {
+    contract.map_or(own_cap, |limits| {
+        let left = limits.budget.max_model_calls.saturating_sub(used);
+        own_cap.min(usize::try_from(left).unwrap_or(usize::MAX))
+    })
+}
+
 /// Enforces the dedicated conflict-resolution model-call cap, job cost
 /// budget, and cancellation token (#701).
+/// With a Run Contract also its loop threshold, counted within the pass: the
+/// pass is a session of its own.
 struct ConflictStopCheck {
     max_calls: usize,
+    loop_threshold: Option<u32>,
     cancel: CancellationToken,
     prices: Arc<PriceTable>,
     regional: bool,
@@ -812,6 +825,10 @@ impl StopCheck for ConflictStopCheck {
                 "reached conflict resolution limit of {} model calls",
                 self.max_calls
             ));
+        }
+        let repeats = ToolRepeats::default().after(turns).longest();
+        if self.loop_threshold.is_some_and(|limit| repeats > limit) {
+            return Some(format!("the same tool call came {repeats} times in a row"));
         }
         let added: f64 = turns
             .iter()
@@ -1017,13 +1034,19 @@ where
         Message::user_text(prompt),
         ttl,
     );
+    let limits = cfg.budget_limits(&platform.profiles)?;
     let stop = ConflictStopCheck {
-        max_calls: ctx.max_calls,
+        max_calls: pass_calls(
+            ctx.max_calls,
+            cfg.contract_limits,
+            ledger.record().model_calls,
+        ),
+        loop_threshold: cfg.contract_limits.map(|l| l.loop_threshold),
         cancel: cancel.clone(),
         prices: Arc::new(platform.prices.clone()),
         regional,
         spent_usd: ledger.record().cost_usd,
-        max_cost_usd: cfg.budget.max_cost_usd,
+        max_cost_usd: limits.max_cost_usd,
     };
     let tier = Tier::Core;
     let model = model_spec(cfg, tier);
@@ -1253,6 +1276,53 @@ fn head(tree: &Path) -> Result<String, LifecycleError> {
 mod tests {
     use super::*;
     use crate::{FeatureDeliveryMode, PlannedSubJob};
+
+    #[test]
+    fn a_conflict_pass_keeps_to_the_run_contract() {
+        let contract = Some(JobLimits {
+            budget: aegis_router::BudgetLimits {
+                max_cost_usd: 1.0,
+                max_model_calls: 12,
+            },
+            max_duration: std::time::Duration::from_secs(60),
+            loop_threshold: 2,
+        });
+        assert_eq!(pass_calls(10, None, 40), 10);
+        assert_eq!(pass_calls(10, contract, 1), 10);
+        assert_eq!(pass_calls(10, contract, 9), 3);
+        assert_eq!(pass_calls(10, contract, 13), 0);
+
+        let turn = TurnRecord {
+            model: "core".into(),
+            usage: aegis_provider::Usage::default(),
+            stop_reason: None,
+            attempts: 1,
+            tool_calls: vec![aegis_orchestrator::ToolCallRecord {
+                name: "read_file".into(),
+                is_error: false,
+                target: None,
+                input_sha256: [0; 32],
+            }],
+        };
+        let prices = PriceTable::from_toml(
+            "regional_surcharge = 0.1\n[cache_write_multiplier]\n5m = 1.0\n1h = 1.0\n\
+             [models.core]\ninput = 0.1\noutput = 0.5\ncache_read_multiplier = 0.1\n",
+        )
+        .unwrap();
+        let check = |loop_threshold| ConflictStopCheck {
+            max_calls: 10,
+            loop_threshold,
+            cancel: CancellationToken::new(),
+            prices: Arc::new(prices.clone()),
+            regional: false,
+            spent_usd: 0.0,
+            max_cost_usd: 1.0,
+        };
+        let turns = vec![turn; 3];
+        assert_eq!(check(Some(2)).check(&turns[..2]), None);
+        assert!(check(Some(2)).check(&turns).is_some());
+        assert_eq!(check(None).check(&turns), None);
+    }
 
     #[test]
     fn only_an_agent_branch_is_an_integration_branch() {

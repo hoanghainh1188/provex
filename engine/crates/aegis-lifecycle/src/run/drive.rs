@@ -1,7 +1,7 @@
 //! The Core/Expert loop: model turns, the final answer checked, gate runs
 //! between attempts, escalation or stop.
 
-use aegis_router::{BudgetLimits, EscalationRules};
+use aegis_router::{BudgetLimits, EscalationRules, ToolRepeats};
 
 use super::*;
 
@@ -143,6 +143,7 @@ where
             dearest_call_usd: self.dearest_call_usd,
             first_expert_call: self.base.first_expert_call || pending_escalation.is_some(),
             pending_escalation,
+            repeats: self.base.repeats.after(turns),
             ..self.base.clone()
         };
         let turn_no = self.ledger.record().model_calls;
@@ -181,6 +182,7 @@ struct LoopState {
     first_expert_call: bool,
     impact_checks: usize,
     known_functions: BTreeSet<String>,
+    repeats: ToolRepeats,
 }
 
 impl LoopState {
@@ -193,6 +195,7 @@ impl LoopState {
             first_expert_call: false,
             impact_checks: 0,
             known_functions: BTreeSet::new(),
+            repeats: ToolRepeats::default(),
         }
     }
 
@@ -212,6 +215,7 @@ impl LoopState {
             first_expert_call: state.first_expert_call,
             impact_checks: state.impact_checks,
             known_functions: state.known_functions,
+            repeats: state.repeats,
         };
         (loop_state, reread)
     }
@@ -226,6 +230,7 @@ impl LoopState {
             first_expert_call: self.first_expert_call,
             impact_checks: self.impact_checks,
             known_functions: self.known_functions.clone(),
+            repeats: self.repeats.clone(),
             pending_escalation: None,
         }
     }
@@ -283,6 +288,7 @@ fn stopped(halt: Option<Halt>, reason: String) -> Result<Halt, Box<Ending>> {
     let ending = match halt {
         Some(Halt::Cancelled) => Ending::stop(Outcome::StoppedSteps, "cancelled"),
         Some(Halt::Budget(stop)) => Ending::stop(stop.outcome(), stop.to_string()),
+        Some(Halt::Repeating { .. }) => Ending::stop(Outcome::StoppedSteps, reason),
         Some(halt) => return Ok(halt),
         None => Ending::stop(Outcome::StoppedSteps, reason),
     };
@@ -456,6 +462,12 @@ where
         let router = self.state.router;
         let check = JobCheck::new(budget, router, self.job.cancel.clone())
             .with_impact_checks(self.state.impact_checks);
+        let check = match platform.config.contract_limits {
+            Some(limits) => {
+                check.with_loop_limit(limits.loop_threshold, self.state.repeats.clone())
+            }
+            None => check,
+        };
         let seen = self.state.session.messages().len();
         let model = model_spec(&platform.config, tier);
         let prior_calls = check.budget.model_calls(&[]);
@@ -496,6 +508,7 @@ where
             }
         }
         self.state.router = after_edits;
+        self.state.repeats = self.state.repeats.after(&outcome.turns);
         self.state.session = outcome.session;
         let hidden = hidden_in_tool_results(&self.state.session.messages()[seen..]);
         ledger.secrets_redacted(hidden).await?;
@@ -541,7 +554,9 @@ where
                 }
             }
             Halt::CheckImpact => self.check_impact(ledger).await?,
-            Halt::Cancelled | Halt::Budget(_) => unreachable!("`stopped` ends the job on these"),
+            Halt::Cancelled | Halt::Budget(_) | Halt::Repeating { .. } => {
+                unreachable!("`stopped` ends the job on these")
+            }
         }
         Ok(Next::Again)
     }
@@ -558,7 +573,7 @@ where
             .limits
             .max_model_calls
             .saturating_sub(record.model_calls);
-        let usd_left = self.job.platform.config.budget.max_cost_usd - record.cost_usd;
+        let usd_left = self.limits.max_cost_usd - record.cost_usd;
         if !impact_room(calls_left, usd_left, self.state.dearest_call_usd) {
             // Not enough budget room to act on impact notes; stop checking.
             self.state.impact_checks = 2;

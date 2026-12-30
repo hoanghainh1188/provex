@@ -86,6 +86,11 @@ pub fn print_help() {
         RESET = style::RESET,
     );
     println!(
+        "  {DIM}# Check a signed Run Contract, running nothing yet:{RESET}\n  aegis-local run --mode governed --contract envelope.json --contract-keys keys.json\n",
+        DIM = style::DIM,
+        RESET = style::RESET,
+    );
+    println!(
         "  {DIM}# Run an eval set with dry-run replay (first `pnpm eval:fetch`):{RESET}\n  aegis-local eval --config config/poc.toml --set .workspace/eval/issues --replay --no-pr\n",
         DIM = style::DIM,
         RESET = style::RESET,

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use aegis_lang::{Language, ProfileOverrides, Profiles, RepoProfiles, check_dir};
 use aegis_provider::{EmbeddingConfig, ModelPolicy, ProviderConfig, ResidencyConfig};
-use aegis_router::{BudgetLimits, EscalationRules, ModelsConfig};
+use aegis_router::{BudgetLimits, EscalationRules, JobLimits, ModelsConfig};
 use serde::{Deserialize, Serialize};
 
 use crate::LifecycleError;
@@ -35,6 +35,11 @@ pub struct RunConfig {
     /// Incident & Domain Memory (#655): read by the server only.
     #[serde(default)]
     pub memory: MemorySection,
+    /// The limits of a signed Run Contract (ADR-C04 D5), set by the governed
+    /// mode, never read from a file: `[budget]` and the language profile's
+    /// call cap are then not used.
+    #[serde(skip)]
+    pub contract_limits: Option<JobLimits>,
 }
 
 /// `[memory]` of a run configuration or a mode.
@@ -977,10 +982,14 @@ pub(crate) fn residency_policy(
 }
 
 impl RunConfig {
-    /// The job's caps: `[budget]`, with the call cap of the repo's
-    /// language profile (its `language`, not a `[[repo.dirs]]` one) when
-    /// `[budget]` has none (#471).
+    /// The job's caps: the Run Contract's when it has one (ADR-C04 D5), else
+    /// `[budget]`, with the call cap of the repo's language profile (its
+    /// `language`, not a `[[repo.dirs]]` one) when `[budget]` has none
+    /// (#471).
     pub fn budget_limits(&self, builtin: &Profiles) -> Result<BudgetLimits, LifecycleError> {
+        if let Some(limits) = self.contract_limits {
+            return Ok(limits.budget);
+        }
         let profile = builtin.get(self.repo.language)?;
         Ok(self.budget.limits(profile.budget.max_model_calls))
     }
@@ -1731,6 +1740,22 @@ language = "helm""#,
         let limits = cfg("go", "").budget_limits(&profiles).unwrap();
         assert_eq!(limits.max_cost_usd, 4.0);
         assert_eq!(limits.max_model_calls, 40);
+
+        // A Run Contract's limits replace both, and no file can set them.
+        let budget = BudgetLimits {
+            max_cost_usd: 2.5,
+            max_model_calls: 60,
+        };
+        let mut governed = cfg("rust", "max_model_calls = 30\n");
+        governed.contract_limits = Some(JobLimits {
+            budget,
+            max_duration: std::time::Duration::from_secs(60),
+            loop_threshold: 5,
+        });
+        assert_eq!(governed.budget_limits(&profiles).unwrap(), budget);
+        let text = format!("{POC}\n[contract_limits]\nloop_threshold = 9\n");
+        let error = RunConfig::from_toml(&text).unwrap_err().to_string();
+        assert!(error.contains("contract_limits"), "{error}");
     }
 
     #[test]

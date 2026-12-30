@@ -47,7 +47,7 @@ jobs:
           - key: parity
             build: |
               cargo build --locked -p provex-contract --example verdicts
-              cargo test --locked -p provex-contract -p provex-contract-codegen --no-run
+              cargo test --locked -p provex-contract -p provex-contract-codegen -p provex-governed --no-run
     env:
       # Part of the cache key, as is every CARGO* and RUST* variable: same as in ci.yml.
       CARGO_INCREMENTAL: 0

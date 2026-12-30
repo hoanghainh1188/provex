@@ -5,11 +5,13 @@
 
 mod budget;
 mod classify;
+mod limits;
 mod models;
 mod rules;
 
 pub use budget::{BudgetCheck, BudgetLimits, BudgetStop, Spent};
 pub use classify::{Classification, ClassifyError, parse_classification};
+pub use limits::{JobLimits, ToolRepeats};
 pub use models::{ModelsConfig, TierModel};
 pub use rules::{
     Decision, EscalationReason, EscalationRules, Router, RouterState, Signal, StopReason,

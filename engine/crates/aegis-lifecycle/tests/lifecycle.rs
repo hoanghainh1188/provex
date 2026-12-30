@@ -11,6 +11,7 @@ use std::future::Future;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use aegis_lang::Profiles;
 use aegis_ledger::{
@@ -24,6 +25,7 @@ use aegis_lifecycle::{
 use aegis_provider::{
     ContentBlock, ModelProvider, ProviderError, Request, Response, Role, StopReason, Usage,
 };
+use aegis_router::{BudgetLimits, JobLimits};
 use aegis_store::ModeName;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -1580,6 +1582,133 @@ async fn the_call_budget_stops_the_job() {
         Some("reached 2 Core/Expert calls (limit 2)")
     );
     assert_eq!(report.model_calls, 2);
+}
+
+/// A configuration with the limits of a Run Contract (ADR-C04 D5). Its own
+/// `[budget]` allows no call and no cost, so a job that gets anywhere did
+/// not read it.
+fn governed(scratch: &Scratch, limits: JobLimits) -> RunConfig {
+    let mut config = config(scratch, "http://127.0.0.1:1", 0);
+    config.budget.max_cost_usd = 0.0;
+    config.contract_limits = Some(limits);
+    config
+}
+
+const WIDE: JobLimits = JobLimits {
+    budget: BudgetLimits {
+        max_cost_usd: 100.0,
+        max_model_calls: 100,
+    },
+    max_duration: Duration::from_secs(3600),
+    loop_threshold: 100,
+};
+
+fn searches(names: &[&str]) -> Vec<Vec<ContentBlock>> {
+    let calls = names.iter().enumerate();
+    calls
+        .map(|(n, name)| call(&format!("t{n}"), "search_symbol", json!({"name": name})))
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contracts_iterations_stop_the_job() {
+    let scratch = repo_with_bug();
+    let limits = JobLimits {
+        budget: BudgetLimits {
+            max_model_calls: 2,
+            ..WIDE.budget
+        },
+        ..WIDE
+    };
+    let model = Scripted::new(searches(&["Cart", "Priced"]), vec![]);
+    let p = platform(governed(&scratch, limits), model);
+
+    let report = run(&p, CancellationToken::new()).await;
+    assert_eq!(
+        report.reason.as_deref(),
+        Some("reached 2 Core/Expert calls (limit 2)")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contracts_budget_stops_the_job() {
+    let scratch = repo_with_bug();
+    let limits = JobLimits {
+        budget: BudgetLimits {
+            max_cost_usd: 1e-9,
+            ..WIDE.budget
+        },
+        ..WIDE
+    };
+    let p = platform(governed(&scratch, limits), Scripted::new(vec![], vec![]));
+
+    let report = run(&p, CancellationToken::new()).await;
+    assert_eq!(report.outcome, Outcome::StoppedBudget);
+    assert!(p.provider.requests_for("core").is_empty());
+}
+
+/// More than the threshold, over a reminder that starts a new loop.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_same_tool_call_again_and_again_stops_a_governed_job() {
+    let scratch = repo_with_bug();
+    let limits = JobLimits {
+        loop_threshold: 9,
+        ..WIDE
+    };
+    let model = Scripted::new(searches(&["Cart"; 10]), vec![]);
+    let p = platform(governed(&scratch, limits), model);
+
+    let report = run(&p, CancellationToken::new()).await;
+    assert_eq!(report.outcome, Outcome::StoppedSteps);
+    assert_eq!(
+        report.reason.as_deref(),
+        Some("the same tool call came 10 times in a row (limit 9)")
+    );
+    assert_eq!(
+        router_events(&p.store).await.len(),
+        1,
+        "reminded once, at 8 calls"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contracts_time_limit_stops_the_job_in_its_gate() {
+    if !tools_ready() {
+        return;
+    }
+    let scratch = repo_with_bug();
+    let started = scratch.0.join("gate-started");
+    let limits = JobLimits {
+        max_duration: Duration::from_secs(10),
+        ..WIDE
+    };
+    let mut config = governed(&scratch, limits);
+    let step = format!("touch '{}'; sleep 600", started.display());
+    let gate = config.repo.overrides["gate"].as_table_mut().unwrap();
+    gate.insert("format".into(), vec!["sh", "-c", &step].into());
+    let model = Scripted::new(vec![create_repro("t1"), fix("t2"), fixed_answer()], vec![]);
+    let p = platform(config, model);
+
+    let clock = Instant::now();
+    let report = run(&p, CancellationToken::new()).await;
+    assert_eq!(report.outcome, Outcome::StoppedSteps);
+    assert_eq!(
+        report.reason.as_deref(),
+        Some("reached the time limit of 10 s")
+    );
+    assert!(started.exists(), "the gate ran when the time was up");
+    assert!(clock.elapsed() < Duration::from_secs(120));
+}
+
+/// A person's cancel is still told apart from the time limit.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancelled_governed_job_says_cancelled() {
+    let scratch = repo_with_bug();
+    let p = platform(governed(&scratch, WIDE), Scripted::new(vec![], vec![]));
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    let report = run(&p, cancel).await;
+    assert_eq!(report.reason.as_deref(), Some("cancelled"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

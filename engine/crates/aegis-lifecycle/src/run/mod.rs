@@ -48,6 +48,7 @@ use crate::{IssueInput, LifecycleError, RunConfig};
 
 mod checkpoint;
 mod data_contract;
+mod deadline;
 mod deprecations;
 mod drive;
 mod env;
@@ -66,6 +67,7 @@ mod tofu;
 pub(crate) use tofu::machine_env as tofu_machine_env;
 mod tools;
 
+use deadline::Deadline;
 use drive::*;
 pub(crate) use drive::{hidden_in_tool_results, last_reply, model_spec, tool_calls};
 use env::{ExecutionEnv, JobEnv};
@@ -358,29 +360,31 @@ where
         )));
     }
 
+    let deadline = Deadline::start(&cancel, cfg.contract_limits.map(|l| l.max_duration));
+    let cancel = deadline.token();
     let prepared = match stage {
         Stage::Review(round) => {
-            review_and_work(&platform, &mut ledger, &issue, round, &cancel).await
+            review_and_work(&platform, &mut ledger, &issue, round, cancel).await
         }
         Stage::Revision(revision) => {
             crate::feature::revise(&platform, &mut ledger, &issue, &revision).await
         }
         Stage::Delivery(delivery) => {
-            crate::feature_integrate::deliver(&platform, &mut ledger, &issue, &delivery, &cancel)
+            crate::feature_integrate::deliver(&platform, &mut ledger, &issue, &delivery, cancel)
                 .await
         }
         Stage::Restack(restack) => {
-            crate::feature_restack::restack(&platform, &mut ledger, &issue, &restack, &cancel).await
+            crate::feature_restack::restack(&platform, &mut ledger, &issue, &restack, cancel).await
         }
         Stage::Shadow(shadow) => {
-            crate::shadow_publish::open(&platform, &mut ledger, &issue, &shadow, &cancel).await
+            crate::shadow_publish::open(&platform, &mut ledger, &issue, &shadow, cancel).await
         }
         Stage::SubJob(task) => {
-            sub_job_and_work(&platform, &mut ledger, &issue, *task, &cancel).await
+            sub_job_and_work(&platform, &mut ledger, &issue, *task, cancel).await
         }
-        Stage::Issue => prepare_and_work(&platform, &mut ledger, &issue, &cancel).await,
+        Stage::Issue => prepare_and_work(&platform, &mut ledger, &issue, cancel).await,
     };
-    let ending = match prepared {
+    let mut ending = match prepared {
         Ok(ending) => ending,
         // The ledger still gets an outcome, so the run is not left open.
         Err(e) => Ending::stop(
@@ -388,6 +392,9 @@ where
             format!("{}{e}", crate::PLATFORM_ERROR),
         ),
     };
+    if ending.outcome == Outcome::StoppedSteps {
+        ending.reason = deadline.explain(ending.reason);
+    }
 
     ledger
         .finished(ending.outcome, started.elapsed().as_secs_f64())

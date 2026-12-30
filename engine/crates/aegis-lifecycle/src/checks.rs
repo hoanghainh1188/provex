@@ -8,13 +8,21 @@ use std::sync::Mutex;
 
 use aegis_ledger::Tier;
 use aegis_orchestrator::{StopCheck, TurnRecord};
-use aegis_router::{BudgetCheck, BudgetStop, Decision, EscalationReason, Router, Signal};
+use aegis_router::{
+    BudgetCheck, BudgetStop, Decision, EscalationReason, Router, Signal, ToolRepeats,
+};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Halt {
     Cancelled,
     Budget(BudgetStop),
+    /// The same tool call came `times` in a row, more than the Run
+    /// Contract's `limit` (ADR-C04 D5).
+    Repeating {
+        times: u32,
+        limit: u32,
+    },
     Escalate(EscalationReason),
     /// Remind the agent to write and run its reproduction test, or to run
     /// it again after its test run in call `last_test`, then go on at the
@@ -77,6 +85,9 @@ pub struct JobCheck {
     pub router: Router,
     pub cancel: CancellationToken,
     impact_checks: usize,
+    /// The Run Contract's loop threshold, and the job's calls before this
+    /// loop.
+    loop_limit: Option<(u32, ToolRepeats)>,
     halt: Mutex<Option<Halt>>,
 }
 
@@ -87,12 +98,20 @@ impl JobCheck {
             router,
             cancel,
             impact_checks: 0,
+            loop_limit: None,
             halt: Mutex::new(None),
         }
     }
 
     pub fn with_impact_checks(mut self, impact_checks: usize) -> Self {
         self.impact_checks = impact_checks;
+        self
+    }
+
+    /// Stops the job once the same tool call came more than `threshold`
+    /// times in a row, counted on from `before`.
+    pub fn with_loop_limit(mut self, threshold: u32, before: ToolRepeats) -> Self {
+        self.loop_limit = Some((threshold, before));
         self
     }
 
@@ -107,6 +126,15 @@ impl JobCheck {
         }
         if let Some(stop) = self.budget.evaluate(turns) {
             return Some(Halt::Budget(stop));
+        }
+        if let Some((limit, before)) = &self.loop_limit {
+            let times = before.after(turns).longest();
+            if times > *limit {
+                return Some(Halt::Repeating {
+                    times,
+                    limit: *limit,
+                });
+            }
         }
         let prior = self.budget.model_calls(&[]);
         let (router, decision) = fold_tools(self.router, prior, turns);
@@ -150,6 +178,9 @@ impl StopCheck for JobCheck {
         let text = match &halt {
             Halt::Cancelled => "cancelled".to_owned(),
             Halt::Budget(stop) => stop.to_string(),
+            Halt::Repeating { times, limit } => {
+                format!("the same tool call came {times} times in a row (limit {limit})")
+            }
             Halt::Escalate(reason) => format!("escalating: {reason}"),
             Halt::RemindTest { calls, .. } => {
                 format!("reminding to run a test after {calls} calls")
@@ -183,6 +214,7 @@ mod tests {
                 name: name.into(),
                 target: target.map(str::to_owned),
                 is_error,
+                input_sha256: [0; 32],
             }],
         }
     }

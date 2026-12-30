@@ -689,6 +689,7 @@ impl Modes {
             sonar: settings.sonar,
             residency: mode.residency.clone(),
             memory: mode.memory.clone(),
+            contract_limits: None,
         }
         .check()
         .map_err(|e| match e {

@@ -65,7 +65,11 @@ dependencies = [
  "aegis-pr",
  "aegis-provider",
  "aegis-store",
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "provex-governed",
  "serde_json",
+ "serde_json_canonicalizer",
  "tokio",
  "tokio-util",
  "wiremock",
@@ -213,6 +217,8 @@ dependencies = [
  "rmcp",
  "serde",
  "serde_json",
+ "serde_json_canonicalizer",
+ "sha2 0.11.3",
  "thiserror 2.0.24",
  "tokio",
 ]
@@ -3518,6 +3524,20 @@ dependencies = [
  "serde_json",
  "syn 3.0.10",
  "typify",
+]
+
+[[package]]
+name = "provex-governed"
+version = "0.0.0"
+dependencies = [
+ "aegis-router",
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "provex-contract",
+ "serde",
+ "serde_json",
+ "serde_json_canonicalizer",
+ "thiserror 2.0.24",
 ]
 
 [[package]]

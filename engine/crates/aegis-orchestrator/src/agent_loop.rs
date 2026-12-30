@@ -12,6 +12,7 @@ use aegis_provider::{
     Usage,
 };
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::{ModelSpec, Session};
 
@@ -36,6 +37,17 @@ pub struct ToolCallRecord {
     pub is_error: bool,
     /// What the call looked at or changed, from its input (see `target`).
     pub target: Option<String>,
+    /// SHA-256 of the input as canonical JSON (RFC 8785), to tell the same
+    /// call made again.
+    pub input_sha256: [u8; 32],
+}
+
+/// The same input gives the same hash whatever the order of its keys.
+fn input_sha256(input: &Value) -> [u8; 32] {
+    // A `Value` always has a canonical form; its own text is a safe stand-in.
+    let canonical =
+        serde_json_canonicalizer::to_vec(input).unwrap_or_else(|_| input.to_string().into_bytes());
+    Sha256::digest(canonical).into()
 }
 
 /// Longest [`ToolCallRecord::target`], in characters.
@@ -463,6 +475,7 @@ where
             name: call.name.clone(),
             is_error: outcome.is_error,
             target: target(&call.input),
+            input_sha256: input_sha256(&call.input),
         });
         results.push(ContentBlock::ToolResult {
             tool_use_id: call.id.clone(),
@@ -513,6 +526,17 @@ mod tests {
         }
         let long = target(&json!({"text": "x".repeat(500)})).unwrap();
         assert_eq!(long.chars().count(), TARGET_MAX);
+    }
+
+    #[test]
+    fn the_same_input_has_the_same_hash_in_any_key_order() {
+        let parsed = |text: &str| input_sha256(&serde_json::from_str(text).unwrap());
+        let hash = parsed(r#"{"file": "a.py", "line": 1}"#);
+        assert_eq!(hash, parsed(r#"{"line":1,"file":"a.py"}"#));
+        assert_ne!(hash, parsed(r#"{"file": "a.py", "line": 2}"#));
+        // The target leaves the content out; the hash does not.
+        let write = |content: &str| input_sha256(&json!({"file": "a.py", "content": content}));
+        assert_ne!(write("a"), write("b"));
     }
 
     #[test]

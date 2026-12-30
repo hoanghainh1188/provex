@@ -14,7 +14,7 @@ use aegis_pr::GitHub;
 use aegis_provider::ProviderConfig;
 
 /// What `aegis-local review` was given.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct ReviewArgs {
     pub id: Option<String>,
     pub verdict: Option<String>,

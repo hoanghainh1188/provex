@@ -91,7 +91,7 @@ jobs:
               - '.github/CODEOWNERS'
               - '.github/dependabot.yml'
               - '.gitleaks.toml'
-            # Not contracts/**: the parity job tests the contract crates, in far less time.
+            # Not contracts/**: the parity job tests the crates that read the contracts, in far less time.
             rust:
               - 'engine/**'
               - 'eval/**'
@@ -318,7 +318,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:contracts
       - run: pnpm --filter @provex/contracts check:parity
-      - run: cargo test --locked -p provex-contract -p provex-contract-codegen
+      - run: cargo test --locked -p provex-contract -p provex-contract-codegen -p provex-governed
 
   ci-ok:
     if: always()

@@ -3,6 +3,7 @@
 //! ```text
 //! aegis-local run   --config config/poc.toml --issue scrapy/scrapy#6123
 //! aegis-local run   --config config/poc.toml --issue-file issue.md --id local-1
+//! aegis-local run   --mode governed --contract envelope.json --contract-keys keys.json
 //! aegis-local batch --config config/poc.toml --issues issues.txt
 //! aegis-local eval  --config config/poc.toml --set .workspace/eval/issues [--only scrapy-7604 …] [--no-pr]
 //! aegis-local eval  --config config/poc.toml --set .workspace/eval/issues --replay --no-pr
@@ -19,6 +20,10 @@
 //! `issues.txt` has one `owner/repo#number` per line (`#` comments allowed).
 //! The fork token is read from the variable named by `repo.fork.token_env`.
 //! Ctrl-C cancels the running issue; its ledger keeps what was spent.
+//!
+//! `--mode governed` takes the job from a signed Run Contract instead of an
+//! issue (ADR-C04). For now it checks the contract, prints the limits and
+//! ends: it runs nothing. `--mode standalone` is the default.
 //!
 //! `--replay` is the dry run of #104: no model, each issue's upstream fix
 //! written through the tools, runs `<id>-dry<n>` in their own ledger.
@@ -46,6 +51,7 @@ use aegis_provider::{ModelProvider, Provider};
 
 mod banner;
 mod check_repo;
+mod governed;
 mod inject;
 mod kpi;
 mod ledger;
@@ -54,6 +60,7 @@ use tokio_util::sync::CancellationToken;
 
 const USAGE: &str = "usage:
   aegis-local run   --config <file> (--issue <owner/repo#number> | --issue-file <file> --id <id>)
+  aegis-local run   --mode governed --contract <file> --contract-keys <file>
   aegis-local batch --config <file> --issues <file>
   aegis-local eval  --config <file> --set <dir> [--only <id>]... [--replay] [--no-pr]
   aegis-local inject --config <file> --set <dir> [--only <case>]... [--replay] [--rescore]
@@ -65,9 +72,14 @@ const USAGE: &str = "usage:
   aegis-local ledger import --config <file> [--from <dir>]
   aegis-local ledger export --config <file> --to <dir>";
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 struct Args {
     command: String,
+    mode: governed::Mode,
+    /// `--mode governed` (ADR-C04): the signed envelope, and the public keys
+    /// to check it with.
+    contract: Option<PathBuf>,
+    contract_keys: Option<PathBuf>,
     config: Option<PathBuf>,
     issue: Option<String>,
     issue_file: Option<PathBuf>,
@@ -114,6 +126,9 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{flag} needs a value"));
         match flag.as_str() {
+            "--mode" => parsed.mode = value()?.parse()?,
+            "--contract" => parsed.contract = Some(value()?.into()),
+            "--contract-keys" => parsed.contract_keys = Some(value()?.into()),
             "--config" => parsed.config = Some(value()?.into()),
             "--issue" => parsed.issue = Some(value()?),
             "--issue-file" => parsed.issue_file = Some(value()?.into()),
@@ -370,6 +385,9 @@ async fn main_inner(mut args: Args) -> Result<bool, String> {
     if args.command == "help" {
         banner::print_help();
         return Ok(true);
+    }
+    if let Some(files) = governed::files(&args)? {
+        return governed::run(&files);
     }
     if ![
         "run",
