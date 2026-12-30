@@ -9,7 +9,7 @@
 | --- | --- |
 | Trạng thái | **Accepted** (2026-12-27) |
 | Ngày | Bản nháp 2026-12-20; chốt 2026-12-27 |
-| Sửa đổi | 2026-12-27 (#17): hai repo nguồn chuyển sang maintenance mode thay vì archive trong M0. Lý do: hai repo vẫn đang được quảng bá nên cần giữ public và còn nhận bản vá. Sửa D5, mục 6, 8, 9, 10. Riêng mục 4: README link tới danh sách thay vì chép lại, để chỉ phải bảo trì một bản rút gọn (#15). 2026-12-27 (#6): chốt `design/` theo Apache-2.0 như code; chỉ `handbook/` là CC BY 4.0. Trước đó mục 6 ghi "`handbook/` và tài liệu", không khớp với D5 và mục 10. Lý do: chỉ còn một ngoại lệ về license. Sửa mục 6 và 8. 2026-12-27 (#5): thêm một ngoại lệ tạm cho D2, là `engine/docker/egress/egress.py`. Lý do: `aegis-gate` nhúng script này để giới hạn mạng của bước fetch; viết lại ngay trong PR import sẽ trộn thay đổi bảo mật vào một bản sao nguyên trạng. Ngoại lệ hết khi #28 xong. Sửa D2. 2026-12-28 (#4): thêm ngoại lệ tạm thứ hai cho D2, là `platform/apps/docreader/` (`server.py`, `convert.py`). Lý do: D2 coi document reader là image của bên thứ ba, nhưng image đó chạy parser của WeKnora sau một HTTP server Python tự viết (ADR-M114); thay nó ngay trong PR import sẽ trộn thay đổi hành vi và bảo mật vào một bản sao nguyên trạng. Ngoại lệ hết khi #46 xong. Sửa D2. 2026-12-28 (#7): CI quét npm bằng `pnpm audit` (chặn từ mức high), không dùng OSV-Scanner; thêm Gitleaks và Semgrep. Lý do: cargo-deny và `pnpm audit` đã phủ cả hai lockfile, còn Gitleaks và Semgrep giữ mức bảo vệ CI của governed. Sửa mục 8 |
+| Sửa đổi | 2026-12-27 (#17): hai repo nguồn chuyển sang maintenance mode thay vì archive trong M0. Lý do: hai repo vẫn đang được quảng bá nên cần giữ public và còn nhận bản vá. Sửa D5, mục 6, 8, 9, 10. Riêng mục 4: README link tới danh sách thay vì chép lại, để chỉ phải bảo trì một bản rút gọn (#15). 2026-12-27 (#6): chốt `design/` theo Apache-2.0 như code; chỉ `handbook/` là CC BY 4.0. Trước đó mục 6 ghi "`handbook/` và tài liệu", không khớp với D5 và mục 10. Lý do: chỉ còn một ngoại lệ về license. Sửa mục 6 và 8. 2026-12-27 (#5): thêm một ngoại lệ tạm cho D2, là `engine/docker/egress/egress.py`. Lý do: `aegis-gate` nhúng script này để giới hạn mạng của bước fetch; viết lại ngay trong PR import sẽ trộn thay đổi bảo mật vào một bản sao nguyên trạng. Ngoại lệ hết khi #28 xong. Sửa D2. 2026-12-28 (#4): thêm ngoại lệ tạm thứ hai cho D2, là `platform/apps/docreader/` (`server.py`, `convert.py`). Lý do: D2 coi document reader là image của bên thứ ba, nhưng image đó chạy parser của WeKnora sau một HTTP server Python tự viết (ADR-M114); thay nó ngay trong PR import sẽ trộn thay đổi hành vi và bảo mật vào một bản sao nguyên trạng. Ngoại lệ hết khi #46 xong. Sửa D2. 2026-12-28 (#7): CI quét npm bằng `pnpm audit` (chặn từ mức high), không dùng OSV-Scanner; thêm Gitleaks và Semgrep. Lý do: cargo-deny và `pnpm audit` đã phủ cả hai lockfile, còn Gitleaks và Semgrep giữ mức bảo vệ CI của governed. Sửa mục 8. 2026-12-30 (#60): checklist M0 ghi issue của từng việc và đánh dấu việc đã xong; thêm dòng chuyển repo sang public (#20) và danh sách việc phát sinh trong M0 (#22, #26, #29). Lý do: nhìn checklist không biết việc nào được theo dõi ở đâu, và dòng import chưa được đánh dấu dù đã xong. Không đổi quyết định hay ranh giới nào. Sửa mục 8 |
 | Người quyết | Harry (owner của ADR và contract; phát triển solo) |
 | Liên quan | Tài liệu “Agentic SDLC Platform – Đặc tả chức năng và thiết kế hệ thống” (AD-01, AD-02, AD-03, AD-19, AD-20); governed ADR-M31, ADR-M69, ADR-M87, ADR-M105; aegis ADR 0003, ADR 0011, ADR 0018 |
 | Thay thế | Không hủy ADR nào của hai repo. Hai repo `aegis-code` và `governed-adlc-fw` chuyển sang maintenance mode sau khi import vào monorepo mới (mục 6) |
@@ -193,17 +193,24 @@ M0 không tạo tính năng nào cho người dùng. Mục tiêu là dựng mono
 ### Công việc
 
 - [x] Chọn tên repo và tên sản phẩm (Q-06): đã chốt ProvEx, repo và CLI là provex.
-- [ ] Tạo repo mới. Import snapshot của governed vào `platform/`, `handbook/`, `design/`; import aegis vào `engine/`, `eval/`. Ghi SHA nguồn vào `design/IMPORT.md`.
-- [x] Liệt kê tác giả commit của governed, rồi đổi license code sang Apache-2.0; `handbook/` giữ CC BY 4.0.
-- [x] CI chung: một workflow cho pnpm và cargo, chạy theo thư mục thay đổi; cargo-deny, `pnpm audit`, Trivy, Gitleaks, Semgrep.
-- [x] `CLAUDE.md` gốc: cấu trúc thư mục, chính sách ngôn ngữ (D2), danh sách đóng băng (mục 4).
-- [x] `contracts/`: JSON Schema cho Run Contract `schema_version 6` và Run Events; sinh type TypeScript và crate Rust; fixture chạy trong CI cho cả hai phía.
-- [ ] Thêm cờ `governed` vào engine: đọc contract, bỏ intake riêng, đọc budget từ contract. Chưa cần chạy thật.
-- [ ] Một quy trình release theo tag; tên image GHCR và package npm mới; deprecate package cũ. Có thể dời sang đầu M1.
-- [ ] Viết plan cho spike 1: prompt cache của `aegis-provider` qua LiteLLM (D7).
-- [ ] Viết plan cho spike 2: agentgateway gọi Interceptor Service (D10).
+- [x] Tạo repo mới. Import snapshot của governed vào `platform/`, `handbook/`, `design/`; import aegis vào `engine/`, `eval/`. Ghi SHA nguồn vào `design/IMPORT.md` (#4, #5, #30).
+- [x] Liệt kê tác giả commit của governed, rồi đổi license code sang Apache-2.0; `handbook/` giữ CC BY 4.0 (#6).
+- [x] CI chung: một workflow cho pnpm và cargo, chạy theo thư mục thay đổi; cargo-deny, `pnpm audit`, Trivy, Gitleaks, Semgrep (#7, #22).
+- [x] `CLAUDE.md` gốc: cấu trúc thư mục, chính sách ngôn ngữ (D2), danh sách đóng băng (mục 4) (#13).
+- [x] `contracts/`: JSON Schema cho Run Contract `schema_version 6` và Run Events; sinh type TypeScript và crate Rust; fixture chạy trong CI cho cả hai phía (#3, #26).
+- [x] Thêm cờ `governed` vào engine: đọc contract, bỏ intake riêng, đọc budget từ contract. Chưa cần chạy thật (#8).
+- [ ] Một quy trình release theo tag; tên image GHCR và package npm mới; deprecate package cũ. Có thể dời sang đầu M1 (#9).
+- [ ] Viết plan cho spike 1: prompt cache của `aegis-provider` qua LiteLLM (D7) (#10).
+- [ ] Viết plan cho spike 2: agentgateway gọi Interceptor Service (D10) (#11).
 - [x] Chọn repo pilot cho M1 và xác nhận yêu cầu vùng dữ liệu (Q-04): đã chốt pilot là chính repo `provex`, không giới hạn vùng dữ liệu ở M1–M2.
+- [ ] Chuyển repo `provex` sang public (#20). Làm trước #12, vì thông báo ở hai repo cũ không được trỏ tới một repo private.
 - [ ] Đưa hai repo cũ vào maintenance mode, có thông báo trong README trỏ sang ProvEx; chuyển hoặc đóng các issue còn mở (#12). Việc archive không thuộc M0: làm khi ngừng quảng bá, xem lại ở exit M1 (#18).
+
+Một số việc phát sinh trong M0, không có trong kế hoạch ban đầu:
+
+- [x] Hàm parse có kiểm tra dữ liệu cho TypeScript trong `contracts/` (#26).
+- [x] Quyết định cách phát hành nội dung issue upstream trong `eval/` trước khi mở public (#29).
+- [x] Kiểm tra link và anchor trong file Markdown (#22).
 
 ### Điều kiện exit M0
 

@@ -67,5 +67,11 @@ when a step says so; never skip a step to save time.
 
 ## 9. Report
 
+Before the message: if the issue this pull request closes tracks a line of an ADR checklist (e.g.
+ADR-C01 §8), tick that line in the same pull request: commit, run `just check`, push (the person
+approves the push). The issues that track a line are the first list of issue numbers in
+parentheses, e.g. `(#4, #5, #30)`; tick only when the others in that list are closed. Issues the
+line only mentions elsewhere do not count. A tick alone needs no amendment entry in the ADR.
+
 End with one short message: the PR link, what is left out (if anything), and any follow-up issue
 to open.
