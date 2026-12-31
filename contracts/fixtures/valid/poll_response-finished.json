@@ -1,0 +1,11 @@
+{
+  "api_version": 1,
+  "state": "finished",
+  "progress": {
+    "model_calls": 12,
+    "tool_calls": 30,
+    "gate_steps": 4
+  },
+  "events": [],
+  "step": null
+}

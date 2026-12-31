@@ -2,9 +2,12 @@
 //! are held to the result the fixture names in `_expect` (none for `valid/`).
 
 use provex_contract::{
-    ParseError, RUN_CONTRACT_SCHEMA_VERSION, RUN_EVENT_SCHEMA_VERSION, parse_contract,
-    parse_envelope, parse_event,
+    ENGINE_API_VERSION, EngineApiBody, ParseError, RUN_CONTRACT_SCHEMA_VERSION,
+    RUN_EVENT_SCHEMA_VERSION, parse_contract, parse_envelope, parse_event, parse_poll_request,
+    parse_poll_response, parse_run_result, parse_start_request, parse_step_result,
+    parse_stop_request,
 };
+use serde::Serialize;
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -28,18 +31,32 @@ fn fixtures(dir: &str) -> Vec<(String, Value)> {
     out
 }
 
-/// The result in the vocabulary of `_expect`: `None`, `schema` or an invariant code.
-fn outcome(name: &str, value: &Value) -> Option<String> {
+fn back<T: Serialize>(document: T) -> Value {
+    serde_json::to_value(document).expect("serialize")
+}
+
+/// Parses a document by the kind in its fixture name and writes the types back to JSON.
+fn read(name: &str, value: &Value) -> Result<Value, ParseError> {
     let json = serde_json::to_vec(value).expect("serialize");
-    let result = if name.starts_with("event") {
-        parse_event(&json).map(drop)
-    } else if name.starts_with("envelope") {
-        parse_envelope(&json).map(drop)
-    } else {
-        parse_contract(&json).map(drop)
-    };
-    match result {
-        Ok(()) => None,
+    match name.split(['-', '.']).next().expect("a kind") {
+        "contract" => parse_contract(&json).map(back),
+        "envelope" => parse_envelope(&json).map(back),
+        "event" => parse_event(&json).map(back),
+        "start_request" => parse_start_request(&json).map(back),
+        "poll_request" => parse_poll_request(&json).map(back),
+        "poll_response" => parse_poll_response(&json).map(back),
+        "step_result" => parse_step_result(&json).map(back),
+        "stop_request" => parse_stop_request(&json).map(back),
+        "run_result" => parse_run_result(&json).map(back),
+        kind => panic!("{name}: unknown kind {kind}"),
+    }
+}
+
+/// The result in the vocabulary of `_expect`: `None`, `size`, `schema` or an invariant code.
+fn outcome(name: &str, value: &Value) -> Option<String> {
+    match read(name, value) {
+        Ok(_) => None,
+        Err(ParseError::Size { .. }) => Some("size".to_owned()),
         Err(ParseError::Schema { .. }) => Some("schema".to_owned()),
         Err(ParseError::Invariant(i)) => Some(i.code().to_owned()),
         Err(other) => panic!("{name}: {other}"),
@@ -68,15 +85,7 @@ fn invalid_fixtures_fail_with_the_expected_code() {
 #[test]
 fn types_round_trip_without_loss() {
     for (name, value) in fixtures("valid") {
-        let json = serde_json::to_vec(&value).expect("serialize");
-        let back = if name.starts_with("event") {
-            serde_json::to_value(parse_event(&json).expect(&name))
-        } else if name.starts_with("envelope") {
-            serde_json::to_value(parse_envelope(&json).expect(&name))
-        } else {
-            serde_json::to_value(parse_contract(&json).expect(&name))
-        };
-        assert_eq!(back.expect("serialize"), value, "{name}");
+        assert_eq!(read(&name, &value).expect(&name), value, "{name}");
     }
 }
 
@@ -114,8 +123,10 @@ fn the_version_constants_match_the_fixtures() {
                 &value["contract"]["schema_version"],
                 RUN_CONTRACT_SCHEMA_VERSION,
             )
-        } else {
+        } else if name.starts_with("contract") {
             (&value["schema_version"], RUN_CONTRACT_SCHEMA_VERSION)
+        } else {
+            (&value["api_version"], ENGINE_API_VERSION)
         };
         assert_eq!(found.as_u64(), Some(expected), "{name}");
     }
@@ -139,4 +150,43 @@ fn spellings_outside_canonical_json_are_refused() {
     assert_eq!(replace("\"order\":0", "\"order\":-0"), ParseError::Types);
     let error = replace("contracts/schema/*.json", "a\\ud800");
     assert!(matches!(error, ParseError::Json { .. }), "{error}");
+}
+
+/// A body that is too large is refused before it is read as JSON.
+#[test]
+fn the_size_of_an_engine_api_body_is_checked_first() {
+    let max_bytes = EngineApiBody::PollRequest.max_bytes();
+    let mut body = br#"{"api_version":1,"last_seq":0}"#.to_vec();
+    body.resize(max_bytes, b' ');
+    assert_eq!(*parse_poll_request(&body).expect("fits").last_seq, 0);
+    body.push(b' ');
+    let too_large = ParseError::Size { max_bytes };
+    assert_eq!(parse_poll_request(&body).unwrap_err(), too_large);
+    assert_eq!(
+        parse_poll_request(&vec![b'x'; max_bytes + 1]).unwrap_err(),
+        too_large
+    );
+}
+
+/// Each body has its own limit and validator, whatever the order of the table.
+#[test]
+fn every_engine_api_body_has_the_limit_of_its_schema() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../contracts/schema/engine-api.v1.schema.json"
+    );
+    let text = fs::read_to_string(path).expect("read schema");
+    let schema: Value = serde_json::from_str(&text).expect("schema is JSON");
+    let defs = schema["$defs"].as_object().expect("$defs");
+    let limited = defs.values().filter(|d| d.get("x-max-bytes").is_some());
+    assert_eq!(limited.count(), EngineApiBody::ALL.len());
+    for body in EngineApiBody::ALL {
+        let expected = defs[body.name()]["x-max-bytes"].as_u64();
+        assert_eq!(
+            u64::try_from(body.max_bytes()).ok(),
+            expected,
+            "{}",
+            body.name()
+        );
+    }
 }

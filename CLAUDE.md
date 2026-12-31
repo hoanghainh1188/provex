@@ -7,7 +7,7 @@ its provenance (who, what, with which agent fingerprint, under which policy) and
 
 | Path | Language | What |
 |---|---|---|
-| `contracts/` | JSON Schema | Run Contract v6, Run Event v1; Engine API v1 to come (ADR-C05). The only interface between platform and engine |
+| `contracts/` | JSON Schema | Run Contract v6, Run Event v1, Engine API v1 (ADR-C05). The only interface between platform and engine |
 | `platform/` | TypeScript | Control plane: api, worker, runner, dashboard, cli, interceptor, knowledge |
 | `engine/` | Rust | Execution engine (from aegis-code) |
 | `handbook/` | Markdown | Process and policy (CC BY 4.0) |

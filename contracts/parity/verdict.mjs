@@ -1,10 +1,21 @@
 // The verdict of the TypeScript parser on a document, in the words of "_expect" in the fixtures:
-// "pass", "json", "schema" or an invariant code. The Rust side is
+// "pass", "json", "size", "schema" or an invariant code. The Rust side is
 // engine/crates/provex-contract/examples/verdicts.rs.
 import { readFileSync, readdirSync } from 'node:fs';
-import { ParseError, parseContract, parseEnvelope, parseEvent } from '@provex/contracts';
+import * as contracts from '@provex/contracts';
 
-const PARSERS = { contract: parseContract, envelope: parseEnvelope, event: parseEvent };
+const { ParseError } = contracts;
+const PARSERS = {
+  contract: contracts.parseContract,
+  envelope: contracts.parseEnvelope,
+  event: contracts.parseEvent,
+  start_request: contracts.parseStartRequest,
+  poll_request: contracts.parsePollRequest,
+  poll_response: contracts.parsePollResponse,
+  step_result: contracts.parseStepResult,
+  stop_request: contracts.parseStopRequest,
+  run_result: contracts.parseRunResult,
+};
 
 export function verdict(kind, json) {
   try {

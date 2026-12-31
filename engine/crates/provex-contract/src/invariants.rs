@@ -1,4 +1,5 @@
-//! Invariants I1 to I12 of a Run Contract (`contracts/README.md` section 4).
+//! Invariants I1 to I12 of a Run Contract (`contracts/README.md` section 4), and the codes of the
+//! rules A1 to A3 of the Engine API (section 7), which `engine_api.rs` checks.
 //!
 //! The TypeScript side is `contracts/src/invariants.mjs`; keep the order of the two tables
 //! the same, because the first broken invariant is the one that is reported.
@@ -13,7 +14,7 @@ use sha2::{Digest, Sha256};
 
 const MAX_LIFE_MS: i64 = 24 * 3600 * 1000;
 
-/// The code of an invariant in `contracts/README.md` section 4.
+/// The code of an invariant in `contracts/README.md` sections 4 and 7.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Invariant {
     /// Sets are sorted and unique.
@@ -40,6 +41,12 @@ pub enum Invariant {
     I11,
     /// The contract is valid for at most 24 hours.
     I12,
+    /// The events of a poll have consecutive numbers.
+    A1,
+    /// Keyed lists of the Engine API are sorted and unique.
+    A2,
+    /// Only a running engine asks for a step.
+    A3,
 }
 
 impl Invariant {
@@ -59,6 +66,9 @@ impl Invariant {
             Self::I10 => "I10",
             Self::I11 => "I11",
             Self::I12 => "I12",
+            Self::A1 => "A1",
+            Self::A2 => "A2",
+            Self::A3 => "A3",
         }
     }
 }
@@ -109,7 +119,7 @@ pub(crate) fn check_invariants(
 
 /// Strictly ascending, so also unique. Every key is ASCII, so byte order is also the UTF-16 order
 /// that JavaScript compares by.
-fn ascending<K: Ord>(keys: impl IntoIterator<Item = K>) -> bool {
+pub(crate) fn ascending<K: Ord>(keys: impl IntoIterator<Item = K>) -> bool {
     keys.into_iter().is_sorted_by(|a, b| a < b)
 }
 

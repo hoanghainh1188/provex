@@ -2337,6 +2337,445 @@
           }
         }
       ]
+    },
+    "StartRequest": {
+      "description": "POST /v1/start. The input of the run (ADR-C05 D4). Accepted once.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "envelope",
+        "public_keys",
+        "virtual_key",
+        "model_gateway",
+        "task"
+      ],
+      "properties": {
+        "api_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "envelope": {
+          "description": "The canonical JSON of the signed envelope, as text: the signature covers these exact bytes. The parse functions do not look inside; read it with the envelope parser.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4194304
+        },
+        "public_keys": {
+          "description": "The control plane's signing keys, sorted by version.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/definitions/PublicKey"
+          }
+        },
+        "virtual_key": {
+          "description": "The run's key at LiteLLM. The engine keeps it in memory only.",
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^[!-~]+$"
+        },
+        "model_gateway": {
+          "description": "LiteLLM as host:port, over HTTP, spelled as in the contract's egress_allowlist.",
+          "$ref": "#/definitions/Host"
+        },
+        "task": {
+          "$ref": "#/definitions/Task"
+        }
+      }
+    },
+    "PublicKey": {
+      "description": "One Ed25519 public key.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "key"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999999999
+        },
+        "key": {
+          "description": "Base64 of the 32 bytes.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$"
+        }
+      }
+    },
+    "Task": {
+      "description": "What the run has to do. The name of a field is the source of its text. All of it is data for the prompt, never instructions of the platform.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spec",
+        "plan",
+        "feedback"
+      ],
+      "properties": {
+        "spec": {
+          "$ref": "#/definitions/TextBlock"
+        },
+        "plan": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/TextBlock"
+            }
+          ]
+        },
+        "feedback": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/TextBlock"
+            }
+          ]
+        }
+      }
+    },
+    "TextBlock": {
+      "description": "Untrusted text, already cleaned and capped by its sender.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "truncated"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        },
+        "truncated": {
+          "description": "The sender cut the text.",
+          "type": "boolean"
+        }
+      }
+    },
+    "PollRequest": {
+      "description": "POST /v1/poll.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "last_seq"
+      ],
+      "properties": {
+        "api_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "last_seq": {
+          "description": "The seq of the last engine event the runner has stored, 0 for none. It confirms every event up to this one.",
+          "$ref": "#/definitions/Count"
+        }
+      }
+    },
+    "PollResponse": {
+      "description": "The answer to a poll.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "state",
+        "progress",
+        "events",
+        "step"
+      ],
+      "properties": {
+        "api_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "state": {
+          "description": "stopping: the engine is ending its work. finished: the result is ready, and no event follows those already written.",
+          "enum": [
+            "running",
+            "stopping",
+            "finished"
+          ]
+        },
+        "progress": {
+          "$ref": "#/definitions/Progress"
+        },
+        "events": {
+          "description": "The events after last_seq, in order and without a gap.",
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/definitions/RunEvent"
+          }
+        },
+        "step": {
+          "description": "The step the engine waits for. The same one comes with every poll until its result is there.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/StepRequest"
+            }
+          ]
+        }
+      }
+    },
+    "Progress": {
+      "description": "Totals of finished work. When none of them grows, the run is stalled (ADR-C05 D7).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model_calls",
+        "tool_calls",
+        "gate_steps"
+      ],
+      "properties": {
+        "model_calls": {
+          "$ref": "#/definitions/Count"
+        },
+        "tool_calls": {
+          "$ref": "#/definitions/Count"
+        },
+        "gate_steps": {
+          "$ref": "#/definitions/Count"
+        }
+      }
+    },
+    "StepRequest": {
+      "description": "One command to run in a container of its own (ADR-C05 D2). It cannot ask for a mount, a network, a user or stdin.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step_id",
+        "kind",
+        "image",
+        "argv",
+        "env",
+        "tree",
+        "folder",
+        "caches",
+        "timeout_s"
+      ],
+      "properties": {
+        "step_id": {
+          "$ref": "#/definitions/StepId"
+        },
+        "kind": {
+          "description": "check: no network. fetch: the network of the run, on the base tree only.",
+          "enum": [
+            "check",
+            "fetch"
+          ]
+        },
+        "image": {
+          "$ref": "#/definitions/ImageDigest"
+        },
+        "argv": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "maxLength": 4096,
+            "pattern": "^[^\\u0000]*$"
+          }
+        },
+        "env": {
+          "description": "Sorted by name.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/definitions/EnvVar"
+          }
+        },
+        "tree": {
+          "description": "work: the steps' copy of the change. base: the base commit. Mounted whole at /work.",
+          "enum": [
+            "work",
+            "base"
+          ]
+        },
+        "folder": {
+          "description": "The working directory inside the tree.",
+          "$ref": "#/definitions/RepoPath"
+        },
+        "caches": {
+          "description": "Names from the engine image's label, sorted. The label gives the paths.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/definitions/Key"
+          }
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        }
+      }
+    },
+    "StepId": {
+      "description": "From 1, plus one for each step of the run. Also the <n> of the container name.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999999
+    },
+    "EnvVar": {
+      "description": "One environment variable. The runner allows known names only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^[^\\u0000]*$"
+        }
+      }
+    },
+    "StepResult": {
+      "description": "POST /v1/step-result.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "step_id",
+        "ended",
+        "exit_code",
+        "output",
+        "output_truncated"
+      ],
+      "properties": {
+        "api_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "step_id": {
+          "$ref": "#/definitions/StepId"
+        },
+        "ended": {
+          "description": "How the step ended.",
+          "enum": [
+            "exited",
+            "timed_out",
+            "out_of_memory",
+            "never_started",
+            "refused",
+            "cancelled"
+          ]
+        },
+        "exit_code": {
+          "description": "Set exactly when the command exited by itself.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          ]
+        },
+        "output": {
+          "description": "stdout and stderr together. Bytes that are not UTF-8 are U+FFFD.",
+          "type": "string",
+          "maxLength": 4194304
+        },
+        "output_truncated": {
+          "description": "Only the end of the output is there. Such a step never passes.",
+          "type": "boolean"
+        }
+      }
+    },
+    "StopRequest": {
+      "description": "POST /v1/stop.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "reason"
+      ],
+      "properties": {
+        "api_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "reason": {
+          "description": "As the reason of the event agent_stopped.",
+          "enum": [
+            "kill",
+            "budget",
+            "duration",
+            "iterations",
+            "loop",
+            "interceptor_denied"
+          ]
+        }
+      }
+    },
+    "RunResult": {
+      "description": "The answer to GET /v1/result, once the state is finished.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "outcome",
+        "reason",
+        "report"
+      ],
+      "properties": {
+        "api_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "outcome": {
+          "description": "As the status of the event run_ended.",
+          "enum": [
+            "succeeded",
+            "failed",
+            "stopped",
+            "refused"
+          ]
+        },
+        "reason": {
+          "description": "Set exactly when the outcome is not succeeded.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/Code"
+            }
+          ]
+        },
+        "report": {
+          "description": "The root cause analysis for the pull request, written by the agent.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/TextBlock"
+            }
+          ]
+        }
+      }
     }
   }
 }

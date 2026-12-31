@@ -1,0 +1,9 @@
+{
+  "api_version": 1,
+  "step_id": 7,
+  "ended": "exited",
+  "exit_code": null,
+  "output": "test cart ... FAILED\n\u001b[31merror\u001b[0m �\n",
+  "output_truncated": false,
+  "_expect": "schema"
+}

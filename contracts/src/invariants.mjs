@@ -64,3 +64,20 @@ export const INVARIANTS = [
 
 /** The code of the first broken invariant, or null. The contract must already pass the schema. */
 export const contractInvariants = (contract) => INVARIANTS.find(([, holds]) => !holds(contract))?.[0] ?? null;
+
+const keyedListsAreSorted = (step) => step === null || (sorted(step.env, (e) => e.name) && sorted(step.caches));
+
+/** The rules of the Engine API (README section 7), per body, in the order they are checked. */
+const API_INVARIANTS = {
+  start_request: [['A2', (d) => sorted(d.public_keys, (k) => k.version)]],
+  poll_response: [
+    ['A1', (d) => d.events.every((e, i) => i === 0 || e.seq === d.events[i - 1].seq + 1)],
+    ['A2', (d) => keyedListsAreSorted(d.step)],
+    ['A3', (d) => d.step === null || d.state === 'running'],
+  ],
+};
+
+/** The code of the first rule that the body breaks, or null. The body must have passed the schema. */
+export function engineApiInvariants(name, body) {
+  return (API_INVARIANTS[name] ?? []).find(([, holds]) => !holds(body))?.[0] ?? null;
+}

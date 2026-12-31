@@ -1,0 +1,69 @@
+{
+  "api_version": 1,
+  "state": "running",
+  "progress": {
+    "model_calls": 12,
+    "tool_calls": 30,
+    "gate_steps": 4
+  },
+  "events": [
+    {
+      "event_schema": 1,
+      "event_id": "8d9e0f1a-2b3c-4d4e-8f5a-6b7c8d9e0f11",
+      "run_id": "0b9d4f8e-1c2a-4b7e-9f10-2a3b4c5d6e7f",
+      "tenant_id": "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f60",
+      "correlation_id": "4f5a6b7c-8d9e-4f0a-9b1c-2d3e4f5a6b7c",
+      "seq": 1,
+      "type": "contract_accepted",
+      "source": "engine",
+      "occurred_at": "2026-12-27T08:01:00.000Z",
+      "payload": {
+        "contract_sha256": "cc8321d6375c494d043fdd0260f21bc0ec51dacc9f6abb7f909cdcd3041b78bf",
+        "key_version": 3
+      }
+    },
+    {
+      "event_schema": 1,
+      "event_id": "8d9e0f1a-2b3c-4d4e-8f5a-6b7c8d9e0f12",
+      "run_id": "0b9d4f8e-1c2a-4b7e-9f10-2a3b4c5d6e7f",
+      "tenant_id": "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f60",
+      "correlation_id": "4f5a6b7c-8d9e-4f0a-9b1c-2d3e4f5a6b7c",
+      "seq": 2,
+      "type": "contract_accepted",
+      "source": "engine",
+      "occurred_at": "2026-12-27T08:01:00.000Z",
+      "payload": {
+        "contract_sha256": "cc8321d6375c494d043fdd0260f21bc0ec51dacc9f6abb7f909cdcd3041b78bf",
+        "key_version": 3
+      }
+    }
+  ],
+  "step": {
+    "step_id": 7,
+    "kind": "check",
+    "image": "sha256:2ac6963f63a65a197c4d8975ad9ec095101572124f8828c007c9da5be3e47df7",
+    "argv": [
+      "cargo",
+      "test",
+      "--workspace",
+      "--locked"
+    ],
+    "env": [
+      {
+        "name": "CARGO_NET_OFFLINE",
+        "value": "true"
+      },
+      {
+        "name": "DO_NOT_TRACK",
+        "value": "1"
+      }
+    ],
+    "tree": "work",
+    "folder": "engine",
+    "caches": [
+      "cargo-git",
+      "cargo-registry"
+    ],
+    "timeout_s": 1800
+  }
+}

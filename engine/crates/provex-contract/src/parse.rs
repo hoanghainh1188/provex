@@ -9,6 +9,8 @@ use std::fmt;
 use std::sync::LazyLock;
 
 const BASE: &str = "https://provex.dev/schema/";
+pub(crate) const ENGINE_API: &str =
+    include_str!("../../../../contracts/schema/engine-api.v1.schema.json");
 
 /// Why a document was refused. It never holds content of the document, so it is safe to log.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -20,6 +22,11 @@ pub enum ParseError {
         /// Column of the first error.
         column: usize,
     },
+    /// A body of the Engine API that is larger than its schema allows. It was not read.
+    Size {
+        /// The most bytes that body may have.
+        max_bytes: usize,
+    },
     /// JSON of the wrong shape. Holds the first error only.
     Schema {
         /// JSON Pointer to the refused value; the fields on it are names from the schema.
@@ -30,7 +37,7 @@ pub enum ParseError {
     /// The schema accepts the document but the generated types do not, e.g. an integer that is
     /// written as `6.0`. The canonical JSON of the control plane never looks like that.
     Types,
-    /// A Run Contract that breaks a rule the schema cannot express.
+    /// A document that breaks a rule the schema cannot express.
     Invariant(Invariant),
 }
 
@@ -38,6 +45,7 @@ impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Json { line, column } => write!(f, "not JSON at line {line}, column {column}"),
+            Self::Size { max_bytes } => write!(f, "larger than {max_bytes} bytes"),
             Self::Schema { path, keyword } => write!(f, "schema: {keyword} at '{path}'"),
             Self::Types => f.write_str("the document does not fit the generated types"),
             Self::Invariant(invariant) => write!(f, "invariant {} is broken", invariant.code()),
@@ -76,7 +84,7 @@ fn components(contract: &Value) -> &Value {
 }
 
 /// Returns the typed document and the JSON it was read from.
-fn parse<T: DeserializeOwned>(
+pub(crate) fn parse<T: DeserializeOwned>(
     validator: &Validator,
     json: &[u8],
 ) -> Result<(T, Value), ParseError> {
@@ -102,11 +110,12 @@ static ENVELOPE: LazyLock<Validator> =
 static EVENT: LazyLock<Validator> = LazyLock::new(|| validator("run-event.v1.schema.json"));
 
 /// Panics only when an embedded schema is broken, which every test of this crate would show.
-fn validator(target: &str) -> Validator {
+pub(crate) fn validator(target: &str) -> Validator {
     let schemas = [
         include_str!("../../../../contracts/schema/common.schema.json"),
         include_str!("../../../../contracts/schema/run-contract.v6.schema.json"),
         include_str!("../../../../contracts/schema/run-event.v1.schema.json"),
+        ENGINE_API,
     ];
     let registry = schemas
         .into_iter()

@@ -77,6 +77,7 @@ fn read_contract(signed: &[u8]) -> Result<RunContract, RejectReason> {
     parse_contract(signed).map_err(|error| match error {
         ParseError::Invariant(Invariant::I3) => RejectReason::FingerprintMismatch,
         ParseError::Json { .. }
+        | ParseError::Size { .. }
         | ParseError::Schema { .. }
         | ParseError::Types
         | ParseError::Invariant(_) => RejectReason::Malformed,

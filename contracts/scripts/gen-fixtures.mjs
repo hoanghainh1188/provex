@@ -136,4 +136,76 @@ badEv('event-free-text.json', ev(2, 'agent_failed', 'engine', { reason: 'panic a
 badEv('event-prompt-leak.json', ev(2, 'model_called', 'model_gateway', { model: 'x', input_tokens: 1, cached_input_tokens: 0, output_tokens: 1, cost_usd: '0.01', duration_ms: 1, prompt: 'secret' }));
 badEv('event-wrong-source.json', ev(2, 'approval_decided', 'engine', { approval_id: base.plan_id, action: 'merge', decision: 'approved', approvals: 1 }));
 badEv('event-unknown-type.json', ev(2, 'shell_output', 'engine', {}));
+
+// Engine API v1: one invalid case per rule, named after the $def it is checked with.
+const event = (seq) => ({
+  event_schema: 1, event_id: `8d9e0f1a-2b3c-4d4e-8f5a-6b7c8d9e0f${10 + seq}`, run_id: base.run_id, tenant_id: base.tenant_id,
+  correlation_id: base.correlation_id, seq, type: 'contract_accepted', source: 'engine', occurred_at: '2026-12-27T08:01:00.000Z',
+  payload: { contract_sha256: h('contract'), key_version: 3 },
+});
+const step = {
+  step_id: 7, kind: 'check', image: D('step-rust'), argv: ['cargo', 'test', '--workspace', '--locked'],
+  env: [{ name: 'CARGO_NET_OFFLINE', value: 'true' }, { name: 'DO_NOT_TRACK', value: '1' }],
+  tree: 'work', folder: 'engine', caches: ['cargo-git', 'cargo-registry'], timeout_s: 1800,
+};
+const progress = { model_calls: 12, tool_calls: 30, gate_steps: 4 };
+const key = (version) => ({ version, key: `${String(version).repeat(42)}A=` });
+const block = (text) => ({ text, truncated: false });
+const api = {
+  start_request: {
+    api_version: 1, envelope: canonicalize({ contract: base, signature: 'vault:v3:QUJDREVGR0hJSktMTU5PUA==' }),
+    public_keys: [key(2), key(3)], virtual_key: 'sk-fixture-not-a-key', model_gateway: 'litellm:4000',
+    task: { spec: block('The total is wrong when the cart is empty.'), plan: block('Task T1\nsummary: check the empty cart'), feedback: null },
+  },
+  poll_request: { api_version: 1, last_seq: 0 },
+  poll_response: { api_version: 1, state: 'running', progress, events: [event(1), event(2)], step },
+  step_result: { api_version: 1, step_id: 7, ended: 'exited', exit_code: 101, output: 'test cart ... FAILED\n\u001b[31merror\u001b[0m \ufffd\n', output_truncated: false },
+  stop_request: { api_version: 1, reason: 'kill' },
+  run_result: { api_version: 1, outcome: 'succeeded', reason: null, report: block('The sum started from undefined.') },
+};
+const good = (kind, name, f) => { const d = structuredClone(api[kind]); f(d); w(`valid/${kind}${name}.json`, d); };
+const refused = (kind, name, expect, f) => { const d = structuredClone(api[kind]); f(d); d._expect = expect; w(`invalid/${kind}-${name}.json`, d); };
+for (const kind of Object.keys(api)) good(kind, '', () => {});
+good('poll_response', '-finished', (d) => { d.state = 'finished'; d.events = []; d.step = null; });
+good('poll_response', '-fetch', (d) => { Object.assign(d.step, { kind: 'fetch', tree: 'base', folder: '', env: [], caches: [] }); });
+good('step_result', '-timed-out', (d) => { d.ended = 'timed_out'; d.exit_code = null; d.output = ''; });
+good('run_result', '-failed', (d) => { d.outcome = 'failed'; d.reason = 'gate_failed'; d.report = null; });
+
+for (const kind of Object.keys(api)) refused(kind, 'other-version', 'schema', (d) => { d.api_version = 2; });
+refused('start_request', 'envelope-as-object', 'schema', (d) => { d.envelope = JSON.parse(d.envelope); });
+refused('start_request', 'no-key', 'schema', (d) => { d.public_keys = []; });
+refused('start_request', 'short-key', 'schema', (d) => { d.public_keys[0].key = 'AAAA'; });
+refused('start_request', 'virtual-key-newline', 'schema', (d) => { d.virtual_key += '\n'; });
+refused('start_request', 'gateway-url', 'schema', (d) => { d.model_gateway = 'http://litellm:4000/v1'; });
+refused('start_request', 'unknown-source', 'schema', (d) => { d.task.issue = block('x'); });
+refused('start_request', 'text-too-long', 'schema', (d) => { d.task.spec.text = 'x'.repeat(65537); });
+refused('start_request', 'unsorted-keys', 'A2', (d) => { d.public_keys.reverse(); });
+refused('start_request', 'repeated-key', 'A2', (d) => { d.public_keys[1].version = 2; });
+refused('poll_request', 'negative-seq', 'schema', (d) => { d.last_seq = -1; });
+refused('poll_request', 'too-large', 'size', (d) => { d.padding = 'x'.repeat(4096); });
+refused('poll_response', 'unknown-state', 'schema', (d) => { d.state = 'paused'; });
+refused('poll_response', 'bad-event', 'schema', (d) => { d.events[1].payload.note = 'free text'; });
+refused('poll_response', 'too-many-events', 'schema', (d) => { d.events = Array.from({ length: 101 }, (_, i) => ({ ...event(1), seq: i + 1 })); });
+refused('poll_response', 'seq-gap', 'A1', (d) => { d.events[1].seq = 3; });
+refused('poll_response', 'seq-repeated', 'A1', (d) => { d.events[1].seq = 1; });
+refused('poll_response', 'unsorted-env', 'A2', (d) => { d.step.env.reverse(); });
+refused('poll_response', 'repeated-env', 'A2', (d) => { d.step.env[1].name = d.step.env[0].name; });
+refused('poll_response', 'unsorted-caches', 'A2', (d) => { d.step.caches.reverse(); });
+refused('poll_response', 'step-while-stopping', 'A3', (d) => { d.state = 'stopping'; });
+refused('poll_response', 'step-when-finished', 'A3', (d) => { d.state = 'finished'; });
+for (const field of ['stdin', 'mounts', 'network', 'user']) refused('poll_response', `step-${field}`, 'schema', (d) => { d.step[field] = 'x'; });
+refused('poll_response', 'step-image-tag', 'schema', (d) => { d.step.image = 'rust:latest'; });
+refused('poll_response', 'step-folder-escape', 'schema', (d) => { d.step.folder = '../change'; });
+refused('poll_response', 'step-cache-path', 'schema', (d) => { d.step.caches = ['/usr/local/cargo']; });
+refused('poll_response', 'step-no-argv', 'schema', (d) => { d.step.argv = []; });
+refused('poll_response', 'step-argv-nul', 'schema', (d) => { d.step.argv[1] = 'a\u0000b'; });
+refused('poll_response', 'step-no-timeout', 'schema', (d) => { d.step.timeout_s = 0; });
+refused('poll_response', 'fetch-on-work', 'schema', (d) => { d.step.kind = 'fetch'; });
+refused('step_result', 'exited-without-code', 'schema', (d) => { d.exit_code = null; });
+refused('step_result', 'timed-out-with-code', 'schema', (d) => { d.ended = 'timed_out'; });
+refused('step_result', 'code-256', 'schema', (d) => { d.exit_code = 256; });
+refused('step_result', 'step-zero', 'schema', (d) => { d.step_id = 0; });
+refused('stop_request', 'free-text', 'schema', (d) => { d.reason = 'the owner asked for it'; });
+refused('run_result', 'succeeded-with-reason', 'schema', (d) => { d.reason = 'gate_failed'; });
+refused('run_result', 'failed-without-reason', 'schema', (d) => { d.outcome = 'failed'; });
 console.log('fixtures written');

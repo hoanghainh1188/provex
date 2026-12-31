@@ -1,7 +1,7 @@
 {
   "name": "@provex/contracts",
   "version": "0.1.0",
-  "description": "Run Contract v6 and Run Event v1 schemas for ProvEx",
+  "description": "Run Contract v6, Run Event v1 and Engine API v1 schemas for ProvEx",
   "exports": {
     ".": {
       "types": "./src/index.d.mts",

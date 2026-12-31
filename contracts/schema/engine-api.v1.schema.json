@@ -1,0 +1,503 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provex.dev/schema/engine-api.v1.schema.json",
+  "title": "ProvEx Engine API, version 1",
+  "description": "The JSON bodies between the runner (caller) and the engine (server) of one run (ADR-C05 D3). Unlike Run Events they carry client data and the virtual key: never log or store a body. 'x-max-bytes' is the largest body in UTF-8 bytes; the parse functions check it before they read the JSON. It always fits the largest document the schema allows.",
+  "$defs": {
+    "start_request": {
+      "description": "POST /v1/start. The input of the run (ADR-C05 D4). Accepted once.",
+      "x-max-bytes": 33554432,
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "envelope",
+        "public_keys",
+        "virtual_key",
+        "model_gateway",
+        "task"
+      ],
+      "properties": {
+        "api_version": {
+          "const": 1
+        },
+        "envelope": {
+          "description": "The canonical JSON of the signed envelope, as text: the signature covers these exact bytes. The parse functions do not look inside; read it with the envelope parser.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4194304
+        },
+        "public_keys": {
+          "description": "The control plane's signing keys, sorted by version.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/public_key"
+          }
+        },
+        "virtual_key": {
+          "description": "The run's key at LiteLLM. The engine keeps it in memory only.",
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^[!-~]+$"
+        },
+        "model_gateway": {
+          "description": "LiteLLM as host:port, over HTTP, spelled as in the contract's egress_allowlist.",
+          "$ref": "common.schema.json#/$defs/host"
+        },
+        "task": {
+          "$ref": "#/$defs/task"
+        }
+      }
+    },
+    "public_key": {
+      "description": "One Ed25519 public key.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "key"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999999999
+        },
+        "key": {
+          "description": "Base64 of the 32 bytes.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$"
+        }
+      }
+    },
+    "task": {
+      "description": "What the run has to do. The name of a field is the source of its text. All of it is data for the prompt, never instructions of the platform.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spec",
+        "plan",
+        "feedback"
+      ],
+      "properties": {
+        "spec": {
+          "$ref": "#/$defs/text_block"
+        },
+        "plan": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/text_block"
+            }
+          ]
+        },
+        "feedback": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/text_block"
+            }
+          ]
+        }
+      }
+    },
+    "text_block": {
+      "description": "Untrusted text, already cleaned and capped by its sender.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "truncated"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        },
+        "truncated": {
+          "description": "The sender cut the text.",
+          "type": "boolean"
+        }
+      }
+    },
+    "poll_request": {
+      "description": "POST /v1/poll.",
+      "x-max-bytes": 4096,
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "last_seq"
+      ],
+      "properties": {
+        "api_version": {
+          "const": 1
+        },
+        "last_seq": {
+          "description": "The seq of the last engine event the runner has stored, 0 for none. It confirms every event up to this one.",
+          "$ref": "common.schema.json#/$defs/count"
+        }
+      }
+    },
+    "poll_response": {
+      "description": "The answer to a poll.",
+      "x-max-bytes": 33554432,
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "state",
+        "progress",
+        "events",
+        "step"
+      ],
+      "properties": {
+        "api_version": {
+          "const": 1
+        },
+        "state": {
+          "description": "stopping: the engine is ending its work. finished: the result is ready, and no event follows those already written.",
+          "enum": [
+            "running",
+            "stopping",
+            "finished"
+          ]
+        },
+        "progress": {
+          "$ref": "#/$defs/progress"
+        },
+        "events": {
+          "description": "The events after last_seq, in order and without a gap.",
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "run-event.v1.schema.json"
+          }
+        },
+        "step": {
+          "description": "The step the engine waits for. The same one comes with every poll until its result is there.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/step_request"
+            }
+          ]
+        }
+      }
+    },
+    "progress": {
+      "description": "Totals of finished work. When none of them grows, the run is stalled (ADR-C05 D7).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model_calls",
+        "tool_calls",
+        "gate_steps"
+      ],
+      "properties": {
+        "model_calls": {
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "tool_calls": {
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "gate_steps": {
+          "$ref": "common.schema.json#/$defs/count"
+        }
+      }
+    },
+    "step_request": {
+      "description": "One command to run in a container of its own (ADR-C05 D2). It cannot ask for a mount, a network, a user or stdin.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step_id",
+        "kind",
+        "image",
+        "argv",
+        "env",
+        "tree",
+        "folder",
+        "caches",
+        "timeout_s"
+      ],
+      "properties": {
+        "step_id": {
+          "$ref": "#/$defs/step_id"
+        },
+        "kind": {
+          "description": "check: no network. fetch: the network of the run, on the base tree only.",
+          "enum": [
+            "check",
+            "fetch"
+          ]
+        },
+        "image": {
+          "$ref": "common.schema.json#/$defs/image_digest"
+        },
+        "argv": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "maxLength": 4096,
+            "pattern": "^[^\\u0000]*$"
+          }
+        },
+        "env": {
+          "description": "Sorted by name.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/env_var"
+          }
+        },
+        "tree": {
+          "description": "work: the steps' copy of the change. base: the base commit. Mounted whole at /work.",
+          "enum": [
+            "work",
+            "base"
+          ]
+        },
+        "folder": {
+          "description": "The working directory inside the tree.",
+          "$ref": "common.schema.json#/$defs/repo_path"
+        },
+        "caches": {
+          "description": "Names from the engine image's label, sorted. The label gives the paths.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "common.schema.json#/$defs/key"
+          }
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "fetch"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tree": {
+            "const": "base"
+          }
+        }
+      }
+    },
+    "step_id": {
+      "description": "From 1, plus one for each step of the run. Also the <n> of the container name.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999999
+    },
+    "env_var": {
+      "description": "One environment variable. The runner allows known names only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^[^\\u0000]*$"
+        }
+      }
+    },
+    "step_result": {
+      "description": "POST /v1/step-result.",
+      "x-max-bytes": 33554432,
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "step_id",
+        "ended",
+        "exit_code",
+        "output",
+        "output_truncated"
+      ],
+      "properties": {
+        "api_version": {
+          "const": 1
+        },
+        "step_id": {
+          "$ref": "#/$defs/step_id"
+        },
+        "ended": {
+          "description": "How the step ended.",
+          "enum": [
+            "exited",
+            "timed_out",
+            "out_of_memory",
+            "never_started",
+            "refused",
+            "cancelled"
+          ]
+        },
+        "exit_code": {
+          "description": "Set exactly when the command exited by itself.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          ]
+        },
+        "output": {
+          "description": "stdout and stderr together. Bytes that are not UTF-8 are U+FFFD.",
+          "type": "string",
+          "maxLength": 4194304
+        },
+        "output_truncated": {
+          "description": "Only the end of the output is there. Such a step never passes.",
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "properties": {
+          "ended": {
+            "const": "exited"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "exit_code": {
+            "type": "integer"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "exit_code": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "stop_request": {
+      "description": "POST /v1/stop.",
+      "x-max-bytes": 4096,
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "reason"
+      ],
+      "properties": {
+        "api_version": {
+          "const": 1
+        },
+        "reason": {
+          "description": "As the reason of the event agent_stopped.",
+          "enum": [
+            "kill",
+            "budget",
+            "duration",
+            "iterations",
+            "loop",
+            "interceptor_denied"
+          ]
+        }
+      }
+    },
+    "run_result": {
+      "description": "The answer to GET /v1/result, once the state is finished.",
+      "x-max-bytes": 1048576,
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version",
+        "outcome",
+        "reason",
+        "report"
+      ],
+      "properties": {
+        "api_version": {
+          "const": 1
+        },
+        "outcome": {
+          "description": "As the status of the event run_ended.",
+          "enum": [
+            "succeeded",
+            "failed",
+            "stopped",
+            "refused"
+          ]
+        },
+        "reason": {
+          "description": "Set exactly when the outcome is not succeeded.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/code"
+            }
+          ]
+        },
+        "report": {
+          "description": "The root cause analysis for the pull request, written by the agent.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/text_block"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "succeeded"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

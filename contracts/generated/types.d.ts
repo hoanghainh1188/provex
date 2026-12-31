@@ -3,7 +3,8 @@
 /**
  * Any document that crosses the boundary between the control plane and the engine.
  */
-export type ContractDocument = Envelope | RunContract | RunEvent;
+export type ContractDocument =
+  Envelope | RunContract | RunEvent | StartRequest | PollRequest | PollResponse | StepResult | StopRequest | RunResult;
 export type Uuid = string;
 export type Repo = string;
 export type GitSha = string;
@@ -78,6 +79,10 @@ export type InterceptorDecision = "allow" | "modify" | "deny" | "escalate";
  */
 export type Code = string;
 export type Gate = "G1" | "G2" | "G3" | "G4" | "G5" | "G6" | "G7" | "G8";
+/**
+ * From 1, plus one for each step of the run. Also the <n> of the container name.
+ */
+export type StepId = number;
 
 /**
  * What the control plane hands to the engine.
@@ -789,4 +794,192 @@ export interface RunEnded {
 export interface RunEndedPayload {
   status: "succeeded" | "failed" | "stopped" | "refused";
   stop_reason?: Code;
+}
+/**
+ * POST /v1/start. The input of the run (ADR-C05 D4). Accepted once.
+ */
+export interface StartRequest {
+  api_version: 1;
+  /**
+   * The canonical JSON of the signed envelope, as text: the signature covers these exact bytes. The parse functions do not look inside; read it with the envelope parser.
+   */
+  envelope: string;
+  /**
+   * The control plane's signing keys, sorted by version.
+   *
+   * @minItems 1
+   * @maxItems 20
+   */
+  public_keys: PublicKey[];
+  /**
+   * The run's key at LiteLLM. The engine keeps it in memory only.
+   */
+  virtual_key: string;
+  /**
+   * LiteLLM as host:port, over HTTP, spelled as in the contract's egress_allowlist.
+   */
+  model_gateway: Host;
+  task: Task;
+}
+/**
+ * One Ed25519 public key.
+ */
+export interface PublicKey {
+  version: number;
+  /**
+   * Base64 of the 32 bytes.
+   */
+  key: string;
+}
+/**
+ * What the run has to do. The name of a field is the source of its text. All of it is data for the prompt, never instructions of the platform.
+ */
+export interface Task {
+  spec: TextBlock;
+  plan: null | TextBlock;
+  feedback: null | TextBlock;
+}
+/**
+ * Untrusted text, already cleaned and capped by its sender.
+ */
+export interface TextBlock {
+  text: string;
+  /**
+   * The sender cut the text.
+   */
+  truncated: boolean;
+}
+/**
+ * POST /v1/poll.
+ */
+export interface PollRequest {
+  api_version: 1;
+  /**
+   * The seq of the last engine event the runner has stored, 0 for none. It confirms every event up to this one.
+   */
+  last_seq: Count;
+}
+/**
+ * The answer to a poll.
+ */
+export interface PollResponse {
+  api_version: 1;
+  /**
+   * stopping: the engine is ending its work. finished: the result is ready, and no event follows those already written.
+   */
+  state: "running" | "stopping" | "finished";
+  progress: Progress;
+  /**
+   * The events after last_seq, in order and without a gap.
+   *
+   * @maxItems 100
+   */
+  events: RunEvent[];
+  /**
+   * The step the engine waits for. The same one comes with every poll until its result is there.
+   */
+  step: null | StepRequest;
+}
+/**
+ * Totals of finished work. When none of them grows, the run is stalled (ADR-C05 D7).
+ */
+export interface Progress {
+  model_calls: Count;
+  tool_calls: Count;
+  gate_steps: Count;
+}
+/**
+ * One command to run in a container of its own (ADR-C05 D2). It cannot ask for a mount, a network, a user or stdin.
+ */
+export interface StepRequest {
+  step_id: StepId;
+  /**
+   * check: no network. fetch: the network of the run, on the base tree only.
+   */
+  kind: "check" | "fetch";
+  image: ImageDigest;
+  /**
+   * @minItems 1
+   * @maxItems 256
+   */
+  argv: string[];
+  /**
+   * Sorted by name.
+   *
+   * @maxItems 64
+   */
+  env: EnvVar[];
+  /**
+   * work: the steps' copy of the change. base: the base commit. Mounted whole at /work.
+   */
+  tree: "work" | "base";
+  /**
+   * The working directory inside the tree.
+   */
+  folder: RepoPath;
+  /**
+   * Names from the engine image's label, sorted. The label gives the paths.
+   *
+   * @maxItems 8
+   */
+  caches: Key[];
+  timeout_s: number;
+}
+/**
+ * One environment variable. The runner allows known names only.
+ */
+export interface EnvVar {
+  name: string;
+  value: string;
+}
+/**
+ * POST /v1/step-result.
+ */
+export interface StepResult {
+  api_version: 1;
+  step_id: StepId;
+  /**
+   * How the step ended.
+   */
+  ended: "exited" | "timed_out" | "out_of_memory" | "never_started" | "refused" | "cancelled";
+  /**
+   * Set exactly when the command exited by itself.
+   */
+  exit_code: null | number;
+  /**
+   * stdout and stderr together. Bytes that are not UTF-8 are U+FFFD.
+   */
+  output: string;
+  /**
+   * Only the end of the output is there. Such a step never passes.
+   */
+  output_truncated: boolean;
+}
+/**
+ * POST /v1/stop.
+ */
+export interface StopRequest {
+  api_version: 1;
+  /**
+   * As the reason of the event agent_stopped.
+   */
+  reason: "kill" | "budget" | "duration" | "iterations" | "loop" | "interceptor_denied";
+}
+/**
+ * The answer to GET /v1/result, once the state is finished.
+ */
+export interface RunResult {
+  api_version: 1;
+  /**
+   * As the status of the event run_ended.
+   */
+  outcome: "succeeded" | "failed" | "stopped" | "refused";
+  /**
+   * Set exactly when the outcome is not succeeded.
+   */
+  reason: null | Code;
+  /**
+   * The root cause analysis for the pull request, written by the agent.
+   */
+  report: null | TextBlock;
 }
