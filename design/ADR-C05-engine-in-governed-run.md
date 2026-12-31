@@ -1,0 +1,295 @@
+# ADR-C05 Engine chạy thế nào trong một run governed
+
+| Mục | Giá trị |
+| --- | --- |
+| Trạng thái | **Accepted** (2026-12-31) |
+| Ngày | 2026-12-31 |
+| Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
+| Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
+| Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
+
+## 1. Bối cảnh
+
+Engine đã nhận và kiểm được Run Contract đã ký, nhưng chưa chạy job thật (ADR-C04 D6). Hai bên đang
+có những chỗ không khớp:
+
+- Gate của engine tự gọi `docker` để chạy từng bước trong container riêng, dùng bind mount. Sandbox
+  của platform không có Docker (R061), và authz plugin cấm bind mount (ADR-M105).
+- ADR-C01 mục 3 và SPEC EXE-09 giao việc mở PR cho engine. R064 chỉ cho runner push, sau khi tính lại
+  diff ngoài sandbox.
+- Contract không chứa text của issue, virtual key hay workspace. Chưa ADR nào nói chúng tới engine
+  bằng đường nào.
+- ADR-C01 mục 5 có `run.heartbeat`, nhưng Run Event v1 không có loại này.
+
+Từ dùng trong ADR này:
+
+- **Container engine:** nơi process engine chạy.
+- **Container bước:** container chạy đúng một lệnh trên code của repo, ví dụ format, build hoặc test.
+
+## 2. Quyết định
+
+### D1 – Engine chạy trong một container của run, và không chạy code của repo
+
+- Runner tạo container engine trên mạng `sdlc-run-<run_id>`, ở vị trí của sandbox trong run OpenHands
+  và cùng tên `sdlc-sandbox-<run_id>`, nên các endpoint Docker và phần dọn dẹp hiện có
+  vẫn đúng: user 10001, root chỉ đọc, bỏ hết capability, không publish port, không có Docker socket. Luật guard riêng `assertSafeEngineSpec`
+  cho phép đúng hai mount (D2); luật của sandbox hiện chỉ cho một.
+- Image engine chỉ có engine, ACI và git, không có toolchain. Mọi lệnh có thể chạy code của repo hoặc
+  của patch đều chạy trong container bước (D2). Gồm: formatter, `run_tests`, mọi bước gate, và bước
+  tải dependency.
+- Language server **tắt** ở `governed` trong M1. Nó là process sống lâu, và có server chạy code của
+  repo lúc phân tích (ví dụ `build.rs`). ACI đã biết ẩn các tool này khi không có server.
+- Sidecar database chưa hỗ trợ trong M1. Repo cần sidecar thì engine dừng run, không bỏ qua bước test.
+- Formatter chỉ đọc stdin (OpenTofu) cũng chưa hỗ trợ trong M1: yêu cầu bước không có stdin.
+
+### D2 – Runner tạo container cho từng bước, theo yêu cầu của engine
+
+Engine không gọi Docker. Nó gửi yêu cầu bước qua Engine API (D3); runner kiểm, tạo container, chờ, trả
+kết quả rồi xoá. Trait `SandboxBackend` (ADR-E23) hiện trả về một process con, còn formatter của ACI và
+bước fetch gọi `docker` riêng, nên cả ba chỗ phải chuyển sang đường này, không chỉ thêm một backend. Runner vẫn là nơi duy nhất có quyền Docker, và authz
+plugin vẫn là bộ enforcement Docker duy nhất (ADR-C01 D10).
+
+**Yêu cầu** gồm: ID, loại (`check` hoặc `fetch`), digest của image, argv, biến môi trường, cây code,
+thư mục cache, thời gian tối đa. **Kết quả** gồm: ID, cách kết thúc (`exited`, `timed_out`,
+`out_of_memory`, `never_started`, `refused`, `cancelled`), exit code, output.
+
+Luật guard mới `assertSafeStepSpec` áp dụng ngay trước Docker socket, theo kiểu allowlist:
+
+| Mục | Luật |
+| --- | --- |
+| Tên, label | `sdlc-step-<run_id>-<n>`, cùng label run như sandbox, để dọn dẹp và quét orphan tìm thấy |
+| Hardening | Như sandbox: user 10001, root chỉ đọc, bỏ hết capability, `no-new-privileges`, giới hạn RAM, CPU, process, cùng `Runtime` đã cấu hình |
+| Mạng | `check`: `none`. `fetch`: mạng của run, để tới package proxy, như bước `install` của scoring (ADR-M81 mục 2.5) |
+| Image | Chỉ digest có trong label `dev.provex.step-images` của image engine |
+| Lệnh | argv tuỳ ý, vì container không có mạng, secret hay quyền. Đây là chỗ nới so với sandbox và scoring |
+| Biến môi trường | Danh sách tên cho phép trong guard. Không bao giờ có virtual key hay session key |
+| Mount | Chỉ thư mục con của volume trạng thái (dưới đây), và volume tạm cho các thư mục ghi được mà label của image engine liệt kê |
+
+**Hai volume cho mỗi run:**
+
+- `sdlc-ws-<run_id>` giữ clone của repo, như hiện nay. Chỉ container engine mount.
+- `sdlc-ws-<run_id>-state` giữ cây code của patch (`/state/change`), cây làm việc của các bước, cây base,
+  cache và hàng đợi event. Container engine mount cả volume. Container bước chỉ mount thư mục con
+  bằng `VolumeOptions.Subpath`:
+  - cây làm việc của các bước, hoặc cây base, vào `/work`, ghi được;
+  - `.git` của cây đó, chỉ đọc (giữ luật #902 của aegis-code);
+  - cache, chỉ đọc; riêng `fetch` ghi được.
+
+  Tiền tố `sdlc-ws-` là cố ý: authz plugin dùng nó để bắt buộc runtime mạnh hơn khi được cấu hình.
+
+Các luật đi kèm:
+
+- `/state/change` chỉ engine ghi, không bao giờ mount vào container bước. Trước mỗi bước, engine đồng bộ
+  cây làm việc cho khớp `/state/change`, xoá file lạ nhưng giữ thư mục build đã được ignore (ví dụ
+  `target/`) để build vẫn tăng dần. Nhờ vậy file do test tạo hoặc sửa không lọt vào diff, kể cả khi run
+  bị kill giữa bước. Việc đồng bộ không đi theo symlink mà bước trước để lại.
+- Với formatter, engine chỉ chép ngược những file nó đã yêu cầu format và nằm trong phạm vi được sửa.
+  Nội dung chép về là dữ liệu không tin cậy: chỉ file thường, không đi theo symlink, có trần kích thước.
+- Mỗi run chạy một container bước tại một thời điểm. Bước của patch không thấy cây base và ngược lại.
+- `fetch` chỉ chạy trên cây base. Cache không dùng chung giữa các run trong M1.
+- M1 chỉ chạy lane sửa bug, và patch đổi dependency (manifest hoặc lockfile) thì bước `dependencies`
+  không pass. Luật này chặt hơn chính sách `Locked`, vốn còn cho thêm package trong danh sách được
+  phép, nên engine phải thêm nó cho `governed`. Vì vậy chưa cần fetch trên cây của patch, audit license hay so hai cây, là
+  những việc cần mạng ra ngoài package proxy. Lane CVE, upgrade và feature bị từ chối ở `governed` tới
+  khi có quyết định riêng.
+- Sonar chưa chạy ở `governed` trong M1, vì cần mạng và `SONAR_TOKEN`. Bước không chạy được ghi là
+  `not_run`, không bao giờ là pass.
+- Output có trần kích thước. Vượt trần thì kết quả ghi là bị cắt, và bước đó không được tính là pass.
+- argv, đường dẫn và output là dữ liệu của khách hàng: runner chỉ chuyển tiếp, không ghi log, không
+  đưa vào Run Event.
+- Digest của image bước nằm trong image engine, nên fingerprint của agent đã bao gồm chúng
+  (`runtime_image_digest`). Không cần thêm trường vào contract.
+
+`Subpath` cần Docker Engine 26 (API 1.45); client của runner và socket proxy hiện ghim 1.44, nên phải
+nâng ở cả hai nơi. Đã thử trên Docker 29.10.2, ngày 2026-12-31:
+
+| Thử | Kết quả |
+| --- | --- |
+| Ghi, xoá, đổi tên `.git` hoặc ghi cache từ trong container bước | Bị chặn |
+| Thư mục con là symlink trỏ ra ngoài volume, hoặc có `..` | Docker từ chối tạo |
+| Dùng API 1.44 | Docker từ chối |
+| Thời gian năm lần chạy, có và không có mount | 0,54 s và 0,51 s |
+
+### D3 – `contracts/` là điểm nối duy nhất, và có thêm Engine API
+
+Câu chính mới của ADR-C01 D3: **mọi thứ đi qua giữa platform và engine đều có schema trong
+`contracts/`: Run Contract, Run Event và Engine API. Không đọc chéo database.**
+
+Engine API v1 là HTTP do **engine** mở trong container của nó, và **runner** là bên gọi duy nhất.
+Runner vẫn không mở port nào (ADR-M29 mục 2.3). Mọi lời gọi, trừ health check, cần session key ngẫu
+nhiên của run. Key này tới engine qua biến môi trường `SESSION_API_KEY`, như sandbox hiện nay; engine
+không chuyển nó cho container bước.
+
+| Lời gọi | Mục đích |
+| --- | --- |
+| `start` | Đưa đầu vào (D4). Chỉ nhận một lần |
+| `poll` | Trả trạng thái, bộ đếm tiến độ, các Run Event sau `seq` đã nhận, và yêu cầu bước đang chờ |
+| `step result` | Trả kết quả của một bước |
+| `stop` | Dừng (D8) |
+| `result` | Kết quả cuối: outcome và báo cáo RCA dạng text |
+
+Container bước `fetch` nằm cùng mạng với API này, nên API tự bảo vệ:
+
+- Health check chỉ trả engine đã sẵn sàng hay chưa, không có thông tin nào của run.
+- Session key được so sánh theo thời gian cố định.
+- Lời gọi không có key đúng bị từ chối trước khi đọc body. Mọi body đều có trần kích thước.
+
+Text và virtual key chỉ có trong Engine API. Luật "không free text" của Run Event không đổi. Type của
+Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và cả hai bên parse bằng hàm chung.
+
+### D4 – Đầu vào của engine
+
+| Đầu vào | Đường đi |
+| --- | --- |
+| Workspace | Runner clone ở `base_sha`, đóng gói và upload vào volume trước khi container khởi động, như hiện nay. Engine không clone, không giữ token GitHub |
+| Envelope | Trong `start`, đúng các byte canonical đã ký. Engine kiểm theo ADR-C04 D2–D4 |
+| Public key | Trong `start`, lấy từ cấu hình của runner |
+| Virtual key, URL của LiteLLM | Trong `start`; engine chỉ giữ trong bộ nhớ. Không qua biến môi trường, file hay volume |
+| Text của việc (spec, plan, feedback) | Trong `start`, thành các khối riêng có nhãn nguồn. Runner làm sạch và cắt độ dài (R066); engine đưa vào prompt như dữ liệu, không phải chỉ dẫn |
+
+- Runner so plan và spec gốc với hash đã duyệt trước khi làm sạch, như hiện nay (`task_unavailable`
+  nếu lệch). Engine không so lại được, vì `plan_sha256` tính trên file gốc còn engine nhận bản đã cắt.
+- Vì runner đưa cả envelope lẫn public key, chữ ký ở engine không chống được một runner đã bị chiếm.
+  Nó bắt lỗi trộn nhầm hay sửa contract giữa đường. Runner tự kiểm chữ ký độc lập bằng OpenBao.
+- `start` phải tới trong 60 giây sau khi engine sẵn sàng. Quá hạn thì engine tự thoát.
+
+### D5 – Engine để lại thay đổi; platform commit, push và mở PR
+
+- Cây code của patch luôn nằm ở một đường dẫn cố định, `/state/change`, và chỉ engine ghi (D2). Runner đọc thay đổi từ đó, dù
+  run xong, hết budget hay bị kill. Engine không push, không gọi Git host.
+- Từ đó giống mọi agent khác: runner lấy cây ra, tính lại diff bằng git đã hardening, quét
+  secret, đo kích thước, rồi G5. Runner tạo commit và push nhánh `agent/INT-…`; worker mở PR (ADR-M38).
+- Báo cáo RCA của engine vào phần mô tả PR như text không tin cậy: làm sạch, cắt độ dài, và ghi rõ là
+  do agent viết. Chi phí và evidence lấy từ số liệu của platform.
+- Review round là một run mới trên cùng nhánh. Engine sửa code, platform push và trả lời comment.
+- `aegis-pr` vẫn dùng ở `standalone`, và là nguồn để port các forge khác ở M3.
+
+### D6 – Run Event: engine giữ, runner kéo về
+
+- Engine ghi mỗi event vào hàng đợi trên volume trạng thái trước khi gửi. `poll` mang theo `seq` cuối
+  cùng runner đã lưu; đó cũng là lời xác nhận. Gửi lại giữ nguyên `event_id`.
+- Runner parse bằng `parseEvent`, rồi kiểm: đúng `run_id`, `tenant_id`, `correlation_id`; `source` là
+  `engine`; loại nằm trong danh sách engine được gửi; `seq` liền nhau. Sau đó mới lưu. Event sai thì
+  run kết thúc `failed`, vì bằng chứng đã hỏng.
+- Kết quả từng bước gate đi bằng một loại event mới, `gate_step_finished`, `source` là `engine`: mã
+  bước (11 mã của gate), kết quả (`pass`, `fail`, `not_run`), lần thử, thời gian. Đây là `gate.step` của
+  ADR-C01 mục 5. `gate_evaluated` chỉ dành cho G1–G8 và do Control plane gửi.
+- Engine **không** gửi `gate_evaluated`, `pr_opened`, `action_requested`, `action_executed` và
+  `run_ended`.
+- Ở `governed` không ai gửi `pr_opened`. PR mở sau G5, khi run đã kết thúc, còn `run_ended` là event cuối
+  của run. Platform ghi việc push và PR như hiện nay (`branch_pushed`, `intent.pr_linked`), và Evidence
+  Pack lấy từ đó.
+- `run_ended` do platform ghi, đúng một lần: runner khi nó giữ run; Control plane khi run chưa tới runner
+  hoặc runner đã mất. Bên nào đổi được trạng thái run trong database (cập nhật có điều kiện, ADR-M42 mục
+  2.2) thì ghi event, trong cùng transaction. Engine bị kill thì không thể tự ghi event cuối cùng.
+
+| Tình huống | Event |
+| --- | --- |
+| Lưu event lỗi (database tạm hỏng) | Runner không tăng `seq` đã nhận; engine gửi lại ở lần `poll` sau |
+| Engine xong việc hoặc nhận `stop` | Engine giữ API tới khi event cuối được xác nhận. Runner kéo hết rồi mới xoá container |
+| Engine chết | Runner đọc phần còn lại của hàng đợi từ volume, qua container đã dừng, và kiểm như trên. Không đọc được thì phần đó mất. Cả hai trường hợp runner đều ghi `agent_failed` với lý do `engine_lost` |
+| Runner chết | Run thành `failed` / `runner_restarted` và mọi thứ được dọn (ADR-M25 mục 2.8). Event chưa kéo bị mất. M1 không chạy tiếp run dở |
+
+### D7 – Sống hay chết: bằng `poll`, không có event heartbeat
+
+Heartbeat không phải bằng chứng, nên không đưa vào Run Event. Có ba lớp:
+
+| Ai theo dõi ai | Cách biết | Ngưỡng | Kết quả |
+| --- | --- | --- | --- |
+| Runner → engine | Container đã thoát, hoặc `poll` không trả lời | Ngay lần `poll` sau (1 giây); hoặc 30 giây không trả lời | `failed` / `engine_lost`, dọn dẹp |
+| Runner → engine còn trả lời nhưng không làm gì | Bộ đếm tiến độ không tăng | Cửa sổ `no_progress` hiện có (ADR-M42 mục 2.7) | `stopped_stalled` |
+| Engine → runner | Không có `poll` nào | 2 phút | Engine huỷ lần gọi model đang chạy và tự thoát, để không tiêu tiền khi không ai theo dõi |
+| Worker → runner | Heartbeat của Temporal (đã có) | 2 phút | `abandonRun`, thu hồi virtual key |
+
+Bộ đếm tiến độ đếm lần gọi model, tool call và bước gate đã xong. Khi một bước đang chạy, runner không
+tính thời gian đó là đứng yên, vì bước đã có thời gian tối đa riêng.
+
+### D8 – Dừng
+
+Kill, hết budget, hết giờ và phát hiện lặp đều đi cùng một đường. Runner đọc trạng thái run mỗi giây,
+độc lập với `poll`:
+
+1. Runner ngừng nhận yêu cầu bước, xoá container bước đang chạy, và gọi `stop`.
+2. Engine huỷ lần gọi model và tool call đang chạy (#115), ghi event cuối, và chờ runner xác nhận.
+3. Quá `SDLC_RUNNER_AGENT_STOP_GRACE_SECONDS` (mặc định 30 giây) thì runner kill container engine,
+   nhưng chưa xoá.
+4. Runner lưu diff từ `/state/change`. Với run bị kill, theo đúng thứ tự và thời hạn của ADR-M42 mục
+   2.6: chỉ sau khi mọi process đã dừng và virtual key đã bị từ chối. Lưu lỗi thì vẫn dọn.
+5. Runner dọn mọi container bước theo label, rồi mạng và cả hai volume. Worker thu hồi virtual key
+   ngay khi có lệnh kill, không chờ bước nào ở trên.
+
+Mục tiêu: không còn code nào của run chạy sau **60 giây** kể từ lúc lệnh được ghi vào database, khi
+runner còn sống. Trần cứng vẫn là 5 phút của FR-34, kể cả khi runner đã mất.
+
+### D9 – Ai áp dụng quyền nào
+
+Nguyên tắc: bên nào áp dụng được thì áp dụng; không bên nào áp dụng được thì từ chối trước khi chạy.
+
+| Trường | Bên áp dụng | Khi nào engine từ chối |
+| --- | --- | --- |
+| `allowed_tools` (tool có sẵn) | Engine chỉ đưa cho model các tool được cấp. Container bước giới hạn những gì tool đó làm được | Mã tool engine không biết: `tool_not_enforceable` |
+| `tool_grants` (tool trong register) | MCP gateway của run (ADR-M87) | M1: có bất kỳ grant nào thì `tool_not_enforceable`, vì engine chưa gọi tool qua gateway |
+| `interceptors` hook `*_llm` | LiteLLM gọi Interceptor Service (#122) | Engine không tự từ chối: nó không biết gateway có áp dụng không. **Runner** từ chối bằng `interceptor_not_enforceable` nếu gateway chưa áp dụng được đúng artifact và version đó |
+| `interceptors` hook `*_tool` | Tool Gateway (M2) | M1: `interceptor_not_enforceable`, vì tool của engine không đi qua gateway |
+| `egress_allowlist` | Mạng nội bộ của run: runner chỉ gắn đúng dịch vụ trong danh sách, và từ chối mục nó không áp dụng được (đã có) | Địa chỉ LiteLLM trong `start` không có trong danh sách: mã mới `egress_not_enforceable` |
+| `allowed_models`, budget | LiteLLM qua virtual key; engine kiểm thêm lần nữa | Không |
+| `planned_files`, `repo_path` | Gate của engine, rồi G5 tính lại từ diff | Thư mục không mở được riêng: `folder_not_enforceable` |
+
+Mã `egress_not_enforceable` được thêm vào lý do của `contract_rejected`. Vẫn là Run Event v1, vì chưa
+có bên nào đọc event này trong thực tế. `gate_step_finished` (D6) cũng vậy.
+
+### D10 – Kết quả gate của engine là bằng chứng, không phải quyết định
+
+Patch không chạy chung container với engine, nên code của patch không sửa được kết quả và không đọc
+được virtual key. Vì vậy kết quả gate (`gate_step_finished`) được dùng làm evidence cho G5. Nhưng quyết định G5 vẫn thuộc
+Control plane, và CI ở G6 vẫn bắt buộc. Diff luôn được tính lại ngoài sandbox (R064).
+
+## 3. Phương án bị loại
+
+| Phương án | Vì sao bị loại |
+| --- | --- |
+| **Nơi chạy:** engine và gate chung một sandbox, bước gate là process con | Ít việc nhất. Nhưng code của patch chạy cùng user với engine, nên đọc được virtual key và làm giả được kết quả gate |
+| **Nơi chạy:** engine gọi thẳng Docker qua authz plugin | Thêm một nơi có quyền Docker. Plugin là denylist, không thay được guard của runner; bind mount cũng bị cấm |
+| **Nơi chạy:** Docker trong Docker | Cần container `privileged`, bị plugin từ chối |
+| **Nơi chạy:** một container bước sống suốt run, chạy lệnh bằng `exec` | `exec` bị cấm (ADR-M105); các bước để lại process và file cho nhau |
+| **Chia sẻ cây code:** upload và tải archive cho từng bước | Chép cả cây ở mỗi bước, mất tính tăng dần của build cache |
+| **Chia sẻ cây code:** mount thẳng `/state/change` vào container bước | File do test tạo hoặc sửa lọt vào diff khi run bị dừng giữa bước |
+| **Chia sẻ cây code:** mount cả volume vào container bước | Patch sửa được cây base và hàng đợi event |
+| **Image bước:** danh sách trong cấu hình của runner hoặc dự án | Đổi image làm đổi kết quả gate mà fingerprint của agent không đổi |
+| **Đẩy PR:** engine push bằng `aegis-pr` | Sandbox phải có token và đường ra GitHub; push xảy ra trước khi G5 kiểm diff |
+| **Event:** engine gửi thẳng tới api, hoặc ghi database | Thêm một đích mạng và một credential trong sandbox; ghi database trái ADR-C01 D3 |
+| **Event:** đọc từ stdout của container | Không có xác nhận, và lẫn với log |
+| **Heartbeat** thành một loại Run Event | Event không xoá được và là bằng chứng; mỗi phút một dòng không chứng minh gì |
+| **Key, text** đưa vào Run Contract | Contract được ký và lưu; virtual key và text của khách hàng không được nằm ở đó |
+
+## 4. Hệ quả
+
+- Tốt: gap G-2 của ADR-M80 (agent đọc được virtual key) không còn với engine này.
+- Tốt: quyền Docker vẫn chỉ ở runner. Mỗi bước vẫn có container riêng như ở `standalone`.
+- Runner nhận thêm việc: nhận lệnh tuỳ ý từ engine và chạy trong container bị khoá. Đây là bề mặt mới,
+  được ghi vào threat model.
+- Một run cần RAM cho hai container cùng lúc. Giới hạn của container bước là cấu hình riêng, vì build
+  Rust cần nhiều hơn 2 GiB mặc định của sandbox.
+- Cache lạnh ở mỗi run, nên run đầu tiên chậm hơn `standalone`. Đo ở #125 rồi mới tính cache chung.
+- Engine tối thiểu của Docker trên máy chạy runner tăng từ 25 lên 26.
+- **Thiếu cho pilot:** package proxy hiện chỉ có npm. Pilot là chính repo `provex`, có code Rust, nên
+  cần thêm proxy cho crates.io trước #125.
+- Schema v6 ghi `interceptors` chỉ được rỗng ở dry run L0, còn #113 để rỗng tới khi có #122. Trước
+  #122 chỉ được chạy shadow; #113 phải ghi rõ điều này.
+
+### Việc đi kèm
+
+Sáu dòng đầu nằm trong cùng PR với ADR này; các issue được sửa hoặc mở sau khi PR merge.
+
+| Nơi | Thay đổi |
+| --- | --- |
+| ADR-C01 | Trạng thái ghi phần đã bị ADR-C05 thay; ghi chú tại D3, mục 3 và mục 5 |
+| `CLAUDE.md` | Luật đổi ADR: cho phép thay một phần, khi các quyết định khác của ADR cũ vẫn đúng |
+| `SPEC-platform.md` | EXE-09, UC-01 bước 5 và 6, dòng `aegis-pr`, mục Run Events: platform push và mở PR |
+| ADR-M80 | Ranh giới, đầu vào và gap của cách đặt mới |
+| ADR-C04 | Sửa đổi D1, D3: ở run thật, envelope và public key tới qua `start`; cách kiểm không đổi |
+| ADR-M25 | Sửa đổi: volume trạng thái, container bước, API 1.45 (Docker Engine 26) |
+| #117 | Thêm `gate_step_finished` và `egress_not_enforceable` vào schema. Bỏ `engine` khỏi `source` của `gate_evaluated`, `action_requested`, `action_executed`, `run_ended`. Bỏ `pr_opened`, vì không còn ai gửi. Event được kéo về |
+| #118 | Kết quả gate lấy từ `gate_step_finished`; ai ghi `run_ended` |
+| #113, #115, #119, #120 | Thêm phần Engine API, đường chạy bước mới của engine, `assertSafeEngineSpec`, `assertSafeStepSpec` và volume trạng thái |
+| Issue mới | Schema Engine API v1 trong `contracts/`; container bước trong runner; proxy cho crates.io; bước `dependencies` đầy đủ và Sonar ở `governed` (EXE-07) |
