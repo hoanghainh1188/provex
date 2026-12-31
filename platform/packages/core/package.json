@@ -11,6 +11,7 @@
   ],
   "dependencies": {
     "@provex/config": "workspace:*",
+    "@provex/contracts": "workspace:*",
     "@provex/platform-contracts": "workspace:*",
     "@provex/eval": "workspace:*",
     "@provex/messages": "workspace:*",

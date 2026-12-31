@@ -56,9 +56,9 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
-            # Not contracts/**: no platform code imports the contracts yet, and the job parity runs
-            # their checks in a minute. A test fails when a platform package starts to import them.
             ts:
+              # The platform signs and parses Run Contracts with this package (ADR-C06).
+              - 'contracts/**'
               - 'platform/**'
               # The platform's checks read these: codes table, rules register, runbooks, configuration.
               - 'handbook/**'

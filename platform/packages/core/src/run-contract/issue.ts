@@ -25,10 +25,10 @@ import {
   type ToolGrant,
 } from '@provex/platform-contracts';
 
-import type { Run } from '../db/schema.js';
+import type { Intent, Plan, Project, Run } from '../db/schema.js';
 import type { TenantScope } from '../db/tenant-scope.js';
 import { loadEffectiveConfig } from '../registry/effective-config.js';
-import { runContractBytes, runContractSha256 } from './canonical.js';
+import { runContractBytes, runContractSha256, type AnyRunContract } from './canonical.js';
 import { RunContractError } from './errors.js';
 
 export interface RunContractAgent {
@@ -112,11 +112,17 @@ export function allowedTools(
   return sortedUnique(agentTools.filter((tool) => planned.has(tool)));
 }
 
-export async function issueRunContract(
+/** What a contract of any schema is built from, checked against the intent and its latest plan. */
+export interface IssueFacts {
+  readonly intent: Intent;
+  readonly plan: Plan;
+  readonly project: Project;
+}
+
+export async function loadIssueFacts(
   scope: TenantScope,
-  input: IssueRunContract,
-  deps: IssueDeps,
-): Promise<IssuedRunContract> {
+  input: Pick<IssueRunContract, 'intentId' | 'planId' | 'autonomyLevel'>,
+): Promise<IssueFacts> {
   const intent = await scope.intents.getById(input.intentId);
   if (!intent) {
     throw new RunContractError('intent_not_found', `intent ${input.intentId} not found`);
@@ -138,6 +144,52 @@ export async function issueRunContract(
   if (!project) {
     throw new RunContractError('intent_not_found', `project of intent ${intent.code} not found`);
   }
+  return { intent, plan, project };
+}
+
+/** Signs the canonical bytes of a checked contract and stores it with its run. */
+export async function signAndStore<C extends AnyRunContract>(
+  scope: TenantScope,
+  contract: C,
+  signer: RunContractSigner,
+  triggeredBy: string | null,
+): Promise<Omit<IssuedRunContract, 'envelope'> & { envelope: { contract: C; signature: string } }> {
+  const signed = await signer.sign(runContractBytes(contract));
+  if (signatureKeyVersion(signed.signature) !== signed.keyVersion) {
+    throw new RunContractError(
+      'signature_invalid',
+      'the signer returned an inconsistent signature',
+    );
+  }
+  const contractSha256 = runContractSha256(contract);
+  const { run } = await scope.runContracts.store({
+    contract,
+    contractSha256,
+    signature: signed.signature,
+    keyVersion: signed.keyVersion,
+    triggeredBy,
+  });
+  return {
+    run,
+    envelope: { contract, signature: signed.signature },
+    contractSha256,
+    keyVersion: signed.keyVersion,
+  };
+}
+
+/** Sorted by key, as every schema wants them. */
+export function sortedGrants(grants: readonly ToolGrant[] = []): ToolGrant[] {
+  return [...grants].sort((a, b) =>
+    a.tool_key < b.tool_key ? -1 : a.tool_key > b.tool_key ? 1 : 0,
+  );
+}
+
+export async function issueRunContract(
+  scope: TenantScope,
+  input: IssueRunContract,
+  deps: IssueDeps,
+): Promise<IssuedRunContract> {
+  const { intent, plan, project } = await loadIssueFacts(scope, input);
   const { config } = await loadEffectiveConfig(scope.projectConfigs, intent.project_id);
 
   const issuedAt = deps.now ? deps.now() : new Date();
@@ -171,9 +223,7 @@ export async function issueRunContract(
     agent_adapter: input.agent.adapter,
     instructions_sha256: input.agent.instructionsSha256,
     allowed_tools: allowedTools(input.agent.tools, input.planTools),
-    tool_grants: [...(input.toolGrants ?? [])].sort((a, b) =>
-      a.tool_key < b.tool_key ? -1 : a.tool_key > b.tool_key ? 1 : 0,
-    ),
+    tool_grants: sortedGrants(input.toolGrants),
     ...(folder || memory !== undefined
       ? { repo_path: project.repo_path, root_instructions_sha256: rootSha256 }
       : {}),
@@ -198,25 +248,5 @@ export async function issueRunContract(
   }
   const contract = validation.contract;
 
-  const signed = await deps.signer.sign(runContractBytes(contract));
-  if (signatureKeyVersion(signed.signature) !== signed.keyVersion) {
-    throw new RunContractError(
-      'signature_invalid',
-      'the signer returned an inconsistent signature',
-    );
-  }
-  const contractSha256 = runContractSha256(contract);
-  const { run } = await scope.runContracts.store({
-    contract,
-    contractSha256,
-    signature: signed.signature,
-    keyVersion: signed.keyVersion,
-    triggeredBy: input.triggeredBy,
-  });
-  return {
-    run,
-    envelope: { contract, signature: signed.signature },
-    contractSha256,
-    keyVersion: signed.keyVersion,
-  };
+  return signAndStore(scope, contract, deps.signer, input.triggeredBy);
 }

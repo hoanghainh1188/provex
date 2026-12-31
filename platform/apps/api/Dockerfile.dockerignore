@@ -8,6 +8,7 @@
 !.npmrc
 !platform/apps/**
 !platform/packages/**
+!contracts/**
 !platform/eval/**
 !platform/deploy/docker-authz/**
 **/node_modules

@@ -217,7 +217,11 @@ export async function provisionRun(
       if (!planEgress(contract.egress_allowlist, deps.settings.egressServices).ok) {
         throw new ProvisioningError('egress_not_enforceable');
       }
-      if (deps.agentAdapters && !deps.agentAdapters.includes(contract.agent_adapter)) {
+      // Schema 6 is for the ProvEx Engine, which this runner cannot drive yet (#120).
+      if (
+        contract.schema_version === 6 ||
+        (deps.agentAdapters && !deps.agentAdapters.includes(contract.agent_adapter))
+      ) {
         throw new ProvisioningError('adapter_unavailable');
       }
       image = await projectImage(scope, contract.project_id, contract.agent_adapter);
