@@ -53,6 +53,9 @@ const bodyValidators = Object.fromEntries(
 // A byte order mark is kept, so JSON.parse refuses it as the Rust side does.
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
+// Only for looking at bytes; readJson decides whether they are UTF-8.
+const utf8Lossy = new TextDecoder('utf-8');
+
 function checkInput(json) {
   if (typeof json !== 'string' && !(json instanceof Uint8Array)) {
     throw new TypeError('expected the JSON text or its UTF-8 bytes');
@@ -105,12 +108,33 @@ export function parseEvent(json) {
   return deepFreeze(parse(validators.event, json));
 }
 
+/**
+ * Whether a string in the JSON has half of a surrogate pair, e.g. because a text was cut inside an
+ * emoji. The Rust side cannot hold such a string, so the sender has to learn it here.
+ */
+function hasHalfSurrogate(json) {
+  const text = typeof json === 'string' ? json : utf8Lossy.decode(json);
+  if (!text.isWellFormed()) return true;
+  // Only an escape can still bring one in. Most bodies have none, and need no second look.
+  if (!/\\u[dD][89a-fA-F]/.test(text)) return false;
+  const stack = [readJson(json)];
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (typeof value === 'string' && !value.isWellFormed()) return true;
+    if (value !== null && typeof value === 'object') {
+      for (const [key, item] of Object.entries(value)) stack.push(key, item);
+    }
+  }
+  return false;
+}
+
 /** One body of the Engine API: its size, then the schema, then A1 to A3. */
 function parseBody(name, json) {
   checkInput(json);
   const max = ENGINE_API_MAX_BYTES[name];
   const bytes = typeof json === 'string' ? Buffer.byteLength(json) : json.byteLength;
   if (bytes > max) throw new ParseError({ kind: 'size', max_bytes: max });
+  if (hasHalfSurrogate(json)) throw new ParseError({ kind: 'json' });
   const body = parse(bodyValidators[name], json);
   refuseBroken(engineApiInvariants(name, body));
   return deepFreeze(body);

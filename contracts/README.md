@@ -91,7 +91,8 @@ test on each side instead.
 
 Both sides agree on documents as the control plane and `JSON.stringify` write them. The Rust parser
 also refuses spellings that never occur there: an integer written as `6.0`, `6e1` or `-0`, and a
-string with half of a surrogate pair. TypeScript accepts these, so never rely on it to refuse them.
+string with half of a surrogate pair. TypeScript accepts these, so never rely on it to refuse them
+(except the half pair in a body of the Engine API, section 7).
 
 | Code | Rule |
 |---|---|
@@ -142,10 +143,11 @@ the reasons, and the behaviour of both sides (D3, D4, D6 to D8).
   read), 409 not at this moment, 413 too large.
 - **These bodies are not evidence.** Unlike a Run Event they hold client data (task text, commands,
   output), and `start_request` holds the virtual key. Never log or store one, in Rust not with
-  `{:?}` either.
+  `{:?}` either (there it hides the virtual key, but not the rest).
 - **Size.** Every text and list has a maximum in the schema. `x-max-bytes` is the largest body in
   UTF-8 bytes; the parse functions check it before they read the JSON. It fits the largest document
-  the schema allows, so a sender only has to cut its texts. `ENGINE_API_MAX_BYTES` (TypeScript) and
+  the schema allows, so a sender only has to cut its texts. Cut at a whole character: a string with
+  half of a surrogate pair (`slice` inside an emoji) is refused as not JSON, on both sides. `ENGINE_API_MAX_BYTES` (TypeScript) and
   `EngineApiBody::max_bytes` (Rust) give it to the code that reads the request.
 - **Envelope.** It is the canonical JSON as one string, because the signature covers those bytes.
   The parser of the start request does not look inside, so that a bad envelope ends as

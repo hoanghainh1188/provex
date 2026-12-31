@@ -16,8 +16,8 @@ mod parse;
 mod timestamp;
 
 pub use engine_api::{
-    EngineApiBody, parse_poll_request, parse_poll_response, parse_run_result, parse_start_request,
-    parse_step_result, parse_stop_request,
+    EngineApiBody, VirtualKey, parse_poll_request, parse_poll_response, parse_run_result,
+    parse_start_request, parse_step_result, parse_stop_request,
 };
 pub use generated::*;
 pub use invariants::Invariant;

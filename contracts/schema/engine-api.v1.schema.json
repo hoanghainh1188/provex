@@ -37,19 +37,24 @@
           }
         },
         "virtual_key": {
-          "description": "The run's key at LiteLLM. The engine keeps it in memory only.",
-          "type": "string",
-          "maxLength": 512,
-          "pattern": "^[!-~]+$"
+          "$ref": "#/$defs/virtual_key"
         },
         "model_gateway": {
           "description": "LiteLLM as host:port, over HTTP, spelled as in the contract's egress_allowlist.",
-          "$ref": "common.schema.json#/$defs/host"
+          "type": "string",
+          "maxLength": 259,
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*:[1-9][0-9]{0,4}$"
         },
         "task": {
           "$ref": "#/$defs/task"
         }
       }
+    },
+    "virtual_key": {
+      "description": "The run's key at LiteLLM. The engine keeps it in memory only.",
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^[!-~]+$"
     },
     "public_key": {
       "description": "One Ed25519 public key.",

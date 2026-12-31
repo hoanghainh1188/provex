@@ -4289,29 +4289,18 @@ pub struct SkillLoadedPayload {
     pub skill_version: VersionLabel,
 }
 ///POST /v1/start. The input of the run (ADR-C05 D4). Accepted once.
-#[derive(
-    ::serde::Deserialize,
-    ::serde::Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd
-)]
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct StartRequest {
     pub api_version: StartRequestApiVersion,
     ///The canonical JSON of the signed envelope, as text: the signature covers these exact bytes. The parse functions do not look inside; read it with the envelope parser.
     pub envelope: StartRequestEnvelope,
     ///LiteLLM as host:port, over HTTP, spelled as in the contract's egress_allowlist.
-    pub model_gateway: Host,
+    pub model_gateway: StartRequestModelGateway,
     ///The control plane's signing keys, sorted by version.
     pub public_keys: ::std::vec::Vec<PublicKey>,
     pub task: Task,
-    ///The run's key at LiteLLM. The engine keeps it in memory only.
-    pub virtual_key: StartRequestVirtualKey,
+    pub virtual_key: crate::VirtualKey,
 }
 ///`StartRequestApiVersion`
 #[derive(::serde::Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -4428,38 +4417,47 @@ impl<'de> ::serde::Deserialize<'de> for StartRequestEnvelope {
             })
     }
 }
-///The run's key at LiteLLM. The engine keeps it in memory only.
+///LiteLLM as host:port, over HTTP, spelled as in the contract's egress_allowlist.
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
-pub struct StartRequestVirtualKey(::std::string::String);
-impl ::std::ops::Deref for StartRequestVirtualKey {
+pub struct StartRequestModelGateway(::std::string::String);
+impl ::std::ops::Deref for StartRequestModelGateway {
     type Target = ::std::string::String;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
-impl ::std::convert::From<StartRequestVirtualKey> for ::std::string::String {
-    fn from(value: StartRequestVirtualKey) -> Self {
+impl ::std::convert::From<StartRequestModelGateway> for ::std::string::String {
+    fn from(value: StartRequestModelGateway) -> Self {
         value.0
     }
 }
-impl ::std::convert::TryFrom<&str> for StartRequestVirtualKey {
+impl ::std::convert::TryFrom<&str> for StartRequestModelGateway {
     type Error = self::error::ConversionError;
     fn try_from(
         value: &str,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        if value.chars().count() > 512usize {
-            return Err("longer than 512 characters".into());
+        if value.chars().count() > 259usize {
+            return Err("longer than 259 characters".into());
         }
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
-        { ::regress::Regex::with_flags("^[!-~]+$", "u").unwrap() });
+        {
+            ::regress::Regex::with_flags(
+                    "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*:[1-9][0-9]{0,4}$",
+                    "u",
+                )
+                .unwrap()
+        });
         if PATTERN.find(value).is_none() {
-            return Err("doesn't match pattern \"^[!-~]+$\"".into());
+            return Err(
+                "doesn't match pattern \"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*:[1-9][0-9]{0,4}$\""
+                    .into(),
+            );
         }
         Ok(Self(value.to_string()))
     }
 }
-impl ::std::convert::TryFrom<::std::string::String> for StartRequestVirtualKey {
+impl ::std::convert::TryFrom<::std::string::String> for StartRequestModelGateway {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -4467,12 +4465,12 @@ impl ::std::convert::TryFrom<::std::string::String> for StartRequestVirtualKey {
         ::std::convert::TryFrom::try_from(value.as_str())
     }
 }
-impl ::std::fmt::Display for StartRequestVirtualKey {
+impl ::std::fmt::Display for StartRequestModelGateway {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         self.0.fmt(f)
     }
 }
-impl ::std::str::FromStr for StartRequestVirtualKey {
+impl ::std::str::FromStr for StartRequestModelGateway {
     type Err = self::error::ConversionError;
     fn from_str(
         value: &str,
@@ -4480,7 +4478,7 @@ impl ::std::str::FromStr for StartRequestVirtualKey {
         ::std::convert::TryFrom::try_from(value)
     }
 }
-impl<'de> ::serde::Deserialize<'de> for StartRequestVirtualKey {
+impl<'de> ::serde::Deserialize<'de> for StartRequestModelGateway {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

@@ -80,6 +80,10 @@ export type InterceptorDecision = "allow" | "modify" | "deny" | "escalate";
 export type Code = string;
 export type Gate = "G1" | "G2" | "G3" | "G4" | "G5" | "G6" | "G7" | "G8";
 /**
+ * The run's key at LiteLLM. The engine keeps it in memory only.
+ */
+export type VirtualKey = string;
+/**
  * From 1, plus one for each step of the run. Also the <n> of the container name.
  */
 export type StepId = number;
@@ -811,14 +815,11 @@ export interface StartRequest {
    * @maxItems 20
    */
   public_keys: PublicKey[];
-  /**
-   * The run's key at LiteLLM. The engine keeps it in memory only.
-   */
-  virtual_key: string;
+  virtual_key: VirtualKey;
   /**
    * LiteLLM as host:port, over HTTP, spelled as in the contract's egress_allowlist.
    */
-  model_gateway: Host;
+  model_gateway: string;
   task: Task;
 }
 /**

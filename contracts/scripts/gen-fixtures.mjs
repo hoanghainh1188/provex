@@ -172,6 +172,45 @@ good('step_result', '-timed-out', (d) => { d.ended = 'timed_out'; d.exit_code = 
 good('run_result', '-failed', (d) => { d.outcome = 'failed'; d.reason = 'gate_failed'; d.report = null; });
 
 for (const kind of Object.keys(api)) refused(kind, 'other-version', 'schema', (d) => { d.api_version = 2; });
+// A field that is missing, and one that is unknown, for each object. test/engine-api.test.mjs checks
+// that every object is closed and requires all its fields.
+const OBJECTS = [
+  ['start_request', '', (d) => d, 'virtual_key'], ['start_request', 'key-', (d) => d.public_keys[0], 'version'],
+  ['start_request', 'task-', (d) => d.task, 'plan'], ['start_request', 'text-', (d) => d.task.spec, 'truncated'],
+  ['poll_request', '', (d) => d, 'last_seq'], ['poll_response', '', (d) => d, 'step'],
+  ['poll_response', 'progress-', (d) => d.progress, 'gate_steps'], ['poll_response', 'step-', (d) => d.step, 'timeout_s'],
+  ['poll_response', 'env-', (d) => d.step.env[0], 'value'], ['step_result', '', (d) => d, 'output_truncated'],
+  ['stop_request', '', (d) => d, 'reason'], ['run_result', '', (d) => d, 'report'],
+];
+for (const [kind, prefix, at, field] of OBJECTS) {
+  refused(kind, `${prefix}missing-field`, 'schema', (d) => { delete at(d)[field]; });
+  refused(kind, `${prefix}unknown-field`, 'schema', (d) => { at(d).note = 'x'; });
+}
+refused('start_request', 'empty-envelope', 'schema', (d) => { d.envelope = ''; });
+refused('start_request', 'too-many-keys', 'schema', (d) => { d.public_keys = Array.from({ length: 21 }, (_, i) => key(1 + i % 9)).map((k, i) => ({ ...k, version: i + 1 })); });
+refused('start_request', 'key-version-zero', 'schema', (d) => { d.public_keys[0].version = 0; });
+refused('start_request', 'key-version-too-high', 'schema', (d) => { d.public_keys[1].version = 1000000000; });
+refused('start_request', 'virtual-key-too-long', 'schema', (d) => { d.virtual_key = 'x'.repeat(513); });
+refused('start_request', 'gateway-no-port', 'schema', (d) => { d.model_gateway = 'litellm'; });
+refused('start_request', 'gateway-too-long', 'schema', (d) => { d.model_gateway = `${'a.'.repeat(128)}a:80`; });
+refused('start_request', 'empty-text', 'schema', (d) => { d.task.spec.text = ''; });
+for (const field of Object.keys(progress)) refused('poll_response', `negative-${field}`, 'schema', (d) => { d.progress[field] = -1; });
+refused('poll_response', 'step-unknown-kind', 'schema', (d) => { d.step.kind = 'build'; });
+refused('poll_response', 'step-unknown-tree', 'schema', (d) => { d.step.tree = 'change'; });
+refused('poll_response', 'step-id-zero', 'schema', (d) => { d.step.step_id = 0; });
+refused('poll_response', 'step-id-too-high', 'schema', (d) => { d.step.step_id = 1000000; });
+refused('poll_response', 'step-too-many-args', 'schema', (d) => { d.step.argv = Array(257).fill('x'); });
+refused('poll_response', 'step-arg-too-long', 'schema', (d) => { d.step.argv[1] = 'x'.repeat(4097); });
+refused('poll_response', 'step-too-many-env', 'schema', (d) => { d.step.env = Array.from({ length: 65 }, (_, i) => ({ name: `V${100 + i}`, value: '' })); });
+refused('poll_response', 'step-env-name', 'schema', (d) => { d.step.env[0].name = 'A=B'; });
+refused('poll_response', 'step-env-nul', 'schema', (d) => { d.step.env[0].value = 'a\u0000b'; });
+refused('poll_response', 'step-env-too-long', 'schema', (d) => { d.step.env[0].value = 'x'.repeat(4097); });
+refused('poll_response', 'step-too-many-caches', 'schema', (d) => { d.step.caches = Array.from({ length: 9 }, (_, i) => `cache-${i}`); });
+refused('poll_response', 'step-timeout-too-long', 'schema', (d) => { d.step.timeout_s = 86401; });
+refused('step_result', 'unknown-end', 'schema', (d) => { d.ended = 'killed'; d.exit_code = null; });
+refused('step_result', 'code-negative', 'schema', (d) => { d.exit_code = -1; });
+refused('run_result', 'unknown-outcome', 'schema', (d) => { d.outcome = 'done'; d.reason = 'x'; });
+refused('run_result', 'free-text-reason', 'schema', (d) => { d.outcome = 'failed'; d.reason = 'the tests failed'; });
 refused('start_request', 'envelope-as-object', 'schema', (d) => { d.envelope = JSON.parse(d.envelope); });
 refused('start_request', 'no-key', 'schema', (d) => { d.public_keys = []; });
 refused('start_request', 'short-key', 'schema', (d) => { d.public_keys[0].key = 'AAAA'; });

@@ -1,0 +1,10 @@
+{
+  "api_version": 1,
+  "outcome": "failed",
+  "reason": "the tests failed",
+  "report": {
+    "text": "The sum started from undefined.",
+    "truncated": false
+  },
+  "_expect": "schema"
+}

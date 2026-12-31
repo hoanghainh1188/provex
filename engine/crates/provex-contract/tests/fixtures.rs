@@ -190,3 +190,65 @@ fn every_engine_api_body_has_the_limit_of_its_schema() {
         );
     }
 }
+
+fn fixture(name: &str) -> Value {
+    let (_, value) = fixtures("valid")
+        .into_iter()
+        .find(|(found, _)| found.trim_end_matches(".json") == name)
+        .expect(name);
+    value
+}
+
+#[test]
+fn the_virtual_key_is_not_in_the_debug_output() {
+    let json = serde_json::to_vec(&fixture("start_request")).expect("serialize");
+    let start = parse_start_request(&json).expect("valid");
+    assert_eq!(start.virtual_key.expose(), "sk-fixture-not-a-key");
+    assert!(!format!("{start:?}").contains("sk-fixture"));
+}
+
+#[test]
+fn errors_do_not_quote_an_engine_api_body() {
+    let mut start = fixture("start_request");
+    start["virtual_key"] = "SECRET key".into();
+    let mut poll = fixture("poll_response");
+    poll["step"]["env"][0]["name"] = "SECRET".into();
+    poll["step"]["env"][1]["name"] = "SECRET".into();
+    let mut step = fixture("step_result");
+    step["output"] = "SECRET".into();
+    step["SECRET"] = 1.into();
+    for (name, value) in [
+        ("start_request", start),
+        ("poll_response", poll),
+        ("step_result", step),
+    ] {
+        let error = read(name, &value).expect_err(name);
+        assert!(
+            !format!("{error} {error:?}").contains("SECRET"),
+            "{name}: {error:?}"
+        );
+    }
+}
+
+/// No fixture file can hold it: `serde_json` cannot read such a file either.
+#[test]
+fn a_text_cut_inside_an_emoji_is_refused() {
+    let mut body = fixture("step_result");
+    body["output"] = "CUT".into();
+    let text = body.to_string().replace("CUT", "\\ude00 done");
+    let error = parse_step_result(text.as_bytes()).unwrap_err();
+    assert!(matches!(error, ParseError::Json { .. }), "{error}");
+}
+
+/// The two rules whose fixture would be a file of 4 MiB.
+#[test]
+fn the_longest_texts_pass_and_one_character_more_does_not() {
+    const MAX: usize = 4 * 1024 * 1024;
+    for (name, field) in [("step_result", "output"), ("start_request", "envelope")] {
+        let mut body = fixture(name);
+        body[field] = "\u{1}".repeat(MAX).into();
+        assert_eq!(outcome(name, &body), None, "{name}");
+        body[field] = "x".repeat(MAX + 1).into();
+        assert_eq!(outcome(name, &body).as_deref(), Some("schema"), "{name}");
+    }
+}

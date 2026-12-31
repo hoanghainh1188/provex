@@ -97,7 +97,7 @@ const API_CHANGES = {
   ],
   step_result: [
     (d, r) => { Object.assign(d, { ended: r.pick(['exited', 'timed_out', 'refused']), exit_code: r.pick([null, 0, 137, 255, 256]) }); },
-    (d, r) => { d.output = r.pick(['', '\u0000', '\u001b[0m', '\ufffd', '\u{1f600}']); },
+    (d, r) => { d.output = r.pick(['', '\u0000', '\u001b[0m', '\ufffd', '\u{1f600}', '\ud83d', '\ude00x', '\\ud83d']); },
   ],
   run_result: [
     (d, r) => { Object.assign(d, { outcome: r.pick(['succeeded', 'failed', 'stopped']), reason: r.pick([null, 'budget', 'a b']) }); },

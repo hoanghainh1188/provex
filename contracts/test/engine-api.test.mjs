@@ -1,7 +1,8 @@
 // Engine API v1: what the shared fixtures cannot show, mostly about size.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import * as contracts from '@provex/contracts';
 
 const { ENGINE_API_MAX_BYTES, ParseError, parsePollRequest, parsePollResponse, parseStartRequest, parseStepResult } = contracts;
@@ -23,20 +24,21 @@ const refusal = (parse, input) => {
 
 // JSON.stringify writes a character with at most 6 bytes, e.g. \u001b.
 const BYTES_PER_CHARACTER = 6;
-// The longest text a pattern without '*', '+' or '{n,}' can match here is a repository name (201).
-const LONGEST_BOUNDED_PATTERN = 256;
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 
 function stringBytes({ maxLength, pattern }, at) {
   if (maxLength === undefined) {
     const quantifiers = (pattern ?? '*').replace(/\\./g, '').replace(/\[[^\]]*\]/g, '');
-    assert.doesNotMatch(quantifiers, /[*+]|\{\d+,\}/, `${at}: a string without a maximum size`);
+    // A repeated group would multiply what is inside it.
+    assert.doesNotMatch(quantifiers, /[*+]|\{\d+,\}|\)\{/, `${at}: a string without a maximum size`);
+    const repeats = [...quantifiers.matchAll(/\{(?:\d+,)?(\d+)\}/g)].map((m) => Number(m[1]));
+    return 2 + BYTES_PER_CHARACTER * (pattern.length + sum(repeats));
   }
-  return 2 + BYTES_PER_CHARACTER * (maxLength ?? LONGEST_BOUNDED_PATTERN);
+  return 2 + BYTES_PER_CHARACTER * maxLength;
 }
 
 /** An upper bound of the JSON that a schema allows. It fails on a text or list without a maximum. */
-function maxBytes(schema, file, at) {
+function maxBytes(schema, file, at, closed = false) {
   if (schema.$ref) {
     const [name, pointer] = schema.$ref.split('#');
     const target = name || file;
@@ -45,8 +47,16 @@ function maxBytes(schema, file, at) {
   }
   if ('const' in schema) return JSON.stringify(schema.const).length;
   if (schema.enum) return Math.max(...schema.enum.map((v) => JSON.stringify(v).length));
-  const variants = schema.oneOf ? Math.max(...schema.oneOf.map((s, i) => maxBytes(s, file, `${at}/oneOf/${i}`))) : 0;
+  const variants = schema.oneOf ? Math.max(...schema.oneOf.map((s, i) => maxBytes(s, file, `${at}/oneOf/${i}`, schema.unevaluatedProperties === false))) : 0;
   if (schema.properties) {
+    // The variants of an event only add to an object that is closed and complete around them.
+    if (!closed) {
+      assert.ok(schema.additionalProperties === false || schema.unevaluatedProperties === false, `${at}: an open object`);
+      // Run Event payloads have optional fields; the bodies here have none.
+      if (file === 'engine-api.v1.schema.json') {
+        assert.deepEqual([...schema.required].sort(), Object.keys(schema.properties).sort(), `${at}: an optional field`);
+      }
+    }
     // The payload of an event is a bare object at the top and closed in each variant.
     const own = Object.entries(schema.properties).filter(([key]) => !(schema.discriminator && ['payload', 'type'].includes(key)));
     return variants + 2 + sum(own.map(([key, s]) => key.length + 4 + maxBytes(s, file, `${at}/${key}`)));
@@ -95,6 +105,10 @@ test('the longest output passes in its worst spelling, and one character more do
   const result = (output) => JSON.stringify({ ...load('fixtures/valid/step_result'), output });
   assert.equal(parseStepResult(result('\u0001'.repeat(maxLength))).output.length, maxLength);
   assert.deepEqual(refusal(parseStepResult, result('x'.repeat(maxLength + 1))).detail, { kind: 'schema', path: '/output', keyword: 'maxLength' });
+  const start = load('fixtures/valid/start_request');
+  const longest = api.$defs.start_request.properties.envelope.maxLength;
+  assert.equal(parseStartRequest(JSON.stringify({ ...start, envelope: '\u0001'.repeat(longest) })).envelope.length, longest);
+  assert.equal(refusal(parseStartRequest, JSON.stringify({ ...start, envelope: 'x'.repeat(longest + 1) })).detail.path, '/envelope');
 });
 
 test('the envelope stays the exact text, and is not judged here', () => {
@@ -122,4 +136,69 @@ test('errors do not quote the key, the text or a command', () => {
   for (const error of errors) {
     assert.doesNotMatch(`${error.stack} ${JSON.stringify(error)} ${error.cause}`, /SECRET/);
   }
+});
+
+// Too large for a fixture file. Tested above, and in the Rust tests.
+const PROVEN_ELSEWHERE = ['step_result.output maxLength', 'start_request.envelope maxLength'];
+const LOOSER = {
+  minimum: (n) => n - 1, minLength: (n) => n - 1, minItems: (n) => n - 1,
+  maximum: (n) => n + 1, maxLength: (n) => n + 1, maxItems: (n) => n + 1,
+};
+const REMOVED = ['const', 'enum', 'pattern', 'additionalProperties', 'then', 'else', '$ref'];
+
+/** Every way to loosen one rule of a schema by the smallest step: [where, changes it, undoes it]. */
+function* loosened(schema, at) {
+  for (const [keyword, value] of Object.entries(schema)) {
+    const change = () => {
+      if (LOOSER[keyword]) schema[keyword] = LOOSER[keyword](value);
+      else delete schema[keyword];
+    };
+    const isRule = LOOSER[keyword] || REMOVED.includes(keyword);
+    // A reference inside this file is not a rule: its target has its own rules.
+    if (isRule && !(keyword === '$ref' && value.startsWith('#'))) {
+      yield [`${at} ${keyword}`, change, () => { schema[keyword] = value; }];
+    }
+    if (keyword === 'required') {
+      yield [`${at} required`, () => { schema.required = []; }, () => { schema.required = value; }];
+    }
+  }
+  for (const [name, child] of Object.entries(schema.properties ?? {})) yield* loosened(child, `${at}.${name}`);
+  if (schema.items) yield* loosened(schema.items, `${at}[]`);
+  for (const child of schema.oneOf ?? []) yield* loosened(child, at);
+}
+
+test('each rule of the schema has a fixture that only this rule refuses', () => {
+  const invalid = new URL('../fixtures/invalid/', import.meta.url);
+  const documents = readdirSync(invalid).map((file) => {
+    const { _expect: expect, ...document } = JSON.parse(readFileSync(new URL(file, invalid), 'utf8'));
+    return { kind: file.split(/[-.]/)[0], expect, document };
+  }).filter(({ kind, expect }) => expect === 'schema' && kind in ENGINE_API_MAX_BYTES);
+  const refusesAll = (schema) => {
+    const ajv = new Ajv2020({
+      strict: false, discriminator: true, schemas: [schemas['common.schema.json'], schemas['run-event.v1.schema.json'], schema],
+    });
+    return documents.every(({ kind, document }) => !ajv.getSchema(`${schema.$id}#/$defs/${kind}`)(document));
+  };
+  const changed = structuredClone(api);
+  assert.ok(refusesAll(changed));
+  const unproven = [];
+  for (const [name, schema] of Object.entries(changed.$defs)) {
+    for (const [rule, change, undo] of loosened(schema, name)) {
+      change();
+      if (refusesAll(changed)) unproven.push(rule);
+      undo();
+    }
+  }
+  assert.deepEqual(unproven.sort(), [...PROVEN_ELSEWHERE].sort());
+});
+
+test('a text cut inside an emoji is refused, also as raw text, and a whole emoji is not', () => {
+  const result = load('fixtures/valid/step_result');
+  const cut = '\u{1f600} done'.slice(1);
+  for (const json of [
+    JSON.stringify({ ...result, output: cut }),
+    JSON.stringify({ ...result, output: 'CUT' }).replace('CUT', cut),
+  ]) assert.deepEqual(refusal(parseStepResult, json).detail, { kind: 'json' });
+  const spelled = JSON.stringify({ ...result, output: 'CUT' }).replace('CUT', '\\ud83d\\ude00 \\\\ud83d');
+  assert.equal(parseStepResult(spelled).output, '\u{1f600} \\ud83d');
 });

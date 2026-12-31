@@ -2,7 +2,7 @@
 //! ADR-C05 D3): size, schema, types, then the rules A1 to A3.
 //!
 //! The bodies hold client data, and the start request also the virtual key of the run: never log
-//! them, not with `{:?}` either.
+//! them, not with `{:?}` either. Only the key hides itself there.
 
 use crate::generated::{
     PollRequest, PollResponse, PollResponseState, RunResult, StartRequest, StepRequest, StepResult,
@@ -12,8 +12,29 @@ use crate::invariants::{Invariant, ascending};
 use crate::parse::{ENGINE_API, ParseError, parse, validator};
 use jsonschema::Validator;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::fmt;
 use std::sync::LazyLock;
+
+/// The run's key at LiteLLM. `{:?}` does not show it.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(transparent)]
+pub struct VirtualKey(String);
+
+impl VirtualKey {
+    /// The key itself, for the request to LiteLLM.
+    #[must_use]
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for VirtualKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("VirtualKey(hidden)")
+    }
+}
 
 /// A body of the Engine API.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
