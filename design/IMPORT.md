@@ -197,78 +197,16 @@ shipped. This is a record, not legal advice.
 
 #### Removing the text from the history
 
-The text is in every commit of `main` from `bf88772` (#31) until #29. It has to go before the
-repository becomes public. GitHub keeps the old commits of a repository in the refs of its pull
-requests (`refs/pull/*`), which cannot be pushed to. Only GitHub Support can remove those, and their
-[documentation](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
-says that they remove sensitive data only.
+Done on 2026-12-31 (#20). The text was in every commit of `main` from #31 until #29. GitHub keeps the
+old commits of a repository in the refs of its pull requests, and only its Support can remove those,
+for sensitive data only. So the history was rewritten with git-filter-repo, without the `body` lines
+of `eval/issues/*.toml`, and pushed to a new repository named `provex`, which then became public. The
+old one is `provex-archive`: private and read-only.
 
-So the clean history goes to a **new repository** with the name `provex`, and the old one stays private
-as `provex-archive`. Decided by Harry on 2026-12-31 (#20). The issues keep their numbers, so `#N` in
-the code, the commits and these documents still names the same thing. The pull requests become closed
-placeholders; their descriptions and reviews stay in the archive.
-
-This is done once, by the person, with every pull request merged or closed. Carry an unfinished branch
-over as patches (`git format-patch main..<branch>`, later `git am` in the new clone), never by a push.
-
-1. Keep a private backup: `git clone --mirror` of the repository.
-2. In a fresh `git clone --single-branch --branch main`, with [git-filter-repo](https://github.com/newren/git-filter-repo)
-   2.47 or later:
-
-   ```bash
-   git filter-repo --file-info-callback '
-   import re
-   if not re.fullmatch(rb"eval/issues/[^/]+\.toml", filename):
-       return (filename, mode, blob_id)
-   text = value.get_contents_by_identifier(blob_id)
-   kept = re.sub(rb"(?m)^body = .*\n", b"", text)
-   return (filename, mode, value.insert_file_with_contents(kept))
-   '
-   ```
-
-3. Check: `git log -p --all -- eval/issues | grep -c '^[+-]body = '` prints 0, and
-   `git rev-parse 'HEAD^{tree}'` prints the same in the old and the new clone.
-4. Rename the old repository to `provex-archive`. It stays private. In every old clone (worktrees share
-   its setting), before step 5:
-   `git remote set-url origin https://github.com/hoanghainh1188/provex-archive.git`. Otherwise its next
-   push takes the old text to the new repository, which has the same address.
-5. Create the empty repository. Do not use `scripts/setup-github.sh`: it pushes at once. Then set the
-   description, the topics and the merge settings of the old one. Create no discussion: discussions
-   take numbers too.
-
-   ```bash
-   gh repo create hoanghainh1188/provex --private
-   ```
-
-6. Move the issues **before the first push**, because Dependabot opens pull requests after it and they
-   take numbers. Without `--apply` the script only checks. After a failure, run it again:
-
-   ```bash
-   node scripts/move-issues.mjs hoanghainh1188/provex-archive hoanghainh1188/provex --apply
-   ```
-
-7. In the clone of step 2, push the new `main` and nothing else (filter-repo removed the remote):
-
-   ```bash
-   git remote add origin https://github.com/hoanghainh1188/provex.git
-   ```
-
-   ```bash
-   git push -u origin main
-   ```
-
-8. Archive `provex-archive` on GitHub: read-only, and its scheduled workflows and Dependabot stop. Make
-   every clone and worktree again from the new repository.
-9. Right before the switch, check in a fresh `git clone --mirror`: `git ls-remote` shows only refs you
-   know, step 3 prints 0, `gitleaks git --config .gitleaks.toml --log-opts=--all` finds nothing, and
-   `gh api repos/hoanghainh1188/provex/commits/bf88772` answers 404 or 422. If the old text is there,
-   delete the new repository and start at step 5; deleting a branch is not enough.
-10. Make `provex` public. Then the ruleset, secret scanning, push protection and private vulnerability
-    reporting (#20). Delete `scripts/move-issues.mjs` and its test.
-
-Links to workflow runs in the moved issues stop working: the runs stay in the archive.
-
-Every commit hash changes, also before #31, because the rewrite drops GitHub's signatures. A link to an
-old hash of this repository stops working; links to the source repositories do not. Steps 2 and 3 were
-tried on a clone on 2026-12-28, and again on 2026-12-31: same tree, no `body` line left. Two files still
-share a line with the removed text (`scrapy-3666`, `scrapy-4999`): that line is the title, which stays.
+- The files of `main` stayed the same; every commit hash changed. A hash of this repository written
+  before that day, such as `bf88772`, exists in the archive only.
+- The issues kept their numbers, so `#N` still names the same thing. The pull requests up to #69 are
+  closed placeholders; their text and reviews are in the archive.
+- Links to workflow runs in the moved issues do not work: the runs are in the archive.
+- A clone made before that day still has the text. **Never push from one to `provex`.**
+- The steps and the script that moved the issues are in the history of this file (#68).
