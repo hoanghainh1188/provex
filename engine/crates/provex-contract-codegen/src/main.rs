@@ -5,6 +5,7 @@
 
 use std::error::Error;
 use std::fs;
+use std::iter;
 use typify::{TypeSpace, TypeSpaceSettings};
 
 const VIEW: &str = concat!(
@@ -19,7 +20,10 @@ const HEADER: &str = "// Generated from contracts/schema by `just gen-contracts`
 
 fn generate() -> Result<String, Box<dyn Error>> {
     let schema = serde_json::from_str(&fs::read_to_string(VIEW)?)?;
-    let mut types = TypeSpace::new(&TypeSpaceSettings::default());
+    let mut settings = TypeSpaceSettings::default();
+    // Written by hand, so that `{:?}` does not show the key.
+    settings.with_replacement("VirtualKey", "crate::VirtualKey", iter::empty());
+    let mut types = TypeSpace::new(&settings);
     types.add_root_schema(schema)?;
     let file = syn::parse2(types.to_stream()?)?;
     Ok(format!("{HEADER}{}", prettyplease::unparse(&file)))

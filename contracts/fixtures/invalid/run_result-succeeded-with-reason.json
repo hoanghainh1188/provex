@@ -1,0 +1,10 @@
+{
+  "api_version": 1,
+  "outcome": "succeeded",
+  "reason": "gate_failed",
+  "report": {
+    "text": "The sum started from undefined.",
+    "truncated": false
+  },
+  "_expect": "schema"
+}

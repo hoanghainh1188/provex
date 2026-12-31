@@ -2,7 +2,8 @@
 // It is for generating types only. Validation always uses the files in schema/, because the view
 // drops what the generators cannot express.
 
-const CONDITIONALS = new Set(['if', 'then', 'else']);
+// What the generators cannot express, or do not need.
+const DROPPED = new Set(['if', 'then', 'else', 'x-max-bytes']);
 const COPIED = new Set([
   'type', 'const', 'enum', 'pattern', 'minLength', 'maxLength', 'minimum', 'maximum',
   'minItems', 'maxItems', 'uniqueItems', 'required', 'additionalProperties', 'title', 'description',
@@ -15,9 +16,10 @@ const refTo = (name) => ({ $ref: `#/definitions/${name}` });
 const mapValues = (object, f) => Object.fromEntries(Object.entries(object).map(([k, v]) => [k, f(v)]));
 const sameKeys = (object, keys) => Object.keys(object).sort().join() === keys.join();
 
-/** '#' is the contract itself; any other reference names a $defs entry of one of the files. */
+/** '#' is the contract and the event file an event; any other reference names a $defs entry. */
 function convertRef(ref) {
   if (ref === '#') return refTo('RunContract');
+  if (ref === 'run-event.v1.schema.json') return refTo('RunEvent');
   const name = /^(?:common\.schema\.json)?#\/\$defs\/([a-z0-9_]+)$/.exec(ref)?.[1];
   if (!name) throw new Error(`codegen view: unsupported $ref ${ref}`);
   return refTo(pascal(name));
@@ -38,7 +40,7 @@ function convertKeyword(key, value) {
 /** Converts one schema. Without a type, typify reads an integer const as a float. */
 function convert(schema) {
   const parts = Object.entries(schema)
-    .filter(([key]) => !CONDITIONALS.has(key))
+    .filter(([key]) => !DROPPED.has(key))
     .map(([key, value]) => convertKeyword(key, value));
   const type = Number.isInteger(schema.const) ? { type: 'integer' } : {};
   return Object.assign({}, type, ...parts);
@@ -84,12 +86,19 @@ function contractDefinitions({ $schema, $id, title, $defs, ...contract }) {
   ];
 }
 
-/** Builds the view from the three parsed schema files, without changing them. */
-export function buildCodegenView({ common, contract, event }) {
+/** Files that are only a collection of named schemas. */
+const sharedDefinitions = ({ $schema, $id, title, description, $defs, ...rest }) => {
+  if (Object.keys(rest).length > 0) throw new Error(`codegen view: unexpected keywords beside $defs in ${title}`);
+  return Object.entries($defs).map(([name, schema]) => [pascal(name), convert(schema)]);
+};
+
+/** Builds the view from the four parsed schema files, without changing them. */
+export function buildCodegenView({ common, contract, event, api }) {
   const entries = [
-    ...Object.entries(common.$defs).map(([name, schema]) => [pascal(name), convert(schema)]),
+    ...sharedDefinitions(common),
     ...contractDefinitions(contract),
     ...eventDefinitions(event),
+    ...sharedDefinitions(api),
   ];
   const names = entries.map(([name]) => name);
   const repeated = names.find((name, i) => names.indexOf(name) !== i);

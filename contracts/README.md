@@ -8,6 +8,7 @@ ADR-C01 D3: no side reads the other's database; everything crosses here.
 | `schema/common.schema.json` | Shared formats (IDs, hashes, USD, enums) | — |
 | `schema/run-contract.v6.schema.json` | Run Contract, schema 6; envelope in `$defs/envelope` | Control → Engine |
 | `schema/run-event.v1.schema.json` | Run Event, schema 1, 21 types | Engine, gateways → Control |
+| `schema/engine-api.v1.schema.json` | Engine API, version 1: the bodies of the calls (section 7) | Runner ↔ Engine |
 | `fixtures/valid`, `fixtures/invalid` | Shared test cases; both sides must agree on every one | — |
 | `src/` | The parse functions of `@provex/contracts`: schema + invariants | — |
 | `scripts/check.mjs` | Runs every fixture through the parse functions | — |
@@ -23,16 +24,21 @@ the generated files are stale.
 ### Reading a document
 
 The types describe the shape only, so never cast JSON to them. At the boundary, read every document
-with these functions and nothing else. They check `schema/`, then the invariants of section 4.
+with these functions and nothing else. They check `schema/`, then the invariants of sections 4 and 7.
 
 | Document | TypeScript (`@provex/contracts`) | Rust (`provex-contract`) |
 |---|---|---|
 | Run Contract | `parseContract` | `parse_contract` |
 | Contract with its signature | `parseEnvelope` | `parse_envelope` |
 | Run Event | `parseEvent` | `parse_event` |
+| Engine API: input of the run | `parseStartRequest` | `parse_start_request` |
+| Engine API: poll and its answer | `parsePollRequest`, `parsePollResponse` | `parse_poll_request`, `parse_poll_response` |
+| Engine API: result of a step | `parseStepResult` | `parse_step_result` |
+| Engine API: order to stop | `parseStopRequest` | `parse_stop_request` |
+| Engine API: result of the run | `parseRunResult` | `parse_run_result` |
 
 They take the JSON text or its bytes. A refused document gives a `ParseError` (thrown in TypeScript,
-returned in Rust) that says why: not JSON, the schema path and keyword, or the code of the
+returned in Rust) that says why: not JSON, too large (Engine API only), the schema path and keyword, or the code of the
 invariant. It never holds content of the document, so it is safe to log. Both sides agree on the
 verdict and the invariant code. The path and keyword may differ, so do not match them across sides.
 The functions do not verify the signature, nor whether the contract is valid now.
@@ -85,7 +91,8 @@ test on each side instead.
 
 Both sides agree on documents as the control plane and `JSON.stringify` write them. The Rust parser
 also refuses spellings that never occur there: an integer written as `6.0`, `6e1` or `-0`, and a
-string with half of a surrogate pair. TypeScript accepts these, so never rely on it to refuse them.
+string with half of a surrogate pair. TypeScript accepts these, so never rely on it to refuse them
+(except the half pair in a body of the Engine API, section 7).
 
 | Code | Rule |
 |---|---|
@@ -116,3 +123,44 @@ run, including refused ones.
 - Port the remaining governed run event types that are internal to the control plane (memory,
   CI, kill, publish) into the same catalog, with the same payload rule.
 - Confirm the 24-hour ceiling in I12 against the longest real run.
+
+## 7. Engine API
+
+The engine serves HTTP in its container, and the runner of the run is the only caller. ADR-C05 has
+the reasons, and the behaviour of both sides (D3, D4, D6 to D8).
+
+| Call | Request body | Answer |
+|---|---|---|
+| `GET /health` | none | 204 ready, 503 not yet. No key needed |
+| `POST /v1/start` | `start_request` | 204, once |
+| `POST /v1/poll` | `poll_request` | 200 `poll_response` |
+| `POST /v1/step-result` | `step_result` | 204, also for the result of a step sent again |
+| `POST /v1/stop` | `stop_request` | 204, also when already stopping |
+| `GET /v1/result` | none | 200 `run_result`, once the state is `finished` |
+
+- Every call but `/health` has the session key of the run in `X-Session-API-Key`.
+- An error is a status without a body: 400 refused document, 401 wrong key (before the body is
+  read), 409 not at this moment, 413 too large.
+- **These bodies are not evidence.** Unlike a Run Event they hold client data (task text, commands,
+  output), and `start_request` holds the virtual key. Never log or store one, in Rust not with
+  `{:?}` either (there it hides the virtual key, but not the rest).
+- **Size.** Every text and list has a maximum in the schema. `x-max-bytes` is the largest body in
+  UTF-8 bytes; the parse functions check it before they read the JSON. It fits the largest document
+  the schema allows, so a sender only has to cut its texts. Cut at a whole character: a string with
+  half of a surrogate pair (`slice` inside an emoji) is refused as not JSON, on both sides. `ENGINE_API_MAX_BYTES` (TypeScript) and
+  `EngineApiBody::max_bytes` (Rust) give it to the code that reads the request.
+- **Envelope.** It is the canonical JSON as one string, because the signature covers those bytes.
+  The parser of the start request does not look inside, so that a bad envelope ends as
+  `contract_rejected` with its reason and not as a 400.
+
+These rules need code, on both sides, in this order:
+
+| Code | Rule |
+|---|---|
+| A1 | The events of a `poll_response` have consecutive `seq` |
+| A2 | Keyed lists are sorted by key and unique: public keys by version, `env` by name, `caches` |
+| A3 | `step` is set only when `state` is `running` |
+
+What needs knowledge of the run stays with the runner: the first event continues the stored `seq`,
+every event is of this run and of a type the engine may send, and a step passes the Docker guard
+(ADR-C05 D2, D6).

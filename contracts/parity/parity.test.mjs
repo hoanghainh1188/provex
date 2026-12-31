@@ -60,6 +60,6 @@ test(`${count} random documents, seed ${seed}`, (t) => {
   t.diagnostic(Object.entries(seen).map(([v, all]) => `${v}: ${all.length}`).sort().join(', '));
   if (count < 500) return;
   // Else the test would prove little. The schema and I2 refuse every contract that breaks I6.
-  const reachable = ['pass', 'schema', 'I1', 'I2', 'I3', 'I4', 'I5', 'I7', 'I8', 'I9', 'I10', 'I11', 'I12'];
+  const reachable = ['pass', 'schema', 'I1', 'I2', 'I3', 'I4', 'I5', 'I7', 'I8', 'I9', 'I10', 'I11', 'I12', 'A1', 'A2', 'A3'];
   assert.deepEqual(reachable.filter((v) => !seen[v]), [], 'verdicts no document reached; try a larger PARITY_COUNT');
 });

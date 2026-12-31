@@ -1,6 +1,7 @@
 // Compiled by `tsc --noEmit`, never run: proves the generated types are usable.
 import {
-  type Envelope, ParseError, type RunContract, type RunEvent, parseContract, parseEnvelope, parseEvent,
+  ENGINE_API_MAX_BYTES, type Envelope, ParseError, type PollResponse, type RunContract, type RunEvent,
+  type StepRequest, parseContract, parseEnvelope, parseEvent, parsePollResponse, parseStartRequest,
 } from '@provex/contracts';
 
 export function narrows(event: RunEvent): number {
@@ -33,6 +34,7 @@ export function reads(json: string, bytes: Uint8Array): string {
     if (!(error instanceof ParseError)) throw error;
     const { detail } = error;
     if (detail.kind === 'schema') return `${detail.path} ${detail.keyword}`;
+    if (detail.kind === 'size') return `${detail.max_bytes}`;
     // @ts-expect-error only an invariant error has a code
     if (detail.kind === 'json') return detail.code;
     return detail.code;
@@ -41,3 +43,15 @@ export function reads(json: string, bytes: Uint8Array): string {
 
 // @ts-expect-error a parsed value has to go through its text, never straight in
 export const notText = () => parseContract({ schema_version: 6 });
+
+export function polls(json: string): string {
+  const poll: PollResponse = parsePollResponse(json);
+  const step: StepRequest | null = poll.step;
+  const last: RunEvent | undefined = poll.events.at(-1);
+  return `${step?.argv[0]} ${last?.seq} ${ENGINE_API_MAX_BYTES.poll_response}`;
+}
+
+// @ts-expect-error a step cannot ask for a network
+export type NoNetwork = StepRequest['network'];
+
+export const specOf = (json: string): string => parseStartRequest(json).task.spec.text;

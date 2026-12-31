@@ -1,0 +1,6 @@
+{
+  "api_version": 1,
+  "reason": "kill",
+  "note": "x",
+  "_expect": "schema"
+}

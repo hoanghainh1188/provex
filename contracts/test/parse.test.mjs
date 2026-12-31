@@ -24,8 +24,11 @@ const refusal = (parse, input) => {
   return assert.fail('the document was accepted');
 };
 
-test('the package exports the parse functions and their error only', () => {
-  assert.deepEqual(Object.keys(contracts).sort(), ['ParseError', 'parseContract', 'parseEnvelope', 'parseEvent']);
+test('the package exports the parse functions, their error and the size limits only', () => {
+  assert.deepEqual(Object.keys(contracts).sort(), [
+    'ENGINE_API_MAX_BYTES', 'ParseError', 'parseContract', 'parseEnvelope', 'parseEvent', 'parsePollRequest',
+    'parsePollResponse', 'parseRunResult', 'parseStartRequest', 'parseStepResult', 'parseStopRequest',
+  ]);
 });
 
 test('a valid document comes back unchanged, from text or bytes', () => {

@@ -7,6 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -49,8 +50,8 @@ kết quả rồi xoá. Trait `SandboxBackend` (ADR-E23) hiện trả về một
 bước fetch gọi `docker` riêng, nên cả ba chỗ phải chuyển sang đường này, không chỉ thêm một backend. Runner vẫn là nơi duy nhất có quyền Docker, và authz
 plugin vẫn là bộ enforcement Docker duy nhất (ADR-C01 D10).
 
-**Yêu cầu** gồm: ID, loại (`check` hoặc `fetch`), digest của image, argv, biến môi trường, cây code,
-thư mục cache, thời gian tối đa. **Kết quả** gồm: ID, cách kết thúc (`exited`, `timed_out`,
+**Yêu cầu** gồm: ID, loại (`check` hoặc `fetch`), digest của image, argv, biến môi trường, cây code
+(`work` hoặc `base`) cùng thư mục làm việc trong cây, tên các cache, thời gian tối đa. **Kết quả** gồm: ID, cách kết thúc (`exited`, `timed_out`,
 `out_of_memory`, `never_started`, `refused`, `cancelled`), exit code, output.
 
 Luật guard mới `assertSafeStepSpec` áp dụng ngay trước Docker socket, theo kiểu allowlist:
@@ -79,6 +80,10 @@ Luật guard mới `assertSafeStepSpec` áp dụng ngay trước Docker socket, 
 
 Các luật đi kèm:
 
+- Luôn mount cả cây vào `/work`; thư mục con của monorepo chỉ là working directory. Nếu mount thẳng thư
+  mục con, một bước có thể thay nó bằng symlink trỏ tới `/state/change` cho bước sau.
+- Yêu cầu chỉ gọi cache bằng tên. Đường dẫn của cache trong container nằm trong label của image engine,
+  cạnh digest của image bước, nên yêu cầu không chọn được chỗ mount.
 - `/state/change` chỉ engine ghi, không bao giờ mount vào container bước. Trước mỗi bước, engine đồng bộ
   cây làm việc cho khớp `/state/change`, xoá file lạ nhưng giữ thư mục build đã được ignore (ví dụ
   `target/`) để build vẫn tăng dần. Nhờ vậy file do test tạo hoặc sửa không lọt vào diff, kể cả khi run
@@ -94,7 +99,9 @@ Các luật đi kèm:
   khi có quyết định riêng.
 - Sonar chưa chạy ở `governed` trong M1, vì cần mạng và `SONAR_TOKEN`. Bước không chạy được ghi là
   `not_run`, không bao giờ là pass.
-- Output có trần kích thước. Vượt trần thì kết quả ghi là bị cắt, và bước đó không được tính là pass.
+- Output là stdout và stderr gộp lại, tối đa 4.194.304 ký tự. Byte không phải UTF-8 được thay bằng
+  U+FFFD. Vượt trần thì giữ phần cuối, nơi test runner in tổng kết, và ghi là bị cắt. Bước bị cắt không
+  được tính là pass. Trần này thấp hơn 32 MiB của `standalone`, vì output đi trong một body JSON.
 - argv, đường dẫn và output là dữ liệu của khách hàng: runner chỉ chuyển tiếp, không ghi log, không
   đưa vào Run Event.
 - Digest của image bước nằm trong image engine, nên fingerprint của agent đã bao gồm chúng
@@ -133,6 +140,41 @@ Container bước `fetch` nằm cùng mạng với API này, nên API tự bảo
 - Health check chỉ trả engine đã sẵn sàng hay chưa, không có thông tin nào của run.
 - Session key được so sánh theo thời gian cố định.
 - Lời gọi không có key đúng bị từ chối trước khi đọc body. Mọi body đều có trần kích thước.
+
+**Dạng HTTP.** Body là JSON, có `api_version` bằng 1:
+
+| Lời gọi | HTTP | Body gửi | Trả về |
+| --- | --- | --- | --- |
+| health check | `GET /health` | không | 204 khi sẵn sàng, 503 khi chưa |
+| `start` | `POST /v1/start` | `start_request` | 204 |
+| `poll` | `POST /v1/poll` | `poll_request` | 200, `poll_response` |
+| `step result` | `POST /v1/step-result` | `step_result` | 204, kể cả khi gửi lại kết quả của bước đã nhận |
+| `stop` | `POST /v1/stop` | `stop_request` | 204, kể cả khi đang dừng |
+| `result` | `GET /v1/result` | không | 200, `run_result` |
+
+- Session key nằm trong header `X-Session-API-Key`, như Agent Server hiện nay.
+- Lỗi chỉ là mã HTTP, không có body: 400 tài liệu sai schema, 401 sai key, 409 sai thời điểm (ví dụ `start`
+  lần hai, `result` khi chưa xong), 413 quá lớn. Vì vậy lỗi không lộ nội dung và không cần schema.
+- `start` trả 204 khi đã nhận đầu vào. Contract được chấp nhận hay không nằm ở Run Event và `run_result`.
+  Envelope đi dưới dạng một chuỗi, vì chữ ký tính trên đúng các byte đó.
+- Địa chỉ LiteLLM là `host:port` theo HTTP, cùng dạng với `egress_allowlist`, nên engine so được trực tiếp.
+- Trạng thái trong `poll_response`: `running`, `stopping`, `finished`. Cùng một yêu cầu bước được trả lại ở
+  mỗi lần `poll` cho tới khi có kết quả. ID bước là số tăng dần từ 1, cũng là `<n>` trong tên container.
+- Engine giữ API tới khi runner đã xác nhận event cuối và lấy `result`, hoặc tới khi hết giờ ở D7, D8.
+
+**Kích thước.** Mọi chuỗi và danh sách đều có trần trong schema. Trần của body cũng nằm trong schema, và
+hàm parse kiểm nó trước khi đọc JSON (lỗi `size`). Trần của body luôn đủ cho tài liệu lớn nhất mà schema
+cho phép, nên bên gửi chỉ phải cắt text. Có test tính lại điều này từ schema.
+
+**Luật kiểm bằng code**, ngoài schema, ở cả TypeScript và Rust:
+
+| Mã | Luật |
+| --- | --- |
+| A1 | `seq` của các event trong một `poll_response` liền nhau |
+| A2 | Danh sách có khoá thì xếp theo khoá và không trùng: public key theo version, biến môi trường và cache theo tên |
+| A3 | Chỉ có yêu cầu bước khi trạng thái là `running` |
+
+Runner vẫn tự kiểm phần cần biết về run: event đầu tiên nối tiếp `seq` đã lưu, và đúng run (D6).
 
 Text và virtual key chỉ có trong Engine API. Luật "không free text" của Run Event không đổi. Type của
 Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và cả hai bên parse bằng hàm chung.

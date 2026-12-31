@@ -76,6 +76,34 @@ const CONTRACT_CHANGES = [
   registerTools,
 ];
 
+/** The same for the Engine API: its rules A1 to A3, and the conditions of its schema. */
+const API_CHANGES = {
+  start_request: [
+    (d, r) => { d.public_keys = subset(r, [1, 2, 9, 10, 999999999]).map((version) => ({ ...d.public_keys[0], version })); },
+    (d, r) => { d.envelope = r.pick(['x', '{}', '\u2028', '\u{1f600}']); },
+    (d, r) => { d.task.plan = r.pick([null, d.task.spec]); },
+  ],
+  poll_response: [
+    (d, r) => { d.state = r.pick(['running', 'running', 'stopping', 'finished']); },
+    (d, r) => { if (r.chance(30)) d.step = null; },
+    (d, r) => {
+      const first = r.pick([1, 9, Number.MAX_SAFE_INTEGER - 2]);
+      const [event] = d.events;
+      if (event) d.events = [0, 1, r.pick([1, 2, 2, 2, 3])].map((i) => ({ ...event, seq: first + i }));
+    },
+    (d, r) => { if (d.step) d.step.env = subset(r, ['A', 'A_B', 'Z', '_', 'a', 'a1']).map((name) => ({ name, value: r.pick(['', 'é', 'a\n']) })); },
+    (d, r) => { if (d.step) d.step.caches = subset(r, ['cargo', 'cargo-git', 'go', 'npm']); },
+    (d, r) => { if (d.step) Object.assign(d.step, { kind: r.pick(['check', 'fetch']), tree: r.pick(['work', 'base']) }); },
+  ],
+  step_result: [
+    (d, r) => { Object.assign(d, { ended: r.pick(['exited', 'timed_out', 'refused']), exit_code: r.pick([null, 0, 137, 255, 256]) }); },
+    (d, r) => { d.output = r.pick(['', '\u0000', '\u001b[0m', '\ufffd', '\u{1f600}', '\ud83d', '\ude00x', '\\ud83d']); },
+  ],
+  run_result: [
+    (d, r) => { Object.assign(d, { outcome: r.pick(['succeeded', 'failed', 'stopped']), reason: r.pick([null, 'budget', 'a b']) }); },
+  ],
+};
+
 /** Never empty: most lists of a contract need an entry. */
 const subset = (r, xs) => {
   const chosen = xs.filter(() => r.chance(40));
@@ -117,17 +145,24 @@ function signAgain(c) {
   c.agent.fingerprint = createHash('sha256').update(canonicalize(c.agent.fingerprint_components), 'utf8').digest('hex');
 }
 
+const familyOf = (kind) => ({ event: 'event', contract: 'contract', envelope: 'contract' })[kind] ?? 'api';
+const BLIND_PERCENT = { event: 80, api: 40, contract: 15 };
+
 /** A changed copy of one of the bases, which are { kind, document }. */
 export function randomDocument(r, bases) {
-  const events = r.chance(20);
-  const { kind, document: base } = r.pick(bases.filter((b) => (b.kind === 'event') === events));
+  const family = r.pick(['event', 'api', 'contract', 'contract', 'contract']);
+  const { kind, document: base } = r.pick(bases.filter((b) => familyOf(b.kind) === family));
   const document = structuredClone(base);
-  if (kind !== 'event') {
+  if (family === 'api') {
+    const changes = API_CHANGES[kind] ?? [];
+    for (let i = changes.length && 1 + r.below(3); i > 0; i--) r.pick(changes)(document, r);
+  }
+  if (family === 'contract') {
     const contract = kind === 'envelope' ? document.contract : document;
     for (let i = 1 + r.below(3); i > 0; i--) r.pick(CONTRACT_CHANGES)(contract, r);
     // Without this, almost every change to the agent would stop at I3.
     if (r.chance(90)) signAgain(contract);
   }
-  if (r.chance(kind === 'event' ? 80 : 15)) r.pick(BLIND_CHANGES)(r.pick(places(document)), r);
+  if (r.chance(BLIND_PERCENT[family])) r.pick(BLIND_CHANGES)(r.pick(places(document)), r);
   return { kind, document };
 }

@@ -1,0 +1,9 @@
+{
+  "api_version": 1,
+  "outcome": "succeeded",
+  "reason": null,
+  "report": {
+    "text": "The sum started from undefined.",
+    "truncated": false
+  }
+}

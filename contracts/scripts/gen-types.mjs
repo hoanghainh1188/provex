@@ -12,12 +12,16 @@ const view = buildCodegenView({
   common: load('common'),
   contract: load('run-contract.v6'),
   event: load('run-event.v1'),
+  api: load('engine-api.v1'),
 });
 // The generator always declares a type for the root, so give it a useful one.
 const root = {
   ...view,
   description: 'Any document that crosses the boundary between the control plane and the engine.',
-  oneOf: ['Envelope', 'RunContract', 'RunEvent'].map((name) => ({ $ref: `#/definitions/${name}` })),
+  oneOf: [
+    'Envelope', 'RunContract', 'RunEvent',
+    'StartRequest', 'PollRequest', 'PollResponse', 'StepResult', 'StopRequest', 'RunResult',
+  ].map((name) => ({ $ref: `#/definitions/${name}` })),
 };
 const types = await compile(root, 'ContractDocument', {
   bannerComment: '// Generated from contracts/schema by `just gen-contracts`. Do not edit.',

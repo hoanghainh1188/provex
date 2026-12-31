@@ -8,6 +8,7 @@ const sources = () => ({
   common: load('common'),
   contract: load('run-contract.v6'),
   event: load('run-event.v1'),
+  api: load('engine-api.v1'),
 });
 
 /** Every object in a JSON value, depth first. */
@@ -26,13 +27,14 @@ test('every $ref points at a definition inside the view', () => {
 
 test('no conditional is left for a generator to ignore', () => {
   for (const o of objects(buildCodegenView(sources()))) {
-    for (const key of ['if', 'then', 'else']) assert.ok(!Object.hasOwn(o, key), key);
+    for (const key of ['if', 'then', 'else', 'x-max-bytes']) assert.ok(!Object.hasOwn(o, key), key);
   }
 });
 
 test('every integer const has a type, so no generator falls back to a float', () => {
   const consts = [...objects(buildCodegenView(sources()))].filter((o) => typeof o.const === 'number');
-  assert.equal(consts.length, 1 + load('run-event.v1').oneOf.length);
+  const bodies = Object.values(load('engine-api.v1').$defs).filter((d) => d.properties?.api_version);
+  assert.equal(consts.length, 1 + load('run-event.v1').oneOf.length + bodies.length);
   for (const o of consts) assert.equal(o.type, 'integer');
 });
 

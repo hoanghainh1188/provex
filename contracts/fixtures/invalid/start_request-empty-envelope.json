@@ -1,0 +1,28 @@
+{
+  "api_version": 1,
+  "envelope": "",
+  "public_keys": [
+    {
+      "version": 2,
+      "key": "222222222222222222222222222222222222222222A="
+    },
+    {
+      "version": 3,
+      "key": "333333333333333333333333333333333333333333A="
+    }
+  ],
+  "virtual_key": "sk-fixture-not-a-key",
+  "model_gateway": "litellm:4000",
+  "task": {
+    "spec": {
+      "text": "The total is wrong when the cart is empty.",
+      "truncated": false
+    },
+    "plan": {
+      "text": "Task T1\nsummary: check the empty cart",
+      "truncated": false
+    },
+    "feedback": null
+  },
+  "_expect": "schema"
+}
