@@ -7,7 +7,7 @@ its provenance (who, what, with which agent fingerprint, under which policy) and
 
 | Path | Language | What |
 |---|---|---|
-| `contracts/` | JSON Schema | Run Contract v6, Run Event v1. The only interface between platform and engine |
+| `contracts/` | JSON Schema | Run Contract v6, Run Event v1; Engine API v1 to come (ADR-C05). The only interface between platform and engine |
 | `platform/` | TypeScript | Control plane: api, worker, runner, dashboard, cli, interceptor, knowledge |
 | `engine/` | Rust | Execution engine (from aegis-code) |
 | `handbook/` | Markdown | Process and policy (CC BY 4.0) |
@@ -67,6 +67,9 @@ Not frozen: the engine itself (`aegis-lifecycle`, `aegis-gate`, `aegis-lang`, `a
     boundary (who owns or enforces what, and the interface between them; in ADR-C01: D1, D2, D3,
     D10 and §3) → a new ADR that supersedes the old one. Set the status field ("Trạng thái" /
     "Status") of the old one to `Superseded by ADR-Cxx` once the new one is accepted.
+    When the rest of the old ADR still holds, the new one may supersede only a part of it: it names
+    the parts, and the old ADR stays Accepted, with the superseded parts named in its status field
+    and marked where they stand.
   - A small adjustment (the main sentence stands and no boundary moves; only the how, when or scope
     changes) → amend in place and add an amendment entry to the header ("Sửa đổi" row; add the row
     if the ADR has none): date, issue, what changed and why (format: see ADR-C01).

@@ -7,7 +7,7 @@
 
 | Mục | Giá trị |
 | --- | --- |
-| Trạng thái | **Accepted** (2026-12-27) |
+| Trạng thái | **Accepted** (2026-12-27). Superseded một phần bởi [ADR-C05](ADR-C05-engine-in-governed-run.md) (2026-12-31), chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, `run.heartbeat` và `pr.opened` do engine gửi ở mục 5 |
 | Ngày | Bản nháp 2026-12-20; chốt 2026-12-27 |
 | Sửa đổi | 2026-12-27 (#17): hai repo nguồn chuyển sang maintenance mode thay vì archive trong M0. Lý do: hai repo vẫn đang được quảng bá nên cần giữ public và còn nhận bản vá. Sửa D5, mục 6, 8, 9, 10. Riêng mục 4: README link tới danh sách thay vì chép lại, để chỉ phải bảo trì một bản rút gọn (#15). 2026-12-27 (#6): chốt `design/` theo Apache-2.0 như code; chỉ `handbook/` là CC BY 4.0. Trước đó mục 6 ghi "`handbook/` và tài liệu", không khớp với D5 và mục 10. Lý do: chỉ còn một ngoại lệ về license. Sửa mục 6 và 8. 2026-12-27 (#5): thêm một ngoại lệ tạm cho D2, là `engine/docker/egress/egress.py`. Lý do: `aegis-gate` nhúng script này để giới hạn mạng của bước fetch; viết lại ngay trong PR import sẽ trộn thay đổi bảo mật vào một bản sao nguyên trạng. Ngoại lệ hết khi #28 xong. Sửa D2. 2026-12-28 (#4): thêm ngoại lệ tạm thứ hai cho D2, là `platform/apps/docreader/` (`server.py`, `convert.py`). Lý do: D2 coi document reader là image của bên thứ ba, nhưng image đó chạy parser của WeKnora sau một HTTP server Python tự viết (ADR-M114); thay nó ngay trong PR import sẽ trộn thay đổi hành vi và bảo mật vào một bản sao nguyên trạng. Ngoại lệ hết khi #46 xong. Sửa D2. 2026-12-28 (#7): CI quét npm bằng `pnpm audit` (chặn từ mức high), không dùng OSV-Scanner; thêm Gitleaks và Semgrep. Lý do: cargo-deny và `pnpm audit` đã phủ cả hai lockfile, còn Gitleaks và Semgrep giữ mức bảo vệ CI của governed. Sửa mục 8. 2026-12-30 (#60): checklist M0 ghi issue của từng việc và đánh dấu việc đã xong; thêm dòng chuyển repo sang public (#20) và danh sách việc phát sinh trong M0 (#22, #26, #29). Lý do: nhìn checklist không biết việc nào được theo dõi ở đâu, và dòng import chưa được đánh dấu dù đã xong. Không đổi quyết định hay ranh giới nào. Sửa mục 8 |
 | Người quyết | Harry (owner của ADR và contract; phát triển solo) |
@@ -36,7 +36,7 @@ Governed-adlc-fw là lõi của platform hợp nhất. Aegis-code trở thành e
 
 1. **D1 – Nguồn sự thật:** Control plane (governed) sở hữu intent, gate, policy, approval, budget, audit, evidence, registry. Aegis không giữ bản sao nào của các dữ liệu này khi chạy ở chế độ governed.
 2. **D2 – Chính sách ngôn ngữ:** Rust chỉ dùng cho Execution engine (agent loop, context AST, model routing, verification gate, language profile). Mọi phần khác dùng TypeScript. Không có code Python của mình; Python chỉ nằm trong image của bên thứ ba (LiteLLM, document reader). Ngoại lệ tạm: `engine/docker/egress/egress.py`, tới khi được viết lại bằng Rust (#28); và `platform/apps/docreader/` (`server.py`, `convert.py`), tới khi được thay (#46). Điều kiện đi kèm ở D9.
-3. **D3 – Contract duy nhất:** Run Contract `schema_version 6` (tiếp nối bản 5 của governed-adlc-fw; số 4 và 5 đã được governed dùng) và Run Events là điểm nối duy nhất. Không đọc chéo database.
+3. **D3 – Contract duy nhất:** Run Contract `schema_version 6` (tiếp nối bản 5 của governed-adlc-fw; số 4 và 5 đã được governed dùng) và Run Events là điểm nối duy nhất. Không đọc chéo database. *(Superseded bởi [ADR-C05](ADR-C05-engine-in-governed-run.md) D3: thêm Engine API, cũng có schema trong `contracts/`.)*
 4. **D4 – Đóng băng phần trùng:** từ ngày ADR được duyệt, các phần trong mục 4 chỉ nhận sửa lỗi và vá bảo mật.
 5. **D5 – Monorepo mới ngay từ M0:** tạo một repo mới; import snapshot của hai repo, không giữ lịch sử commit. Hai repo cũ vẫn public ở maintenance mode (chỉ sửa lỗi và vá bảo mật), có thông báo trỏ sang ProvEx; archive khi ngừng quảng bá, xem lại ở exit M1 (#18). Toàn bộ code theo Apache-2.0, handbook giữ CC BY 4.0. Chi tiết ở mục 6.
 6. **D6 – Aegis có hai chế độ:** `standalone` (giữ cho trial local và eval) và `governed` (mặc định khi chạy trong platform).
@@ -67,7 +67,7 @@ Mỗi năng lực có đúng một owner. Bên còn lại chỉ dùng qua contra
 | Docker enforcement | governed (Docker authz plugin, ADR-M105) | `aegis-docker-proxy` chỉ dùng ở `standalone` |
 | mTLS, remote execution | aegis | governed runner dùng lại khi cần |
 | Intake APM, ITSM, Sonar, CVE | aegis | Thay vì tạo job, tạo intent trong governed |
-| Tạo PR đa forge, review round | aegis (`aegis-pr`) | Merge và status check do governed quyết định |
+| Tạo PR đa forge, review round | aegis (`aegis-pr`) | Merge và status check do governed quyết định. *(Superseded bởi [ADR-C05](ADR-C05-engine-in-governed-run.md) D5 ở chế độ `governed`: platform commit, push, mở PR; `aegis-pr` chỉ dùng ở `standalone`.)* |
 | Git host adapter cho Control plane | governed (GitHub trước) | Forge khác: port từ `aegis-pr` ở M3, không viết mới |
 
 ## 4. Danh sách đóng băng
@@ -123,6 +123,7 @@ Contract là rủi ro kỹ thuật lớn nhất của phương án B, nên nó �
 - Mỗi event có `event_id` duy nhất; Control plane xử lý idempotent.
 - Event không chứa nội dung prompt, code hay text của khách hàng, chỉ mã, số, hash.
 - Mất heartbeat quá ngưỡng thì Control plane đánh dấu run lỗi và gọi kill.
+- *(Superseded bởi [ADR-C05](ADR-C05-engine-in-governed-run.md) D5–D7: engine không gửi `pr.opened`; không có `run.heartbeat`, runner biết engine còn sống qua Engine API.)*
 
 ### Versioning và kiểm thử
 

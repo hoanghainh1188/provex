@@ -58,6 +58,8 @@ The agent itself is therefore an attacker once any of I1–I7 steers it. The thr
 
 Boundary B1, the sandbox (ADR-M25): read-only root, user 10001, no capabilities, `no-new-privileges`, memory/CPU/PID limits, one workspace volume, no bind mount, no Docker socket, environment allowlist, an internal network per run with no route out. Enforced by one function (`buildSandboxSpec`) and re-checked by the guard before the Docker socket.
 
+For the ProvEx Engine, B1 is two boxes: the engine container and one container per step (§4.3, ADR-C05).
+
 Boundary B2, the runner (ADR-M25 §2.5, ADR-M38): holds the tokens, clones and pushes, never trusts what the sandbox reports; the diff, the changed paths and the head are recomputed outside.
 
 Boundary B3, the gates (ADR-M34, ADR-M41, handbook Ch.13–16): G4 refuses unpinned instruction files and out-of-policy runs; G5 checks scope, instruction files and caps; G7 is a person, never the producer. The platform never merges.
@@ -193,6 +195,22 @@ ADR-M69 adds register tools (`tool:<key>`): MCP servers in a hardened container 
 
 New gap, for X04: **G-11** (Medium): until an agent adapter configures MCP, no tool runs; the MCP support of OpenHands, Aider and OpenCode is not confirmed (QUESTIONS #519).
 
+### 4.3. The ProvEx Engine in a governed run (issue #112; ADR-C05)
+
+The ProvEx Engine is an agent of its own kind: it does not run code itself. **Two boxes per run** replace the one sandbox of B1. The *engine container* holds the engine process, the workspace and the run's virtual key. A *step container* runs one command on the repository's code (formatter, build, test) and holds neither. The runner creates both; the engine asks for a step through the Engine API and never has Docker access. The design is accepted and not built: every test below is planned (#119, #120).
+
+| Category | What changes | Control (ADR-C05) | Planned test |
+|---|---|---|---|
+| ASI01 goal hijack | The plan, spec and feedback reach the engine in the `start` call; the engine's report (RCA) goes into the pull request, where a person or an AI reviewer reads it | The same cleaning, caps and framing as data (R066). The report is untrusted text: cleaned, capped, marked as written by the agent; cost and evidence come from the platform's own records | Injected plan text, and an injected report, stay in their blocks |
+| ASI02 tool misuse, ASI05 code execution | The runner runs a command that the engine chose. New surface: a step request is input from inside the run | `assertSafeStepSpec`: hardened like the sandbox, image digest only from the list in the engine image's label, environment names from an allowlist, mounts only below the run's own state volume, network `none` (`fetch`: the run's network). The command itself is free: the box is the control | Requests with another image, `..` or a link in the path, another run's volume, a secret name in the environment, or a network for a `check` step are refused before Docker |
+| ASI03 identity and privilege | The virtual key is in the engine's memory; the session key of the Engine API is in the run's network | No code of the repository or of the patch runs in the engine container, so G-2 does not apply to this agent. Step containers get neither key. The engine holds no Git host credential: the runner pushes (ADR-M38) | Canary keys never seen from a step; the Engine API answers 401 to a `fetch` step without the key |
+| ASI04 supply chain | Step images decide the result of the gate | Pinned by digest inside the engine image, so the agent's fingerprint covers them. `fetch` runs on the base tree only, through the package proxy; the cache is per run and read-only for `check` steps | A patch cannot change a dependency that the base run reads |
+| ASI07 inter-agent communication | A new API on the run's network, served by the engine | One caller, the runner, with a random key per run; the runner still listens on no port | No key and a wrong key → 401 |
+| ASI08 cascading failures | The engine or the runner dies in the middle of a run; a step never ends | A time limit per step; `engine_lost` after 30 seconds without an answer; the engine stops itself after 2 minutes without a poll; step containers carry the run's labels, so the clean-up and the sweep find them | A kill, a dead engine and a dead runner leave no container, network or volume |
+| ASI10 rogue agents | A compromised engine reports a gate that never ran, or forges events | The runner accepts only event types and IDs the engine may use, without gaps. The gate result is evidence, never the decision: the diff is recomputed outside, G5 is the control plane's, CI at G6 stays required (ADR-C05 D10) | Events of another run, another source or with a gap end the run as `failed` |
+
+New gaps: **G-13**, **G-14** and **G-15** (§5).
+
 ## 5. Gaps
 
 Severity scale (H01 plan): Critical, High, Medium, Low, as the escalation severity in the codes table. Critical and High are fixed inside H01 (PR 3). Medium and Low become backlog tasks with the severity in the title. "Confirmed" is updated by PR 2.
@@ -211,8 +229,11 @@ Severity scale (H01 plan): Critical, High, Medium, Low, as the escalation severi
 | G-10 | The agent may carry a secret it found in the repository into the diff or the pull request. The platform has no secret scan of the diff; G6 uses only what the project's CI reports | ASI09, ASI01 | Medium | Confirmed (no scan in the runner, G5 or G6 code) | Closed by H04 (ADR-M93): the runner scans the run's added lines with Gitleaks before G5; a finding or a failed scan holds the run at G5, so nothing is pushed |
 | G-11 | No agent adapter configures MCP yet, and the MCP support of OpenHands, Aider and OpenCode (per-run server over HTTP, a header key) is not confirmed. Until it is, no register tool runs (G4 refuses `tool_transport_not_supported`) | ASI02, ASI07 | Medium | Closed for OpenHands (X04 PR 2: `mcp_config` over HTTP with a header key, confirmed on Agent Server 1.48.0; the live test `tests/integration/runner/tools.test.ts`); open for OpenCode (G4 refuses its register tools) | Task X04; QUESTIONS #519 |
 | G-12 | The worker parses client code to build the code index (X06): a file made to break the parser runs in the worker, which holds platform credentials | ASI05 | Low | Mitigated (ADR-M108 §2.1, §2.6): the parser is WebAssembly (no access outside its own heap, no native code), files over the bytes or parse-time limit are left out, the totals have limits | Accepted; revisit if a native parser or SCIP is added |
+| G-13 | The ProvEx Engine parses what an attacker may control (repository files, the output of a step, model output) in the process that holds the run's virtual key. A flaw there gives the key, false gate results and free commands in step containers | ASI05, ASI10 | Low (a memory-safe language, no credential besides the capped key, and every decision is taken outside: ADR-C05 D10) | By design, not built | Accepted; the independent engine review before M4 (ADR-C01 D9) covers it |
+| G-14 | A `fetch` step runs code of the base commit's dependencies (install and build scripts) on the run's network, next to the Engine API and LiteLLM | ASI04, ASI07 | Low (no key in the step; both answer 401 without one; no route out) | By design, not built | Live test in #120 |
+| G-15 | Run Events that the runner has not fetched are lost when the engine or the runner dies | ASI08 | Low (the runner polls every second; `engine_lost` or `runner_restarted` marks the run, which never reaches G5 as a success) | By design, not built | Accepted for M1; revisit with resume (EXE-08) |
 
-**No Critical gap was found. The one High gap (G-7) cannot be fixed inside H01**: it needs a separate VM or rootless Docker for the runner (A10) or an authorization plugin (H07). Every other gap is Medium or Low, tracked as a task or accepted with a reason. G-3, G-4 and G-8 are accepted as written above; no task.
+**No Critical gap was found. The one High gap (G-7) cannot be fixed inside H01**: it needs a separate VM or rootless Docker for the runner (A10) or an authorization plugin (H07). Every other gap is Medium or Low, tracked as a task or accepted with a reason. G-3, G-4, G-8, G-13 and G-15 are accepted as written above; no task.
 
 Findings of PR 2 that are controls working, not gaps:
 
@@ -272,3 +293,4 @@ Optional, once, outside CI: one run with `gpt-oss:20b` (Ollama on the owner's ma
 | 0.13 | 2026-11-13 | Claude (task X13 PR 1) | ASI06: the agent memory text of 0.7 approved with ADR-M74 0.2 (QUESTIONS #711) |
 | 0.14 | 2026-11-14 | Claude (task X13 PR 2) | ASI06: the memory read path is built; proof `platform/tests/agent/memory-prompt.test.ts` (an injected note stays in its nonce block), `platform/tests/runner/memory-files.test.ts` (hash check, canary never in the run event) |
 | 0.15 | 2026-11-15 | Claude Code (task O08, PR 3) | §2.2: input I8, GitHub webhook deliveries (ADR-M112) |
+| 0.16 | 2026-12-31 | Claude Code (issue #112), approved by Harry with ADR-C05 | §4.3: the ProvEx Engine in a governed run, planned tests; §5 gaps G-13, G-14, G-15; §3: two boxes for this agent |
