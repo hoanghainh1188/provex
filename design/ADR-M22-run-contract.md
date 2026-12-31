@@ -6,6 +6,7 @@
 | Date | 2026-09-26 |
 | Decided by | Harry (plan approved 2026-09-26; QUESTIONS #32–#34; changes: no `@` in run event values, clock skew setting) |
 | Related | D-03 sections 6.5, 8, 8.1, 8.2 (version 1.3); D-05 sections 5, 6.4, 7, 9 (version 1.5); D-08 tasks C02, C04, C06, C11; ADR-M05, ADR-M09, ADR-M18, ADR-M19, ADR-M20, ADR-M21; handbook Ch.13 (G4), template T13; QUESTIONS #13, #22, #32–#34 |
+| Amended | 2027-01-01 (#113): Run Contract v6 for the ProvEx Engine is issued and checked as ADR-C06 says. The runner accepts schemas 3 to 6 and no longer schema 2. New reject reasons: `schema_unsupported`, `fingerprint_mismatch`, `interceptor_not_enforceable`. The order of section 2.4 stays for schemas 3 to 5 |
 
 ## 1. Context
 

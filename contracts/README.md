@@ -54,8 +54,9 @@ verdicts differ. After a change to a parser or an invariant, also run more by ha
 
 governed-adlc-fw already issues schemas 3, 4 (`repo_path`) and 5 (`memory`). Schema 6 continues
 that line so a stored contract never has an ambiguous number. `schema_version` is an integer and
-acts as the major version: the runner accepts **N and N-1** (6 and 5) during the move to ProvEx;
-the engine accepts 6 only, and refuses others with `schema_unsupported`.
+acts as the major version. During the move to ProvEx the runner accepts **6** for the engine, and
+**3, 4 and 5** for OpenHands and OpenCode until they are moved to 6 (ADR-C06 D2). The engine accepts
+6 only. Both refuse any other version with `schema_unsupported`.
 
 ## 2. What changed from schema 5
 
