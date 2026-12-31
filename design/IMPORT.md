@@ -21,6 +21,20 @@ imported area records its source commit here.
 The source repositories take bug fixes and security patches only (ADR-C01 section 6). Areas that are
 also frozen in this monorepo: ADR-C01 section 4.
 
+## Maintenance mode of the source repositories
+
+Announced on 2026-12-31 (#12): each README starts with a notice that development continues here, and
+the "New issue" page sends feature requests here. Neither repository is archived (#18).
+
+| Repository | Commit with the notice | Import commit | Merged between the two |
+|---|---|---|---|
+| governed-adlc-fw | [`c34529c`](https://github.com/hoanghainh1188/governed-adlc-fw/commit/c34529cab8b5f86253de094b5b8e31fa92bcde5e) (hoanghainh1188/governed-adlc-fw#611) | `607eaf8` | `vite` 8.3.7 for CVE-2026-140097 (hoanghainh1188/governed-adlc-fw#612). Already the version here |
+| aegis-code | [`dbb68c7`](https://github.com/hoanghainh1188/aegis-code/commit/dbb68c7ea8f7f11e4323fff5a3d9da6389e5c250) (hoanghainh1188/aegis-code#924) | `8062927` | Nine calls rewritten for clippy of Rust 1.101 (hoanghainh1188/aegis-code#925), no change of behavior. Not ported: `rust-toolchain.toml` pins 1.97 here |
+
+- Of the 40 open issues, 27 moved here (#81 to #107), each with a link to where it came from. GitHub
+  redirects the old links. The other 13 were closed there with the reason.
+- Private vulnerability reporting is on in both.
+
 ## Engine
 
 Every file was copied byte for byte in one commit and adapted in the next ones, so the pull request
@@ -193,7 +207,8 @@ shipped. This is a record, not legal advice.
 - Titles stay, with the link: they are short, and they name the issue in reports.
 - The engine part of the eval harness is frozen (ADR-C01 section 4). Harry allowed one exception
   here: the engine refuses an issue whose text was not fetched, instead of running it without.
-- aegis-code still ships the text, in public. That is not changed here.
+- aegis-code does the same since hoanghainh1188/aegis-code#924 (#12), with
+  `node scripts/eval/fetch-issues.mjs`. Its history and its tags up to `v0.20.1` still have the text.
 
 #### Removing the text from the history
 
