@@ -126,7 +126,8 @@ pub enum CacheTtl {
 /// - BP1: last tool definition.
 /// - BP2: last system block.
 /// - BP3: last block of `messages[issue_message]` (issue, initial log, repro test).
-/// - BP4: moving breakpoint at the end of the conversation.
+/// - BP4: moving breakpoint at the end of the conversation, unless BP3 is
+///   already there with a longer TTL.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CachePlan {
     pub static_ttl: CacheTtl,

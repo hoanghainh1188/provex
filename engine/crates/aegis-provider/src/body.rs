@@ -11,7 +11,8 @@ pub(crate) const VERTEX_ANTHROPIC_VERSION: &str = "vertex-2023-10-16";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Target {
-    /// Claude API: BP4 is the request-level automatic breakpoint.
+    /// Claude API: BP4 is the request-level automatic breakpoint, left out when
+    /// the last block already has a breakpoint with another TTL.
     ClaudeApi,
     /// Bedrock: model goes in the URL, BP4 is placed by hand on the last block.
     #[cfg_attr(not(feature = "bedrock"), allow(dead_code))]
@@ -59,7 +60,9 @@ pub(crate) fn build_body(request: &Request, target: Target) -> Result<Value, Pro
     match target {
         Target::ClaudeApi => {
             body.insert("model".into(), json!(request.model));
-            body.insert("cache_control".into(), rolling_marker);
+            if accepts_automatic_marker(&messages, &rolling_marker) {
+                body.insert("cache_control".into(), rolling_marker);
+            }
             body.insert("messages".into(), Value::Array(messages));
         }
         Target::Bedrock => {
@@ -166,6 +169,15 @@ fn message_value(message: &Message, marker: Option<&Value>) -> Result<Value, Pro
     Ok(json!({"role": message.role, "content": content}))
 }
 
+/// Whether the request-level `marker` may be sent. The Claude API puts it on
+/// the last block and answers 400 if that block has a marker with another TTL.
+fn accepts_automatic_marker(messages: &[Value], marker: &Value) -> bool {
+    messages
+        .last()
+        .and_then(|message| message["content"].as_array()?.last()?.get("cache_control"))
+        .is_none_or(|existing| existing == marker)
+}
+
 /// Bedrock BP4: mark the last block of the last message, unless it already
 /// carries a (longer-lived) static breakpoint.
 fn mark_final_block(messages: Vec<Value>, marker: Value) -> Vec<Value> {
@@ -270,6 +282,59 @@ mod tests {
         assert_eq!(count_breakpoints(&body), 4);
     }
 
+    /// The API answers 400 when the automatic breakpoint lands on a block
+    /// that already has a breakpoint with another TTL (#64).
+    #[test]
+    fn claude_api_omits_bp4_when_the_last_block_has_a_one_hour_breakpoint() {
+        let mut req = request(one_hour_plan());
+        req.messages = vec![Message::user(vec![
+            ContentBlock::text("Issue #12: panic in parser"),
+            ContentBlock::text("Initial log"),
+        ])];
+        let body = build_body(&req, Target::ClaudeApi).unwrap();
+
+        assert_eq!(
+            body["messages"][0]["content"][1]["cache_control"],
+            json!({"type": "ephemeral", "ttl": "1h"}),
+            "BP3"
+        );
+        assert!(body.get("cache_control").is_none(), "BP4");
+        assert_eq!(count_breakpoints(&body), 3);
+    }
+
+    #[test]
+    fn claude_api_keeps_bp4_when_the_last_block_has_no_breakpoint() {
+        let mut req = request(CachePlan {
+            static_ttl: CacheTtl::OneHour,
+            issue_message: None,
+        });
+        req.messages.truncate(1);
+        let body = build_body(&req, Target::ClaudeApi).unwrap();
+        assert_eq!(body["cache_control"], json!({"type": "ephemeral"}));
+    }
+
+    /// The exact bytes matter: a change here misses every warm cache.
+    #[test]
+    fn five_minute_first_turn_is_byte_identical() {
+        let mut req = request(CachePlan {
+            static_ttl: CacheTtl::FiveMinutes,
+            issue_message: Some(0),
+        });
+        req.tools.clear();
+        req.messages.truncate(1);
+        let body = serde_json::to_string(&build_body(&req, Target::ClaudeApi).unwrap()).unwrap();
+        assert_eq!(
+            body,
+            concat!(
+                r#"{"cache_control":{"type":"ephemeral"},"max_tokens":4096,"#,
+                r#""messages":[{"content":[{"cache_control":{"type":"ephemeral"},"#,
+                r#""text":"Issue #12: panic in parser","type":"text"}],"role":"user"}],"#,
+                r#""model":"claude-sonnet-5-5","system":[{"text":"You fix bugs.","type":"text"},"#,
+                r#"{"cache_control":{"type":"ephemeral"},"text":"Rust conventions.","type":"text"}]}"#,
+            )
+        );
+    }
+
     #[test]
     fn five_minute_plan_omits_ttl() {
         let plan = CachePlan {
@@ -307,6 +372,19 @@ mod tests {
             body["messages"][0]["content"][0]["cache_control"],
             json!({"type": "ephemeral", "ttl": "1h"})
         );
+        assert_eq!(count_breakpoints(&body), 3);
+    }
+
+    #[test]
+    fn vertex_does_not_double_mark_when_issue_is_last_message() {
+        let mut req = request(one_hour_plan());
+        req.messages.truncate(1);
+        let body = build_body(&req, Target::VertexClaude).unwrap();
+        assert_eq!(
+            body["messages"][0]["content"][0]["cache_control"],
+            json!({"type": "ephemeral", "ttl": "1h"})
+        );
+        assert!(body.get("cache_control").is_none());
         assert_eq!(count_breakpoints(&body), 3);
     }
 

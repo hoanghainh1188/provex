@@ -116,6 +116,29 @@ async fn one_hour_breakpoints_are_written_and_reported_as_such() {
     );
 }
 
+/// The first turn of a conflict-resolution session (#64): the issue is the
+/// last message and its breakpoint lives an hour.
+#[tokio::test]
+async fn a_one_hour_breakpoint_on_the_last_block_is_accepted() {
+    let Some(api) = provider() else { return };
+    let mut r = request(LIGHT, &long_system(), "Say ok.", CacheTtl::OneHour);
+    r.cache.issue_message = Some(0);
+
+    let response = api
+        .send(&r)
+        .await
+        .unwrap_or_else(|e| panic!("the request was refused: {e}"));
+    show("1h issue", &response);
+    assert!(
+        response.usage.cache_creation.ephemeral_1h_input_tokens > 0,
+        "no one-hour write was reported"
+    );
+    assert_eq!(
+        response.usage.cache_creation.ephemeral_5m_input_tokens, 0,
+        "nothing is left for a five-minute write"
+    );
+}
+
 #[tokio::test]
 async fn every_effort_level_is_accepted_where_the_config_uses_it() {
     let Some(api) = provider() else { return };
