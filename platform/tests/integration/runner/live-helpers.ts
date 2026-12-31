@@ -4,6 +4,8 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
+import { defaultProjectConfig } from '@provex/config';
+
 import {
   isSandboxRuntime,
   type DockerClient,
@@ -31,6 +33,13 @@ export const BUSYBOX =
   'docker.io/library/busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e';
 export const REGISTRY =
   'docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373';
+
+/** The MCP gateway image that ships: the pin of the default configuration, never a second copy. */
+export function shippedGatewayImage(): string {
+  const image = defaultProjectConfig().tools.gateway.image;
+  if (image === null) throw new Error('the default configuration has no tools.gateway.image');
+  return image;
+}
 
 export function docker(...args: string[]): string {
   return execFileSync('docker', args, {

@@ -7,7 +7,8 @@
 // Checked: the key (none, wrong) is refused; only the granted tool is listed and called; argument
 // rules refuse a bad value, a batch, an oversized and an unparsable body; the cap; the tool is not
 // reachable from the run network; another run cannot reach this gateway; the gateway logs hold no
-// key, query or answer; the counts from its logs; the clean-up removes the gateway, the tool, the
+// key, query or answer; the counts from its logs; the gateway's memory stays bounded when a client
+// sends many distinct resource URIs (GHSA-jpww-24cc-55hq); the clean-up removes the gateway, the tool, the
 // tool network and the config volume.
 import crypto from 'node:crypto';
 
@@ -17,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createSandbox,
   DockerClient,
+  GATEWAY_LIMITS,
   runNetworkSpec,
   runNames,
   runnerSettingsFromEnv,
@@ -37,10 +39,10 @@ import {
   type FixtureImage,
   liveRuntimeEnv,
   liveRuntimeOption,
+  shippedGatewayImage,
 } from './live-helpers';
 
-const GATEWAY =
-  'cr.agentgateway.dev/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b';
+const GATEWAY = shippedGatewayImage();
 const NODE =
   'docker.io/library/node:24.21.0-alpine3.23@sha256:9ec4a2e289874ed0d722e1772ec2de45d2801541db8612f3638b26f128c69ac2';
 const TENANT = '33333333-3333-4333-8333-333333333333';
@@ -106,6 +108,42 @@ try {
 console.log(JSON.stringify(out));
 `;
 
+// Together the URIs are about 183 MiB, over the gateway's 128 MiB limit (`GATEWAY_LIMITS`): a gateway
+// that keeps each one is killed before the last answer.
+const FLOOD_REQUESTS = 12_000;
+const FLOOD_URI_BYTES = 16_000;
+
+/** Sends FLOOD_REQUESTS `resources/read` calls, each with its own URI, and counts the answers. */
+const FLOOD_CLIENT = String.raw`
+const total = Number(process.env.REQUESTS);
+const pad = 'x'.repeat(Number(process.env.URI_BYTES));
+const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+  authorization: 'Bearer ' + process.env.KEY };
+const post = async (body) => {
+  const res = await fetch('http://tools:3000/mcp', { method: 'POST', headers, body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000) });
+  await res.text();
+  return res;
+};
+const opened = await post({ jsonrpc: '2.0', id: 1, method: 'initialize',
+  params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'flood', version: '1' } } });
+headers['mcp-session-id'] = opened.headers.get('mcp-session-id');
+await post({ jsonrpc: '2.0', method: 'notifications/initialized' });
+let next = 0;
+const statuses = {};
+let failed = 0;
+await Promise.all(Array.from({ length: 16 }, async () => {
+  while (next < total && failed === 0) {
+    const uri = 'u://' + next++ + pad;
+    try {
+      const { status } = await post({ jsonrpc: '2.0', id: 2, method: 'resources/read', params: { uri } });
+      statuses[status] = (statuses[status] ?? 0) + 1;
+    } catch { failed++; }
+  }
+}));
+console.log(JSON.stringify({ init: opened.status, statuses, failed }));
+`;
+
 describe.skipIf(!liveEnabled)('X04 live: register tools behind the run MCP gateway', () => {
   let client: DockerClient;
   let settings: RunnerSettings;
@@ -114,6 +152,7 @@ describe.skipIf(!liveEnabled)('X04 live: register tools behind the run MCP gatew
   const run = crypto.randomUUID();
   const other = crypto.randomUUID();
   let grant: ToolGrant;
+  let key = '';
 
   beforeAll(async () => {
     docker('pull', '-q', GATEWAY);
@@ -179,7 +218,6 @@ describe.skipIf(!liveEnabled)('X04 live: register tools behind the run MCP gatew
   }
 
   it('gives the sandbox the granted tool only, through the gateway, with every rule enforced', async () => {
-    let key = '';
     const sandbox = await createSandbox(client, settings, {
       runId: run,
       tenantId: TENANT,
@@ -262,6 +300,39 @@ describe.skipIf(!liveEnabled)('X04 live: register tools behind the run MCP gatew
       expect.arrayContaining(['argument_refused', 'key_refused', 'max_calls']),
     );
   }, 300_000);
+
+  it('keeps its memory bounded under many distinct resource URIs (GHSA-jpww-24cc-55hq)', () => {
+    expect(key, 'the test before this one starts the gateway').not.toBe('');
+    const { gateway } = toolObjectNames(run);
+    expect(FLOOD_REQUESTS * FLOOD_URI_BYTES).toBeGreaterThan(1.4 * GATEWAY_LIMITS.memoryBytes);
+    const out = JSON.parse(
+      docker(
+        'run',
+        '--rm',
+        '--network',
+        runNames(run).network,
+        '--read-only',
+        '--cap-drop',
+        'ALL',
+        '-e',
+        `KEY=${key}`,
+        '-e',
+        `REQUESTS=${String(FLOOD_REQUESTS)}`,
+        '-e',
+        `URI_BYTES=${String(FLOOD_URI_BYTES)}`,
+        NODE,
+        'node',
+        '--input-type=module',
+        '-e',
+        FLOOD_CLIENT,
+      ),
+    ) as Record<string, unknown>;
+    // 400: `mcpAuthorization` allows the granted tools only, so the gateway refuses the read after
+    // it parsed the URI.
+    expect(out).toEqual({ init: 200, statuses: { 400: FLOOD_REQUESTS }, failed: 0 });
+    const state = docker('inspect', '--format', '{{.State.Running}} {{.State.OOMKilled}}', gateway);
+    expect(state).toBe('true false');
+  }, 180_000);
 
   it("another run's sandbox network cannot reach this run's gateway", async () => {
     const labels = runLabels(instance, other, TENANT);

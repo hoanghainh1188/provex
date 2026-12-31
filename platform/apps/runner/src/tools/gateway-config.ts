@@ -3,7 +3,7 @@
 // from a tenant: tool names and argument rules come from the permission catalogue of
 // `@provex/platform-contracts` (QUESTIONS #530).
 //
-// agentgateway 1.7 (ADR-M87 §3; the same behaviour as the 1.6 of the spike, live tests pass):
+// agentgateway 1.9 (ADR-M87 §3; the same behaviour as the 1.6 of the spike, live tests pass):
 // - one target per tool grant, named by the tool key; with more than one target the agent sees each
 //   tool as `<tool_key>_<tool name>`, with one target by its own name; the gateway lists only the
 //   allowed ones;
@@ -12,7 +12,8 @@
 //   does not parse or a body over the buffer limit fails the rule and is refused;
 // - one call cap per tool (`localRateLimit` on the tool's target, a bucket that never refills); a
 //   call refused by tool name uses one call of the cap too;
-// - the stats and admin ports are off; one JSON log line per request with codes only.
+// - the stats and admin ports are off; one JSON log line per request: codes, no tool argument,
+//   answer or key, but the resource URI of a `resources/read` as the client sent it.
 import {
   TOOL_CALL_RULES,
   TOOL_GATEWAY_PORT,
@@ -30,7 +31,7 @@ export const GATEWAY_READY_MESSAGE = 'marking server ready';
 
 /**
  * The name the agent sees for a tool of a grant: agentgateway prefixes a tool with its target's
- * name (`<tool_key>_<tool>`) only when it serves more than one target (tested against 1.6.0 and 1.7.0).
+ * name (`<tool_key>_<tool>`) only when it serves more than one target (tested against 1.7.0 and 1.9.0).
  */
 export function exposedToolName(toolKey: string, tool: string, targets: number): string {
   return targets > 1 ? `${toolKey}_${tool}` : tool;
@@ -45,7 +46,7 @@ function argumentCel(name: string, rule: ToolArgumentRule): string {
     return `(type(${value}) == string && size(${value}) <= ${String(rule.max_length)})`;
   }
   // agentgateway reads a whole JSON number as `uint` (or `int` when negative) and any other number
-  // as `double`: only a whole number within the limits passes (tested against 1.6.0 and 1.7.0).
+  // as `double`: only a whole number within the limits passes (tested against 1.7.0 and 1.9.0).
   return (
     `((type(${value}) == uint || type(${value}) == int) && ` +
     `double(${value}) >= ${rule.min.toFixed(1)} && double(${value}) <= ${rule.max.toFixed(1)})`
@@ -108,7 +109,7 @@ export function buildGatewayConfig(input: GatewayConfigInput): string {
       statsAddr: 'off',
       readinessAddr: `0.0.0.0:${String(GATEWAY_READINESS_PORT)}`,
       logging: { format: 'json' },
-      // agentgateway 1.7 encrypts MCP session IDs by default and, without a key, writes one it
+      // Since 1.7 agentgateway encrypts MCP session IDs by default and, without a key, writes one it
       // makes into this file (the run's config volume is writable). A key is never written there:
       // sessions stay unencrypted, as in 1.6. They live only on the run's internal tool network.
       session: { key: 'disabled' },
