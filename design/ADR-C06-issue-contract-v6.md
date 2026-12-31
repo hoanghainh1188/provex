@@ -65,7 +65,7 @@ Các trường chưa có nguồn dữ liệu:
 | `environment` | Luôn `prod` |
 | `data_class` | `public`, `internal` giữ nguyên; `client_confidential` → `confidential`; `client_restricted` → `restricted`. `prohibited` thì không cấp contract |
 | `policy_sha256` | `config_hash` của cấu hình hiệu lực dùng để tính các chế độ |
-| `push_branch`, `open_pr` | Gate G5: platform chỉ push và mở PR sau khi G5 cho qua |
+| `push_branch`, `open_pr` | Run L2: gate G5, vì platform chỉ push và mở PR sau khi G5 cho qua. Run L1: `forbidden`, vì kết quả chỉ là đề xuất (ADR-M33 mục 2.9) |
 | `post_comment` | `auto`: platform tự đăng comment chỉ gồm mã; engine không đăng gì |
 | `merge` | Gate G7, tính cả các cờ cần hai người duyệt của plan |
 | `deploy` | Gate G8, bảng `production` |
