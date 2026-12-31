@@ -10,6 +10,7 @@ ADR-C01 D3: no side reads the other's database; everything crosses here.
 | `schema/run-event.v1.schema.json` | Run Event, schema 1, 21 types | Engine, gateways → Control |
 | `schema/engine-api.v1.schema.json` | Engine API, version 1: the bodies of the calls (section 7) | Runner ↔ Engine |
 | `fixtures/valid`, `fixtures/invalid` | Shared test cases; both sides must agree on every one | — |
+| `fixtures/signed` | An envelope the platform's own code built and signed with a key for tests only, and its public key. The platform's test writes it; the engine's test must accept it (ADR-C06 D6) | Control → Engine |
 | `src/` | The parse functions of `@provex/contracts`: schema + invariants | — |
 | `scripts/check.mjs` | Runs every fixture through the parse functions | — |
 | `parity/` | Compares the TypeScript and the Rust parser | — |
