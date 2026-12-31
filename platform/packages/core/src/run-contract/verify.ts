@@ -19,7 +19,7 @@ import type { MessageKey } from '@provex/messages';
 
 import type { PlatformDatabase } from '../db/platform-database.js';
 import type { Run } from '../db/schema.js';
-import { parseTenantId } from '../db/tenant-id.js';
+import { isUuid, parseTenantId } from '../db/tenant-id.js';
 import type { TenantScope } from '../db/tenant-scope.js';
 import { loadEffectiveConfig } from '../registry/effective-config.js';
 import {
@@ -28,7 +28,12 @@ import {
   type AnyRunContract,
   type EngineRunContract,
 } from './canonical.js';
-import { needsEngineReader, readEngineEnvelope } from './engine-envelope.js';
+import {
+  needsEngineReader,
+  readEngineEnvelope,
+  type RefusedEnvelope,
+  type SignedContract,
+} from './engine-envelope.js';
 
 export interface VerifyDeps {
   readonly verifier: RunContractVerifier;
@@ -75,14 +80,15 @@ export async function verifyRunContract(
   const read = needsEngineReader(envelope)
     ? await readEngineEnvelope(envelope, deps.verifier)
     : await readEnvelope(envelope, deps.verifier);
-  if (!read.ok) return read;
+  if (!read.ok) return refuseEarly(db, read.reason, read.signed);
   const { contract, signature, keyVersion } = read;
 
   const scope = db.forTenant(parseTenantId(contract.tenant_id));
   const stored = await scope.runContracts.getByRunId(contract.run_id);
   if (!stored) return { ok: false, reason: 'unknown_contract' };
 
-  const reject = (reason: RunContractRejectReason) => recordRejection(scope, contract, reason);
+  const reject = (reason: RunContractRejectReason) =>
+    recordRejection(scope, contract.run_id, reason);
   if (
     stored.contract_sha256 !== runContractSha256(contract) ||
     stored.signature !== signature ||
@@ -132,6 +138,23 @@ export async function verifyRunContract(
   return { ok: true, contract, run };
 }
 
+/**
+ * A refusal before the stored contract was read. It is recorded when the platform signed exactly
+ * this contract for a run it has: the signature is verified, and it is the stored one.
+ */
+async function refuseEarly(
+  db: PlatformDatabase,
+  reason: RunContractRejectReason,
+  signed: SignedContract | undefined,
+): Promise<RunContractVerification> {
+  const { tenant_id: tenantId, run_id: runId } = signed?.contract ?? {};
+  if (!signed || !isUuid(tenantId) || !isUuid(runId)) return { ok: false, reason };
+  const scope = db.forTenant(parseTenantId(tenantId));
+  const stored = await scope.runContracts.getByRunId(runId);
+  if (stored?.signature !== signed.signature) return { ok: false, reason };
+  return recordRejection(scope, runId, reason);
+}
+
 type ReadEnvelope =
   | {
       readonly ok: true;
@@ -139,7 +162,7 @@ type ReadEnvelope =
       readonly signature: string;
       readonly keyVersion: number;
     }
-  | { readonly ok: false; readonly reason: RunContractRejectReason };
+  | RefusedEnvelope;
 
 /** Schemas 3 to 5: shape, signature, then the version (ADR-M22 section 2.4, ADR-C06 D2). */
 async function readEnvelope(
@@ -151,7 +174,10 @@ async function readEnvelope(
   if (!(await verifier.verify(runContractBytes(parsed.contract), parsed.signature))) {
     return { ok: false, reason: 'bad_signature' };
   }
-  if (parsed.contract.schema_version === 2) return { ok: false, reason: 'schema_unsupported' };
+  if (parsed.contract.schema_version === 2) {
+    const signed = { contract: { ...parsed.contract }, signature: parsed.signature };
+    return { ok: false, reason: 'schema_unsupported', signed };
+  }
   return { ok: true, ...parsed };
 }
 
@@ -170,20 +196,20 @@ function chainEnforceable(chain: EngineRunContract['interceptors'], deps: Verify
 
 async function recordRejection(
   scope: TenantScope,
-  contract: AnyRunContract,
+  runId: string,
   reason: RunContractRejectReason,
 ): Promise<RunContractVerification> {
   await scope.transaction(async (trx) => {
-    await trx.runEvents.append(contract.run_id, 'contract_rejected', { reason });
+    await trx.runEvents.append(runId, 'contract_rejected', { reason });
     await trx.audit.append({
       action: 'run.contract_rejected',
       actorType: 'system',
       actorId: null,
-      entityId: contract.run_id,
+      entityId: runId,
       payload: { reason },
     });
   });
-  return { ok: false, reason, runId: contract.run_id };
+  return { ok: false, reason, runId };
 }
 
 /** Catalog key of each reject reason, for the runner's messages (NFR-08). */

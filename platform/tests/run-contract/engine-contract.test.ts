@@ -137,6 +137,19 @@ describe('building a contract v6', () => {
   });
 });
 
+describe('the validity of a contract v6', () => {
+  it('names the setting when the project asks for more than 24 hours', () => {
+    const validity = (minutes: number) =>
+      fieldOf(() =>
+        buildEngineRunContract(
+          engineFacts(policyOf(`run:\n  contract_validity_minutes: ${String(minutes)}\n`)),
+        ),
+      );
+    expect(validity(1440)).toBe('accepted');
+    expect(validity(1441)).toBe('run.contract_validity_minutes');
+  });
+});
+
 describe('governance from the policy of today (ADR-C06 D3)', () => {
   it('maps gates and risk to one mode per action', () => {
     const hotl = { push_branch: 'hotl 240', open_pr: 'hotl 240', post_comment: 'auto' };
@@ -191,6 +204,8 @@ describe('governance from the policy of today (ADR-C06 D3)', () => {
         ),
       ).push_branch;
     expect(window(30, 'minutes')).toBe('hotl 30');
+    expect(window(2, 'hours')).toBe('hotl 120');
+    expect(window(1, 'days')).toBe('hotl 1440');
     expect(window(1, 'working_days')).toBe('hotl 540'); // 09:00 to 18:00
     expect(window(5, 'working_days')).toBe('hotl 1440');
   });

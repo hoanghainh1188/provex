@@ -96,6 +96,7 @@ C02 does not check the agent register: the table comes with C10. **C06 (G4) must
 | 7 | `revoked_at` is null | `revoked` |
 | 8 | The run is still `queued` | `run_not_startable` |
 
+- This is the order for schemas 3 to 5; schema 2 is refused after check 2 (`schema_unsupported`). Schema 6 has its own checks between 2 and 3, and the reasons `fingerprint_mismatch` and `interceptor_not_enforceable`: ADR-C06 D5.
 - The signature is checked before the database, so a forged tenant ID never reaches it.
 - Check 4 catches a correctly signed contract that differs from the one the platform stored.
 - The clock skew applies only to check 5 (Harry, 2026-09-26). The default is 0 because the worker and the runner run on the same host.

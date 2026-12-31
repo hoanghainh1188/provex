@@ -36,6 +36,9 @@ export interface EngineContractFacts extends FromIssue, FromPolicy {
   readonly issuedAt: Date;
 }
 
+/** I12: at most 24 hours. The configuration allows more, so the error names the setting. */
+const MAX_VALIDITY_MIN = 24 * 60;
+
 const MEMORY_OFF: EngineRunContract['memory'] = {
   reason: 'disabled',
   version: null,
@@ -94,6 +97,13 @@ function agentOf(facts: EngineContractFacts): EngineRunContract['agent'] {
 
 export function buildEngineRunContract(facts: EngineContractFacts): EngineRunContract {
   const { config, intent, plan, issuedAt } = facts;
+  if (config.run.contract_validity_minutes > MAX_VALIDITY_MIN) {
+    throw new RunContractError(
+      'invalid_input',
+      `a Run Contract v6 is valid for ${String(MAX_VALIDITY_MIN)} minutes at most`,
+      'run.contract_validity_minutes',
+    );
+  }
   const expiresAt = new Date(issuedAt.getTime() + config.run.contract_validity_minutes * 60_000);
   return checked({
     schema_version: 6,

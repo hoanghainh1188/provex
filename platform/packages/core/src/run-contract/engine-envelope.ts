@@ -4,6 +4,7 @@
 import { canonicalJson } from '@provex/config';
 import { parseContract, ParseError } from '@provex/contracts';
 import {
+  RUN_CONTRACT_SCHEMA_VERSIONS,
   signatureKeyVersion,
   type RunContractRejectReason,
   type RunContractVerifier,
@@ -12,7 +13,20 @@ import {
 import type { EngineRunContract } from './canonical.js';
 
 /** The versions `parseRunContractEnvelope` reads. */
-const OLDER_SCHEMAS: readonly unknown[] = [2, 3, 4, 5];
+const OLDER_SCHEMAS: readonly unknown[] = RUN_CONTRACT_SCHEMA_VERSIONS;
+
+/** A contract that is refused although the platform signed it. Only its signature is known good. */
+export interface SignedContract {
+  readonly contract: Readonly<Record<string, unknown>>;
+  readonly signature: string;
+}
+
+export interface RefusedEnvelope {
+  readonly ok: false;
+  readonly reason: RunContractRejectReason;
+  /** Set once the signature holds: the caller then records the refusal at the run. */
+  readonly signed?: SignedContract;
+}
 
 export type ReadEngineEnvelope =
   | {
@@ -21,7 +35,7 @@ export type ReadEngineEnvelope =
       readonly signature: string;
       readonly keyVersion: number;
     }
-  | { readonly ok: false; readonly reason: RunContractRejectReason };
+  | RefusedEnvelope;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -34,7 +48,11 @@ export function needsEngineReader(envelope: unknown): boolean {
   return Number.isInteger(version) && !OLDER_SCHEMAS.includes(version);
 }
 
-const refuse = (reason: RunContractRejectReason): ReadEngineEnvelope => ({ ok: false, reason });
+const refuse = (reason: RunContractRejectReason, signed?: SignedContract): RefusedEnvelope => ({
+  ok: false,
+  reason,
+  ...(signed ? { signed } : {}),
+});
 
 export async function readEngineEnvelope(
   envelope: unknown,
@@ -50,11 +68,12 @@ export async function readEngineEnvelope(
   if (!(await verifier.verify(new Uint8Array(Buffer.from(text, 'utf8')), signature))) {
     return refuse('bad_signature');
   }
-  if (envelope.contract.schema_version !== 6) return refuse('schema_unsupported');
+  const signed = { contract: envelope.contract, signature };
+  if (envelope.contract.schema_version !== 6) return refuse('schema_unsupported', signed);
 
   const contract = parsed(text);
-  if (typeof contract === 'string') return refuse(contract);
-  if (contract.agent.adapter !== 'provex-engine') return refuse('mismatch');
+  if (typeof contract === 'string') return refuse(contract, signed);
+  if (contract.agent.adapter !== 'provex-engine') return refuse('mismatch', signed);
   return { ok: true, contract, signature, keyVersion };
 }
 

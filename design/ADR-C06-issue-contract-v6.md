@@ -111,6 +111,9 @@ project. Vì vậy trước #122 và #125, engine không chạy thật được,
    `revoked`, `run_not_startable`.
 7. Quyền: `tool_not_enforceable`, rồi `interceptor_not_enforceable`.
 
+Từ bước 3 trở đi chữ ký đã đúng, nên mọi lần từ chối một run đã biết được ghi như ADR-M22 mục 2.4
+(`contract_rejected` và audit). "Đã biết" nghĩa là chữ ký vừa kiểm trùng với chữ ký đang lưu của run.
+
 Bước 1–5 theo đúng thứ tự của engine, nên một contract sai cho cùng một mã ở hai bên. Schema 3–5 giữ
 thứ tự cũ của ADR-M22. Runner không kiểm `repo_path` của v6: gate của engine áp dụng nó (ADR-C05 D9).
 
@@ -138,9 +141,11 @@ key. Platform không bao giờ tin key này.
 
 - Tốt: hai bên dùng chung type, parser và mã lỗi; không có bản chép tay thứ hai của v6.
 - Contract có tên model chứa `@` hoặc `+` bị từ chối lúc cấp, vì v6 không cho hai ký tự này.
+- Project đặt `run.contract_validity_minutes` trên 1440 không cấp được v6 (I12); lỗi nêu tên cấu hình này.
 - Sửa nội dung fixture đã ký phải chạy lại lệnh sinh; quên thì test TypeScript fail.
-- Code đọc lại contract đã lưu (Cost Controller, snapshot) chưa hiểu v6. #120 và #121 xử lý, trước khi
-  có run engine thật.
+- Code đọc lại contract đã lưu chưa hiểu v6: Cost Controller, snapshot, `tools/credentials.ts`,
+  `knowledge-read.ts` của runner, và `workflow/publish.ts` (dùng `autonomy_level`, v6 không có). #120 và
+  #121 xử lý, trước khi có run engine thật.
 
 ## 5. Việc đi kèm trong cùng PR
 

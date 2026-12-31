@@ -4,6 +4,7 @@
 //
 // The modes are those at the time of issue. The control plane resolves each gate again when the
 // intent gets there; the engine performs none of these actions.
+import { durationMinutes } from '@provex/config';
 import type {
   ChangeFlag,
   DataClass,
@@ -55,25 +56,10 @@ const FORBIDDEN: Mode = { mode: 'forbidden', block_window_min: null };
 /** The largest window schema 6 can hold. */
 const MAX_WINDOW_MIN = 1440;
 
-function dayMinutes(config: ProjectConfig): number {
-  const minutes = (time: string) => {
-    const [hour = 0, minute = 0] = time.split(':').map(Number);
-    return hour * 60 + minute;
-  };
-  const { start, end } = config.escalation.calendar.working_hours;
-  return minutes(end) - minutes(start);
-}
-
 /** Minutes of the window as the project counts them: of working time for a working unit. */
 function windowMinutes(window: Duration, config: ProjectConfig): number {
-  const perUnit = {
-    minutes: 1,
-    hours: 60,
-    days: 24 * 60,
-    working_hours: 60,
-    working_days: dayMinutes(config),
-  }[window.unit];
-  return Math.min(Math.ceil(window.value * perUnit), MAX_WINDOW_MIN);
+  const minutes = durationMinutes(window, config.escalation.calendar);
+  return Math.min(Math.ceil(minutes), MAX_WINDOW_MIN);
 }
 
 function modeOf(resolution: OversightResolution, window: Duration, config: ProjectConfig): Mode {

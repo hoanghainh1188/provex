@@ -6,7 +6,7 @@ import fs from 'node:fs';
 
 import { createSimplePolicyEngine } from '@provex/adapter-policy-simple';
 import { parseEnvelope } from '@provex/contracts';
-import { loadProjectConfig } from '@provex/config';
+import { canonicalJson, loadProjectConfig } from '@provex/config';
 import type { ChangeFlag } from '@provex/platform-contracts';
 import { OpenBaoClient, type TransitKey } from '@provex/secrets';
 import { sql } from 'kysely';
@@ -145,6 +145,20 @@ describeDb('#113: Run Contract v6 on PostgreSQL', () => {
       { ...s.input, ...extra },
       { signer: key, registry, now: () => NOW },
     );
+  /** Signs and stores a contract as it stands, for a new run: what a faulty issuer would do. */
+  async function signed(s: Seeded, changed: EngineRunContract) {
+    const contract = { ...changed, run_id: crypto.randomUUID() };
+    const bytes = runContractBytes(contract);
+    const { signature, keyVersion } = await key.sign(bytes);
+    await s.scope.runContracts.store({
+      contract,
+      contractSha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+      signature,
+      keyVersion,
+      triggeredBy: null,
+    });
+    return { contract, signature };
+  }
   const verify = (envelope: unknown, deps: Partial<VerifyDeps> = {}) =>
     verifyRunContract(t.app, envelope, { verifier: key, now: () => NOW, ...deps });
 
@@ -203,7 +217,7 @@ describeDb('#113: Run Contract v6 on PostgreSQL', () => {
 
   it('accepts a chain only when the runner can enforce all of it, shadow or not', async () => {
     const s = await seed();
-    const { envelope, run } = await issue(s);
+    const { envelope } = await issue(s);
     const interceptors: EngineRunContract['interceptors'] = [
       {
         interceptor_key: 'residency',
@@ -216,18 +230,7 @@ describeDb('#113: Run Contract v6 on PostgreSQL', () => {
       },
     ];
     // Issued with a chain, as #122 will do.
-    const contract = { ...envelope.contract, interceptors, run_id: crypto.randomUUID() };
-    const bytes = runContractBytes(contract);
-    const signed = await key.sign(bytes);
-    await s.scope.runContracts.store({
-      contract,
-      contractSha256: crypto.createHash('sha256').update(bytes).digest('hex'),
-      signature: signed.signature,
-      keyVersion: signed.keyVersion,
-      triggeredBy: null,
-    });
-    expect(run.id).not.toBe(contract.run_id);
-    const chained = { contract, signature: signed.signature };
+    const chained = await signed(s, { ...envelope.contract, interceptors });
     const refused = { ok: false, reason: 'interceptor_not_enforceable' };
     expect(await verify(chained)).toMatchObject(refused);
     expect(await verify(chained, { shadowRun: true })).toMatchObject(refused);
@@ -241,6 +244,76 @@ describeDb('#113: Run Contract v6 on PostgreSQL', () => {
       }),
     ).toMatchObject({ ok: true });
     expect(seen).toEqual([interceptors]);
+  });
+
+  it('records a refusal of a contract the platform signed, also before the stored one is compared', async () => {
+    const s = await seed();
+    const { contract } = (await issue(s)).envelope;
+    const { agent } = contract;
+    const refusals = [
+      ['fingerprint_mismatch', { ...contract, agent: { ...agent, fingerprint: SHA('0') } }],
+      ['malformed', { ...contract, allowed_tools: ['git', 'editor'] }],
+      ['mismatch', { ...contract, agent: { ...agent, adapter: 'openhands' as const } }],
+    ] as const;
+    for (const [reason, changed] of refusals) {
+      const envelope = await signed(s, structuredClone(changed) as EngineRunContract);
+      const runId = envelope.contract.run_id;
+      expect(await verify(envelope, { shadowRun: true })).toEqual({ ok: false, reason, runId });
+      expect((await s.scope.runEvents.list(runId)).at(-1)).toMatchObject({
+        event_type: 'contract_rejected',
+        payload: { reason },
+      });
+    }
+  });
+
+  it('records nothing at a run whose stored contract is another one', async () => {
+    const s = await seed();
+    const { envelope, run } = await issue(s);
+    const contract = { ...envelope.contract, schema_version: 7 };
+    const { signature } = await key.sign(new Uint8Array(Buffer.from(canonicalJson(contract))));
+    expect(await verify({ contract, signature })).toEqual({
+      ok: false,
+      reason: 'schema_unsupported',
+    });
+    const types = (await s.scope.runEvents.list(run.id)).map((event) => event.event_type);
+    expect(types).toEqual(['contract_issued']);
+  });
+
+  it('refuses a contract that differs from the stored one, and an expired one', async () => {
+    const s = await seed();
+    const { envelope } = await issue(s);
+    const contract = { ...envelope.contract, max_iterations: 41 };
+    const { signature } = await key.sign(runContractBytes(contract));
+    expect(await verify({ contract, signature }, { shadowRun: true })).toMatchObject({
+      ok: false,
+      reason: 'mismatch',
+    });
+    const later = () => new Date(Date.parse(envelope.contract.expires_at));
+    expect(await verify(envelope, { shadowRun: true, now: later })).toMatchObject({
+      ok: false,
+      reason: 'expired',
+    });
+  });
+
+  it('never opens search_knowledge, which this platform cannot enforce', async () => {
+    const s = await seed();
+    const { contract } = (
+      await issue(s, { planTools: ['editor', 'git', 'tool:docs'], toolGrants: [GRANT] })
+    ).envelope;
+    const [grant] = contract.tool_grants;
+    const envelope = await signed(s, {
+      ...contract,
+      tool_grants: [{ ...grant!, permissions: ['search_knowledge'] }],
+      knowledge: {
+        collections: [
+          { collection_id: crypto.randomUUID(), index_version: 1, embedding_model: 'bge-m3' },
+        ],
+        max_results: 8,
+      },
+    });
+    expect(
+      await verify(envelope, { shadowRun: true, toolGrantsEnforceable: () => true }),
+    ).toMatchObject({ ok: false, reason: 'tool_not_enforceable' });
   });
 
   it('refuses a register tool first, and a run that already started', async () => {

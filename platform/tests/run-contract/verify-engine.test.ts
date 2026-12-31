@@ -1,5 +1,5 @@
-// #113, ADR-C06 D2, D5: the runner checks a Run Contract v6 in the engine's order, before it touches
-// the database. The checks that need the stored contract: tests/integration/db/runs-engine.test.ts.
+// #113, ADR-C06 D2, D5: the runner checks a Run Contract v6 in the engine's order, before it reads
+// the stored contract. The checks that need the stored contract: tests/integration/db/runs-engine.test.ts.
 import { describe, expect, it } from 'vitest';
 
 import { canonicalJson } from '@provex/config';
@@ -21,16 +21,21 @@ const untouchable = new Proxy({} as PlatformDatabase, {
 
 const good = () => structuredClone(buildEngineRunContract(engineFacts()));
 
+/** A database that holds no contract, so nothing can be recorded. */
+const empty = {
+  forTenant: () => ({ runContracts: { getByRunId: () => Promise.resolve(undefined) } }),
+} as unknown as PlatformDatabase;
+
 /** The answer to `contract` signed as it stands, whatever it holds. */
 async function answer(contract: unknown): Promise<unknown> {
   const transit = new FakeTransit();
   const { signature } = await transit.sign(Buffer.from(canonicalJson(contract)));
-  return verifyRunContract(untouchable, { contract, signature }, { verifier: transit });
+  return verifyRunContract(empty, { contract, signature }, { verifier: transit });
 }
 
-describe('verifyRunContract with schema 6, before the database', () => {
+describe('verifyRunContract with schema 6, before the stored contract', () => {
   it('gets as far as the stored contract when everything holds', async () => {
-    await expect(answer(good())).rejects.toThrow('database touched');
+    expect(await answer(good())).toEqual({ ok: false, reason: 'unknown_contract' });
   });
 
   it('refuses one changed character, and reads nothing that is not signed', async () => {
