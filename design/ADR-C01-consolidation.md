@@ -201,7 +201,7 @@ M0 không tạo tính năng nào cho người dùng. Mục tiêu là dựng mono
 - [x] Thêm cờ `governed` vào engine: đọc contract, bỏ intake riêng, đọc budget từ contract. Chưa cần chạy thật (#8).
 - [ ] Một quy trình release theo tag; tên image GHCR và package npm mới; deprecate package cũ. Có thể dời sang đầu M1 (#9).
 - [x] Viết plan cho spike 1: prompt cache của `aegis-provider` qua LiteLLM (D7) (#10).
-- [ ] Viết plan cho spike 2: agentgateway gọi Interceptor Service (D10) (#11).
+- [x] Viết plan cho spike 2: agentgateway gọi Interceptor Service (D10) (#11).
 - [x] Chọn repo pilot cho M1 và xác nhận yêu cầu vùng dữ liệu (Q-04): đã chốt pilot là chính repo `provex`, không giới hạn vùng dữ liệu ở M1–M2.
 - [ ] Chuyển repo `provex` sang public (#20). Làm trước #12, vì thông báo ở hai repo cũ không được trỏ tới một repo private.
 - [ ] Đưa hai repo cũ vào maintenance mode, có thông báo trong README trỏ sang ProvEx; chuyển hoặc đóng các issue còn mở (#12). Việc archive không thuộc M0: làm khi ngừng quảng bá, xem lại ở exit M1 (#18).
