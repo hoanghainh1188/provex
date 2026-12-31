@@ -54,7 +54,7 @@ aegis-store = { path = "../aegis-store", features = ["testing"] }
 http-body-util.workspace = true
 # Builds the SSO's discovery and ID tokens in the sign-in tests.
 openidconnect.workspace = true
-rsa = { version = "0.9.10", features = ["getrandom"] }
+rsa = { version = "0.10.0", features = ["getrandom"] }
 tower = { version = "0.5.3", features = ["util"] }
 wiremock.workspace = true
 
