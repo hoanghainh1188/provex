@@ -68,9 +68,10 @@ Luật guard mới `assertSafeStepSpec` áp dụng ngay trước Docker socket, 
 **Hai volume cho mỗi run:**
 
 - `sdlc-ws-<run_id>` giữ clone của repo, như hiện nay. Chỉ container engine mount.
-- `sdlc-ws-<run_id>-state` giữ cây code của patch, cây base, cache và hàng đợi event. Container engine
-  mount cả volume. Container bước chỉ mount thư mục con bằng `VolumeOptions.Subpath`:
-  - cây cần kiểm vào `/work`, ghi được;
+- `sdlc-ws-<run_id>-state` giữ cây code của patch (`/state/change`), cây làm việc của các bước, cây base,
+  cache và hàng đợi event. Container engine mount cả volume. Container bước chỉ mount thư mục con
+  bằng `VolumeOptions.Subpath`:
+  - cây làm việc của các bước, hoặc cây base, vào `/work`, ghi được;
   - `.git` của cây đó, chỉ đọc (giữ luật #902 của aegis-code);
   - cache, chỉ đọc; riêng `fetch` ghi được.
 
@@ -78,6 +79,12 @@ Luật guard mới `assertSafeStepSpec` áp dụng ngay trước Docker socket, 
 
 Các luật đi kèm:
 
+- `/state/change` chỉ engine ghi, không bao giờ mount vào container bước. Trước mỗi bước, engine đồng bộ
+  cây làm việc cho khớp `/state/change`, xoá file lạ nhưng giữ thư mục build đã được ignore (ví dụ
+  `target/`) để build vẫn tăng dần. Nhờ vậy file do test tạo hoặc sửa không lọt vào diff, kể cả khi run
+  bị kill giữa bước. Việc đồng bộ không đi theo symlink mà bước trước để lại.
+- Với formatter, engine chỉ chép ngược những file nó đã yêu cầu format và nằm trong phạm vi được sửa.
+  Nội dung chép về là dữ liệu không tin cậy: chỉ file thường, không đi theo symlink, có trần kích thước.
 - Mỗi run chạy một container bước tại một thời điểm. Bước của patch không thấy cây base và ngược lại.
 - `fetch` chỉ chạy trên cây base. Cache không dùng chung giữa các run trong M1.
 - M1 chỉ chạy lane sửa bug, và patch đổi dependency (manifest hoặc lockfile) thì bước `dependencies`
@@ -121,6 +128,12 @@ không chuyển nó cho container bước.
 | `stop` | Dừng (D8) |
 | `result` | Kết quả cuối: outcome và báo cáo RCA dạng text |
 
+Container bước `fetch` nằm cùng mạng với API này, nên API tự bảo vệ:
+
+- Health check chỉ trả engine đã sẵn sàng hay chưa, không có thông tin nào của run.
+- Session key được so sánh theo thời gian cố định.
+- Lời gọi không có key đúng bị từ chối trước khi đọc body. Mọi body đều có trần kích thước.
+
 Text và virtual key chỉ có trong Engine API. Luật "không free text" của Run Event không đổi. Type của
 Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và cả hai bên parse bằng hàm chung.
 
@@ -142,7 +155,7 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
 
 ### D5 – Engine để lại thay đổi; platform commit, push và mở PR
 
-- Cây code của patch luôn nằm ở một đường dẫn cố định, `/state/change`. Runner đọc thay đổi từ đó, dù
+- Cây code của patch luôn nằm ở một đường dẫn cố định, `/state/change`, và chỉ engine ghi (D2). Runner đọc thay đổi từ đó, dù
   run xong, hết budget hay bị kill. Engine không push, không gọi Git host.
 - Từ đó giống mọi agent khác: runner lấy cây ra, tính lại diff bằng git đã hardening, quét
   secret, đo kích thước, rồi G5. Runner tạo commit và push nhánh `agent/INT-…`; worker mở PR (ADR-M38).
@@ -240,6 +253,7 @@ Control plane, và CI ở G6 vẫn bắt buộc. Diff luôn được tính lại
 | **Nơi chạy:** Docker trong Docker | Cần container `privileged`, bị plugin từ chối |
 | **Nơi chạy:** một container bước sống suốt run, chạy lệnh bằng `exec` | `exec` bị cấm (ADR-M105); các bước để lại process và file cho nhau |
 | **Chia sẻ cây code:** upload và tải archive cho từng bước | Chép cả cây ở mỗi bước, mất tính tăng dần của build cache |
+| **Chia sẻ cây code:** mount thẳng `/state/change` vào container bước | File do test tạo hoặc sửa lọt vào diff khi run bị dừng giữa bước |
 | **Chia sẻ cây code:** mount cả volume vào container bước | Patch sửa được cây base và hàng đợi event |
 | **Image bước:** danh sách trong cấu hình của runner hoặc dự án | Đổi image làm đổi kết quả gate mà fingerprint của agent không đổi |
 | **Đẩy PR:** engine push bằng `aegis-pr` | Sandbox phải có token và đường ra GitHub; push xảy ra trước khi G5 kiểm diff |
@@ -275,7 +289,7 @@ Sáu dòng đầu nằm trong cùng PR với ADR này; các issue được sửa
 | ADR-M80 | Ranh giới, đầu vào và gap của cách đặt mới |
 | ADR-C04 | Sửa đổi D1, D3: ở run thật, envelope và public key tới qua `start`; cách kiểm không đổi |
 | ADR-M25 | Sửa đổi: volume trạng thái, container bước, API 1.45 (Docker Engine 26) |
-| #117 | Thêm `gate_step_finished` và `egress_not_enforceable` vào schema; engine không gửi `run_ended`, `pr_opened`; event được kéo về |
+| #117 | Thêm `gate_step_finished` và `egress_not_enforceable` vào schema. Bỏ `engine` khỏi `source` của `gate_evaluated`, `action_requested`, `action_executed`, `run_ended`. Bỏ `pr_opened`, vì không còn ai gửi. Event được kéo về |
 | #118 | Kết quả gate lấy từ `gate_step_finished`; ai ghi `run_ended` |
 | #113, #115, #119, #120 | Thêm phần Engine API, đường chạy bước mới của engine, `assertSafeEngineSpec`, `assertSafeStepSpec` và volume trạng thái |
 | Issue mới | Schema Engine API v1 trong `contracts/`; container bước trong runner; proxy cho crates.io; bước `dependencies` đầy đủ và Sonar ở `governed` (EXE-07) |
