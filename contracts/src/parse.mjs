@@ -53,32 +53,35 @@ const bodyValidators = Object.fromEntries(
 // A byte order mark is kept, so JSON.parse refuses it as the Rust side does.
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-// Only for looking at bytes; readJson decides whether they are UTF-8.
-const utf8Lossy = new TextDecoder('utf-8');
-
 function checkInput(json) {
   if (typeof json !== 'string' && !(json instanceof Uint8Array)) {
     throw new TypeError('expected the JSON text or its UTF-8 bytes');
   }
 }
 
+/** Returns the text as well, because parsing hides how a string was spelled. */
 function readJson(json) {
   checkInput(json);
   try {
-    return JSON.parse(typeof json === 'string' ? json : utf8.decode(json));
+    const text = typeof json === 'string' ? json : utf8.decode(json);
+    return { text, document: JSON.parse(text) };
   } catch {
     // The original error is dropped on purpose: its message quotes the document.
     throw new ParseError({ kind: 'json' });
   }
 }
 
-function parse(validate, json) {
-  const document = readJson(json);
+function checkSchema(validate, document) {
   if (!validate(document)) {
     // The last error is the one of the outermost keyword, e.g. a 'oneOf' after those of its branches.
     const { instancePath, keyword } = validate.errors.at(-1);
     throw new ParseError({ kind: 'schema', path: instancePath, keyword });
   }
+}
+
+function parse(validate, json) {
+  const { document } = readJson(json);
+  checkSchema(validate, document);
   return document;
 }
 
@@ -112,12 +115,11 @@ export function parseEvent(json) {
  * Whether a string in the JSON has half of a surrogate pair, e.g. because a text was cut inside an
  * emoji. The Rust side cannot hold such a string, so the sender has to learn it here.
  */
-function hasHalfSurrogate(json) {
-  const text = typeof json === 'string' ? json : utf8Lossy.decode(json);
+function hasHalfSurrogate(text, document) {
   if (!text.isWellFormed()) return true;
   // Only an escape can still bring one in. Most bodies have none, and need no second look.
   if (!/\\u[dD][89a-fA-F]/.test(text)) return false;
-  const stack = [readJson(json)];
+  const stack = [document];
   while (stack.length > 0) {
     const value = stack.pop();
     if (typeof value === 'string' && !value.isWellFormed()) return true;
@@ -134,8 +136,9 @@ function parseBody(name, json) {
   const max = ENGINE_API_MAX_BYTES[name];
   const bytes = typeof json === 'string' ? Buffer.byteLength(json) : json.byteLength;
   if (bytes > max) throw new ParseError({ kind: 'size', max_bytes: max });
-  if (hasHalfSurrogate(json)) throw new ParseError({ kind: 'json' });
-  const body = parse(bodyValidators[name], json);
+  const { text, document: body } = readJson(json);
+  if (hasHalfSurrogate(text, body)) throw new ParseError({ kind: 'json' });
+  checkSchema(bodyValidators[name], body);
   refuseBroken(engineApiInvariants(name, body));
   return deepFreeze(body);
 }
