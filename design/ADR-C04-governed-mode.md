@@ -4,7 +4,7 @@
 | --- | --- |
 | Trạng thái | **Accepted** (2026-12-30) |
 | Ngày | 2026-12-30 |
-| Sửa đổi | 2026-12-30 (#8, từ review độc lập): D6 ghi thêm ba việc phải xong trước khi chạy thật. Lý do: chưa có đường chạy thật để nối giới hạn vào, và trần thời gian còn hai khoảng hở. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-30 (#8, từ review độc lập): D6 ghi thêm ba việc phải xong trước khi chạy thật. Lý do: chưa có đường chạy thật để nối giới hạn vào, và trần thời gian còn hai khoảng hở. Không quyết định nào đổi. 2026-12-31 (#112): D1 và D3, khi chạy thật runner đưa envelope và public key qua lời gọi `start` của Engine API (ADR-C05 D3, D4), không qua `--contract` và `--contract-keys`. Lý do: runner tạo container trước rồi mới giao việc. Hai cờ này vẫn dùng để kiểm một contract từ dòng lệnh. Cách kiểm (D2, D4), và việc public key do người vận hành cấp, không đổi |
 | Người quyết | Harry (owner của ADR và contract) |
 | Liên quan | Issue #8; ADR-C01 D1, D3, D6 và mục 7; ADR-C02 D2; ADR-M21, ADR-M22, ADR-M42; `contracts/README.md` mục 3 và 4; review của PR #27 |
 | Thay thế | Không thay ADR nào |

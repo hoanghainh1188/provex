@@ -133,7 +133,7 @@ Hệ thống có 14 module chức năng, mỗi chức năng có mã riêng để
 | EXE-04 | Model Gateway duy nhất (LiteLLM): nhiều provider, chọn vùng dữ liệu, tier Light/Core/Expert, prompt cache; `aegis-provider` gọi qua đây | Must | M1 |
 | EXE-05 | Budget theo run, project, tenant. Circuit breaker theo chi phí và số lần gọi model | Must | M1 |
 | EXE-06 | Agent adapter: aegis, OpenHands, OpenCode; mở để thêm agent khác | Must | M1 |
-| EXE-07 | Verification gate: format, lint, repro test FAIL→PASS, full suite, coverage, Sonar, secret, scope, dependency | Must | M1 |
+| EXE-07 | Verification gate: format, lint, repro test FAIL→PASS, full suite, coverage, Sonar, secret, scope, dependency. Ở governed trong M1: chưa có Sonar, và patch đổi dependency không pass (ADR-C05 D2) | Must | M1 |
 | EXE-08 | Checkpoint, resume khi worker lỗi, pool máy thực thi từ xa | Could | M3 |
 | EXE-09 | Platform commit/push thay đổi của agent lên nhánh `agent/*` sau khi tính lại diff ngoài sandbox, rồi mở PR kèm RCA, evidence và chi phí (ADR-C05 D5) | Must | M1 |
 | EXE-10 | Interceptor pipeline ở Model Gateway: `pre_llm`, `during_llm`, `post_llm` | Must | M1 |
@@ -421,7 +421,7 @@ Control plane viết bằng TypeScript, Execution engine viết bằng Rust. Hai
 ### Contract giữa Control plane và Aegis Engine
 
 - **Run Contract** (Control → Engine): intent ID, fingerprint agent, quyền thực tế, budget còn lại, file scope, chuỗi interceptor kèm version, correlation ID. Ký bằng khóa của Control plane.
-- **Run Events** (Engine → Control): tiến độ, kết quả từng bước gate, chi phí từng lần gọi model. Runner kéo event về; việc push và mở PR do platform ghi (ADR-C05 D5, D6).
+- **Run Events** (Engine → Control): tiến độ, kết quả từng bước gate, chi phí từng lần gọi model. Runner kéo event về. Việc push và mở PR do platform ghi vào dữ liệu của mình, không phải Run Event (ADR-C05 D5, D6).
 - **Engine API** (runner gọi engine): đầu vào của run, yêu cầu và kết quả của từng container bước, lệnh dừng (ADR-C05 D3).
 - **Quy tắc:** Engine không tự nhận việc trực tiếp từ webhook khi chạy ở chế độ governed. Engine không tự merge. Budget của Engine lấy từ contract, không lấy từ cấu hình riêng.
 

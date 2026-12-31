@@ -85,7 +85,7 @@ The sandbox never receives a provider key, the LiteLLM master key, an OpenBao ad
 
 ### 2.5. The runner's Docker access (D-03 §13)
 
-- Own client on `node:http` over the Unix socket, no dependencies (like ADR-M21, ADR-M23). API version 1.44 (Docker Engine 25 or later).
+- Own client on `node:http` over the Unix socket, no dependencies (like ADR-M21, ADR-M23). API version 1.44 (Docker Engine 25 or later). With the ProvEx Engine (ADR-C05 D2, not built yet) it becomes 1.45 (Docker Engine 26), for `VolumeOptions.Subpath`.
 - **Endpoint allowlist:** ping, image inspect/pull, containers (list, create, inspect, start, wait, logs, archive upload, remove), networks (list, create, inspect, connect, disconnect, remove), volumes (list, create, remove). No exec, build, commit, swarm, plugins or system calls. Anything else is refused before it reaches the socket.
 - **Guard:** every container and network definition is checked again just before the socket, as an allowlist of keys. Refused: any unknown option (so `Privileged`, `Binds`, `PidMode`, `CapAdd`, `Devices`, `PortBindings`… can never slip through), a bind mount, a second mount, a writable root, kept capabilities, extra swap, a missing limit, a restart policy, an image without digest, a user other than 10001, an environment variable outside the allowlist, a command override, and a network that is not the run's own internal network.
 - Errors never contain Docker's own text (it can echo request data); only the method, the status code or a Node error code.
@@ -267,3 +267,4 @@ C04 adds no handbook threshold. Budget, iteration and loop limits belong to C05 
 | 0.9 | 2026-10-24 | Claude (task O01), approved by Harry | §2.5: mitigations 1 and 2 are task O01 (ADR-M91), item 3 is task H07 (was: A10, MVP+1) |
 | 1.0 | 2026-11-10 | Claude (task H07), approved by Harry | §2.5 item 3: Docker AuthZ plugin built (ADR-M105); shared denylist with the guard |
 | 1.1 | 2026-11-13 | Claude (task H06), plan approved by Harry | §2.12: optional gVisor or Kata runtime for the sandbox and scoring containers, rootful Engine in its own VM only, `GET /info` at start, AuthZ `--require-runtime`; §3 row (QUESTIONS #701–#704) |
+| 1.2 | 2026-12-31 | Claude Code (issue #112), approved by Harry with ADR-C05 | For runs of the ProvEx Engine only, not built yet: a second volume `sdlc-ws-<run_id>-state`, step containers `sdlc-step-<run_id>-<n>`, two new guard rules, Docker API 1.45 (Engine 26). The sandbox of the other agents is unchanged |
