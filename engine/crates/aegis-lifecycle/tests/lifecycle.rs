@@ -37,26 +37,28 @@ use common::{
 
 /// Core and Expert follow scripts; Light answers by the job its system
 /// prompt names.
-struct Scripted {
-    core: Mutex<VecDeque<Vec<ContentBlock>>>,
+pub(crate) struct Scripted {
+    pub(crate) core: Mutex<VecDeque<Vec<ContentBlock>>>,
     expert: Mutex<VecDeque<Vec<ContentBlock>>>,
     /// Scripted replies for the single-pass integration merge conflict
     /// resolution loop (#701).
     conflict: Mutex<VecDeque<Vec<ContentBlock>>>,
-    requests: Mutex<Vec<Request>>,
+    pub(crate) requests: Mutex<Vec<Request>>,
     /// Core's call past its script waits forever, as a call in flight
     /// when a worker dies (#662), instead of failing the test.
-    hang_when_done: std::sync::atomic::AtomicBool,
+    pub(crate) hang_when_done: std::sync::atomic::AtomicBool,
     /// Every call of Core and Expert is refused: the run's budget at the
     /// model gateway is used up (#116).
-    budget_used_up: std::sync::atomic::AtomicBool,
+    pub(crate) budget_used_up: std::sync::atomic::AtomicBool,
+    /// Every call of Core and Expert fails: the model gateway is down (#117).
+    pub(crate) down: std::sync::atomic::AtomicBool,
     /// Run once, as Core gives its last scripted reply: what happens
     /// elsewhere while the job works (#678).
     on_last: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Scripted {
-    fn new(core: Vec<Vec<ContentBlock>>, expert: Vec<Vec<ContentBlock>>) -> Self {
+    pub(crate) fn new(core: Vec<Vec<ContentBlock>>, expert: Vec<Vec<ContentBlock>>) -> Self {
         Self {
             core: Mutex::new(core.into()),
             expert: Mutex::new(expert.into()),
@@ -64,6 +66,7 @@ impl Scripted {
             requests: Mutex::new(vec![]),
             hang_when_done: std::sync::atomic::AtomicBool::new(false),
             budget_used_up: std::sync::atomic::AtomicBool::new(false),
+            down: std::sync::atomic::AtomicBool::new(false),
             on_last: Mutex::new(None),
         }
     }
@@ -73,7 +76,7 @@ impl Scripted {
         self
     }
 
-    fn requests_for(&self, model: &str) -> Vec<Request> {
+    pub(crate) fn requests_for(&self, model: &str) -> Vec<Request> {
         let all = self.requests.lock().unwrap();
         all.iter().filter(|r| r.model == model).cloned().collect()
     }
@@ -110,6 +113,12 @@ impl ModelProvider for Scripted {
                 .load(std::sync::atomic::Ordering::SeqCst)
         {
             return Err(ProviderError::BudgetExceeded);
+        }
+        if request.model != "light" && self.down.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(ProviderError::PolicyViolation {
+                model: request.model.clone(),
+                reason: "the gateway is down".into(),
+            });
         }
         let system = request.system.concat();
         // A customer-jp repo's models are `jp.` profiles of the same tiers.
@@ -214,7 +223,7 @@ impl ModelProvider for Scripted {
     }
 }
 
-fn call(id: &str, name: &str, input: Value) -> Vec<ContentBlock> {
+pub(crate) fn call(id: &str, name: &str, input: Value) -> Vec<ContentBlock> {
     vec![ContentBlock::ToolUse {
         id: id.into(),
         name: name.into(),
@@ -224,7 +233,7 @@ fn call(id: &str, name: &str, input: Value) -> Vec<ContentBlock> {
 
 const REPRO: &str = "use fixture_rust::{cart, CartError};\n\n#[test]\nfn fourth_item_is_refused() {\n    let mut cart = cart![1, 2, 3];\n    assert_eq!(cart.add(4), Err(CartError::Full));\n}\n";
 
-fn create_repro(id: &str) -> Vec<ContentBlock> {
+pub(crate) fn create_repro(id: &str) -> Vec<ContentBlock> {
     call(
         id,
         "create_file",
@@ -232,7 +241,7 @@ fn create_repro(id: &str) -> Vec<ContentBlock> {
     )
 }
 
-fn fix(id: &str) -> Vec<ContentBlock> {
+pub(crate) fn fix(id: &str) -> Vec<ContentBlock> {
     call(
         id,
         "edit",
@@ -240,7 +249,7 @@ fn fix(id: &str) -> Vec<ContentBlock> {
     )
 }
 
-fn fixed_answer() -> Vec<ContentBlock> {
+pub(crate) fn fixed_answer() -> Vec<ContentBlock> {
     vec![ContentBlock::text(
         json!({
             "status": "fixed",
@@ -255,7 +264,7 @@ fn fixed_answer() -> Vec<ContentBlock> {
     )]
 }
 
-fn issue() -> IssueInput {
+pub(crate) fn issue() -> IssueInput {
     IssueInput {
         cve: None,
         upgrade: None,
@@ -271,7 +280,10 @@ fn issue() -> IssueInput {
     }
 }
 
-fn platform(config: RunConfig, model: Scripted) -> Arc<Platform<Scripted, MemoryLedger>> {
+pub(crate) fn platform(
+    config: RunConfig,
+    model: Scripted,
+) -> Arc<Platform<Scripted, MemoryLedger>> {
     platform_priced(config, model, PRICES)
 }
 
@@ -1598,14 +1610,14 @@ async fn the_call_budget_stops_the_job() {
 /// A configuration with the limits of a Run Contract (ADR-C04 D5). Its own
 /// `[budget]` allows no call and no cost, so a job that gets anywhere did
 /// not read it.
-fn governed(scratch: &Scratch, limits: JobLimits) -> RunConfig {
+pub(crate) fn governed(scratch: &Scratch, limits: JobLimits) -> RunConfig {
     let mut config = config(scratch, "http://127.0.0.1:1", 0);
     config.budget.max_cost_usd = 0.0;
     config.contract_limits = Some(limits);
     config
 }
 
-const WIDE: JobLimits = JobLimits {
+pub(crate) const WIDE: JobLimits = JobLimits {
     budget: BudgetLimits {
         max_cost_usd: 100.0,
         max_model_calls: 100,
@@ -1614,7 +1626,7 @@ const WIDE: JobLimits = JobLimits {
     loop_threshold: 100,
 };
 
-fn searches(names: &[&str]) -> Vec<Vec<ContentBlock>> {
+pub(crate) fn searches(names: &[&str]) -> Vec<Vec<ContentBlock>> {
     let calls = names.iter().enumerate();
     calls
         .map(|(n, name)| call(&format!("t{n}"), "search_symbol", json!({"name": name})))

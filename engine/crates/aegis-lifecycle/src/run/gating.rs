@@ -459,7 +459,68 @@ pub(super) async fn run_hidden(
     Ok((passed, ran.duration))
 }
 
-pub(crate) fn gate_run(report: &GateReport, took: Duration) -> GateRun {
+/// What a gate run leaves in the ledger and tells the job's observer.
+pub(crate) struct GateRecord {
+    run: GateRun,
+    steps: Vec<GateStep>,
+    /// The base and the tree of a patch that passed.
+    passed: Option<(String, String)>,
+}
+
+impl GateRecord {
+    pub(crate) fn new(report: &GateReport, took: Duration) -> Self {
+        Self {
+            run: gate_run(report, took),
+            steps: StepName::ALL
+                .iter()
+                .map(|&name| gate_step(report, name))
+                .collect(),
+            passed: report
+                .passed()
+                .then(|| (report.base.clone(), report.tree.clone())),
+        }
+    }
+
+    pub(crate) async fn save<S: LedgerStore>(
+        self,
+        ledger: &mut IssueLedger<'_, S>,
+        repo: &Path,
+    ) -> Result<(), LifecycleError> {
+        ledger.gate_run(self.run).await?;
+        if !ledger.is_observed() {
+            return Ok(());
+        }
+        let files = match self.passed {
+            Some((base, tree)) => {
+                let repo = repo.to_path_buf();
+                let counted =
+                    tokio::task::spawn_blocking(move || job::changed_files(&repo, &base, &tree));
+                let counted = counted.await.map_err(|e| {
+                    LifecycleError::Config(format!("counting the changed files: {e}"))
+                })?;
+                Some(counted?)
+            }
+            None => None,
+        };
+        Ok(ledger.gate_steps(self.steps, files).await?)
+    }
+}
+
+/// A step the gate did not get to is not in its report.
+fn gate_step(report: &GateReport, name: StepName) -> GateStep {
+    let step = report.step(name);
+    GateStep {
+        code: name.id(),
+        result: match step.map(|s| &s.status) {
+            Some(StepStatus::Passed) => GateStepResult::Pass,
+            Some(StepStatus::Failed) => GateStepResult::Fail,
+            Some(StepStatus::Skipped(_)) | None => GateStepResult::NotRun,
+        },
+        duration: step.map_or(Duration::ZERO, |s| s.duration),
+    }
+}
+
+fn gate_run(report: &GateReport, took: Duration) -> GateRun {
     GateRun {
         passed: report.passed(),
         failed_step: report

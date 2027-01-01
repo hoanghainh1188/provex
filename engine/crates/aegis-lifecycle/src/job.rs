@@ -116,6 +116,25 @@ pub fn diff(repo: &Path, from: &str, to: &str, max_chars: usize) -> Result<Strin
     Ok(kept)
 }
 
+/// How many files differ between `from` and `to`; a renamed one counts as
+/// two, as its old and its new path both do.
+pub fn changed_files(repo: &Path, from: &str, to: &str) -> Result<u64, LifecycleError> {
+    let names = git(
+        repo,
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            "--end-of-options",
+            from,
+            to,
+        ],
+    )?;
+    Ok(names.bytes().filter(|&b| b == 0).count() as u64)
+}
+
 /// A digest of the files at `rev` that `keep` selects: their paths and
 /// blob ids (the hash of each file's content). The same files give the
 /// same digest whatever the commit, so an index made from it is redone
