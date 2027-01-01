@@ -69,4 +69,15 @@ describe('the output of a step', () => {
     const { text, truncated } = output.end();
     expect([text.length, truncated]).toEqual([MAX_STEP_OUTPUT_CHARS, true]);
   });
+
+  it('reads millions of short lines in seconds', () => {
+    // 1,000 lines a chunk, as the network delivers them; the quadratic version took minutes.
+    const lines = Buffer.concat(Array.from({ length: 1_000 }, () => frame('0123456789\n')));
+    const output = new StepOutput();
+    const started = Date.now();
+    for (let i = 0; i < 3_000; i++) output.push(lines);
+    const { text, truncated } = output.end();
+    expect([text.length, truncated]).toEqual([MAX_STEP_OUTPUT_CHARS, true]);
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 20_000);
 });

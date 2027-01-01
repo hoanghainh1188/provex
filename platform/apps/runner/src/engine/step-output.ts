@@ -6,6 +6,7 @@ import { STEP_LOG_FILE_MIB } from '../docker/guard-step.js';
 /** `output` in contracts/schema/engine-api.v1.schema.json. */
 export const MAX_STEP_OUTPUT_CHARS = 4_194_304;
 const HEADER_BYTES = 8;
+const BLOCK_BYTES = 64 * 1024;
 /** More than Docker's `local` log driver writes around one entry (time, stream, part, sizes). */
 const ENTRY_OVERHEAD_BYTES = 160;
 
@@ -20,8 +21,10 @@ export class StepOutput {
   readonly #logFileBytes: number;
   #header = Buffer.alloc(0);
   #frameLeft = 0;
-  #chunks: Buffer[] = [];
-  #held = 0;
+  /** Full blocks, the oldest first. Blocks, not frames: a log can have millions of short lines. */
+  #blocks: Buffer[] = [];
+  #block: Buffer;
+  #used = 0;
   #dropped = false;
   /** At least what the entries read so far take on disk. */
   #logBytes = 0;
@@ -30,11 +33,12 @@ export class StepOutput {
     this.#maxChars = options.maxChars ?? MAX_STEP_OUTPUT_CHARS;
     // A character of UTF-8 has at most four bytes.
     this.#maxBytes = this.#maxChars * 4;
+    this.#block = Buffer.alloc(Math.min(BLOCK_BYTES, this.#maxBytes));
     this.#logFileBytes = options.logFileBytes ?? STEP_LOG_FILE_MIB * 1024 * 1024;
   }
 
   get heldBytes(): number {
-    return this.#held;
+    return this.#blocks.length * this.#block.length + this.#used;
   }
 
   /** Takes the next bytes of Docker's multiplexed stream, cut anywhere. */
@@ -59,17 +63,23 @@ export class StepOutput {
   }
 
   #keep(part: Buffer): void {
-    // A copy: a slice would hold the whole network buffer.
-    this.#chunks.push(Buffer.from(part));
-    this.#held += part.length;
-    while (this.#held - this.#chunks[0]!.length >= this.#maxBytes) {
-      this.#held -= this.#chunks.shift()!.length;
-      this.#dropped = true;
+    for (let at = 0; at < part.length;) {
+      const copied = part.copy(this.#block, this.#used, at);
+      at += copied;
+      this.#used += copied;
+      if (this.#used < this.#block.length) return;
+      this.#blocks.push(this.#block);
+      this.#used = 0;
+      const spare = this.#blocks.length * this.#block.length - this.#maxBytes;
+      // The dropped block is used again.
+      const oldest = spare >= this.#block.length ? this.#blocks.shift() : undefined;
+      if (oldest !== undefined) this.#dropped = true;
+      this.#block = oldest ?? Buffer.alloc(this.#block.length);
     }
   }
 
   end(): { readonly text: string; readonly truncated: boolean } {
-    const bytes = Buffer.concat(this.#chunks);
+    const bytes = Buffer.concat([...this.#blocks, this.#block.subarray(0, this.#used)]);
     let start = 0;
     // Do not start with the rest of a character whose first byte is gone.
     while (this.#dropped && start < 3 && ((bytes[start] ?? 0) & 0xc0) === 0x80) start += 1;
