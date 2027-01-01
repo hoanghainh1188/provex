@@ -4,7 +4,7 @@
 | --- | --- |
 | Trạng thái | **Accepted** (2026-12-30) |
 | Ngày | 2026-12-30 |
-| Sửa đổi | 2026-12-30 (#8, từ review độc lập): D6 ghi thêm ba việc phải xong trước khi chạy thật. Lý do: chưa có đường chạy thật để nối giới hạn vào, và trần thời gian còn hai khoảng hở. Không quyết định nào đổi. 2026-12-31 (#112): D1 và D3, khi chạy thật runner đưa envelope và public key qua lời gọi `start` của Engine API (ADR-C05 D3, D4), không qua `--contract` và `--contract-keys`. Lý do: runner tạo container trước rồi mới giao việc. Hai cờ này vẫn dùng để kiểm một contract từ dòng lệnh. Cách kiểm (D2, D4), và việc public key do người vận hành cấp, không đổi |
+| Sửa đổi | 2026-12-30 (#8, từ review độc lập): D6 ghi thêm ba việc phải xong trước khi chạy thật. Lý do: chưa có đường chạy thật để nối giới hạn vào, và trần thời gian còn hai khoảng hở. Không quyết định nào đổi. 2026-12-31 (#112): D1 và D3, khi chạy thật runner đưa envelope và public key qua lời gọi `start` của Engine API (ADR-C05 D3, D4), không qua `--contract` và `--contract-keys`. Lý do: runner tạo container trước rồi mới giao việc. Hai cờ này vẫn dùng để kiểm một contract từ dòng lệnh. Cách kiểm (D2, D4), và việc public key do người vận hành cấp, không đổi. 2027-01-01 (#115): D6, việc thứ hai và thứ ba ghi rõ cách làm: trần thời gian cắt ngang cả lần gọi model và tool call; thời gian tính theo đồng hồ từ lần bắt đầu đầu tiên. Lý do: hai việc này chưa nói dừng thế nào và phần còn lại tính ra sao. Không quyết định nào đổi |
 | Người quyết | Harry (owner của ADR và contract) |
 | Liên quan | Issue #8; ADR-C01 D1, D3, D6 và mục 7; ADR-C02 D2; ADR-M21, ADR-M22, ADR-M42; `contracts/README.md` mục 3 và 4; review của PR #27 |
 | Thay thế | Không thay ADR nào |
@@ -73,9 +73,12 @@ chốt:
    bằng `tool_not_enforceable` / `interceptor_not_enforceable`. Ba việc nữa cũng phải xong trước đó:
    - Nối giới hạn của contract đã nhận vào `RunConfig.contract_limits` của job, có test đi từ envelope
      tới job.
-   - Trần thời gian dừng cả lần gọi model và các tool call đang chạy. Hiện nó dừng bước gate, còn lại
-     chỉ có tác dụng trước lần gọi model kế tiếp.
-   - Job chạy tiếp từ checkpoint chỉ được phần thời gian còn lại. Hiện nó được tính lại từ đầu.
+   - Trần thời gian dừng cả lần gọi model và các tool call đang chạy, không chỉ bước gate (#115). Khoảng
+     chờ giữa hai lần thử gọi model cũng dừng ngay, và không có lần gọi nào được gửi sau đó. Cách dừng
+     ở ADR-C05 D8.
+   - Job chạy tiếp từ checkpoint chỉ được phần thời gian còn lại (#115). Checkpoint giữ thời điểm job bắt
+     đầu lần đầu. Thời gian tính theo đồng hồ từ lúc đó, kể cả lúc engine không chạy, như runner đang
+     tính. Hết giờ trong lúc engine không chạy thì job dừng ngay khi chạy tiếp, không gọi model.
 7. **D7 – Code nằm ở crate mới `provex-governed`.** Crate chứa phần kiểm envelope và đổi giới hạn.
    Phần áp trần mới nằm ở `aegis-lifecycle` và `aegis-orchestrator`, dùng chung một struct giới hạn.
    Dependency: `aws-lc-rs`, `base64`, `serde_json` (bật thêm feature `raw_value`), đều đã có trong
