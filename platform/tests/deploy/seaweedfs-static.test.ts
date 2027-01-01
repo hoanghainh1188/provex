@@ -74,6 +74,13 @@ describe('A12 AC4: SeaweedFS listens on 127.0.0.1 except the S3 API', () => {
     ]);
   });
 
+  // SeaweedFS's default is 7 volumes at a time. On a nearly full disk (-volume.max=0 counts free
+  // disk) the first collection then takes every slot, the next bucket's writes fail with 500, and
+  // the OpenTelemetry Collector drops the traces Langfuse could not store.
+  it('grows one volume at a time, so one bucket cannot take every volume slot', () => {
+    expect(seaweedfs.environment?.WEED_MASTER_VOLUME_GROWTH_COPY_1).toBe('1');
+  });
+
   it('starts through start.sh, mounted read-only', () => {
     expect(seaweedfs.entrypoint).toEqual(['/bin/sh', '/scripts/start.sh']);
     expect(seaweedfs.volumes).toContain('./seaweedfs/start.sh:/scripts/start.sh:ro');
