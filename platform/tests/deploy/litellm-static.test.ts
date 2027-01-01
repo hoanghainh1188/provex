@@ -20,6 +20,7 @@ import {
 
 interface FullService {
   image?: string;
+  user?: string;
   profiles?: string[];
   environment?: Record<string, string>;
   volumes?: string[];
@@ -100,6 +101,25 @@ describe('AC1: the sidecar (Compose profile "models")', () => {
     });
     expect(litellm.volumes).toContain('litellm-config:/run/litellm:ro');
     expect(litellm.entrypoint).toEqual(['sh', '/sdlc/start.sh']);
+  });
+
+  it('LiteLLM runs as the owner of the rendered file (mode 600), never as root (#149)', () => {
+    const options = compose.volumes['litellm-config']?.driver_opts?.o ?? '';
+    const [, uid, gid] = /uid=(\d+),gid=(\d+)/.exec(options) ?? [];
+    expect(uid).toMatch(/^[1-9]\d*$/);
+    expect(litellm.user).toBe(`${uid}:${gid}`);
+  });
+});
+
+describe('the version of LiteLLM (#149, ADR-M24 §1)', () => {
+  it('is pinned by exact version and digest, v1.116.0 or newer', () => {
+    // Older versions rewrite `tools` after a guardrail call, which breaks the prompt cache (#110).
+    const pin = /^ghcr\.io\/berriai\/litellm:v(\d+)\.(\d+)\.\d+@sha256:[0-9a-f]{64}$/.exec(
+      litellm.image ?? '',
+    );
+    expect(pin, litellm.image).not.toBeNull();
+    const [major, minor] = pin!.slice(1).map(Number) as [number, number];
+    expect(major * 1000 + minor).toBeGreaterThanOrEqual(1116);
   });
 });
 

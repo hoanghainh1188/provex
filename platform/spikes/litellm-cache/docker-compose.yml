@@ -2,7 +2,7 @@
 # no volume, loopback ports only. Started and removed by src/stack.ts; never the owner's dev stack.
 name: provex-spike-litellm-cache
 
-x-litellm: &litellm # The image of platform/deploy/docker-compose.yml, by digest.
+x-litellm: &litellm # The platform's image when the spike ran; since #149 it runs variant step3-newest.
   image: ${SPIKE_LITELLM_IMAGE:-ghcr.io/berriai/litellm:v1.106.6@sha256:37e2dafb088a7723beb998590682957386dfc83ffea1848486f8e0e5cfac0b06}
   command: [--config, /app/config.yaml, --port, '4000', --telemetry, 'False']
   environment:

@@ -42,7 +42,7 @@ Then run the suites of section 2 that cover the code you changed (section 5 list
 | `pnpm test:openbao` | OpenBao bootstrap (A03), the OpenBao client (A04), TLS (A10), the SeaweedFS identities `api-evidence`, `worker-evidence`, `worker-purge`, `worker-anchor` on real SeaweedFS and OpenBao | Docker | CI job `compose` |
 | `pnpm test:seaweedfs` | SeaweedFS internal access refused from another container (A12) | Docker | CI job `compose` |
 | `pnpm test:backup` | The whole backup and restore drill on throw-away keys (A10) | Docker, `age` | CI job `compose` |
-| `pnpm test:litellm` | LiteLLM with keys from OpenBao (profile `models`) and the Cost Controller, stub model; L01: a second stub in place of vLLM on the network `models` (a `client_restricted` intent, the `self_hosted` cost and budget) | Docker | CI job `compose` |
+| `pnpm test:litellm` | LiteLLM with keys from OpenBao (profile `models`) and the Cost Controller, stub model; L01: a second stub in place of vLLM on the network `models` (a `client_restricted` intent, the `self_hosted` cost and budget); #149: LiteLLM starts on the database of the version before it and keeps keys, budgets and spend | Docker | CI job `compose` |
 | `pnpm test:api` | The `sdlc-api` container with OpenBao | Docker | CI job `compose` |
 | `pnpm test:access` | Team access through the TLS proxy (V09), ports +36000; the api-port check runs on Linux only | Docker | CI job `compose` |
 | `pnpm test:vllm-link` | vLLM on a separate GPU host (L01 PR 2): the GPU host's project with a stub in place of vLLM and the platform's `vllm-link`, mutual TLS with a throw-away CA, port +37000; refusals of a wrong client or server certificate | Docker, OpenSSL 3 | CI job `compose` |
@@ -190,7 +190,7 @@ Each row: the backlog task, its design record, and the tests that prove it. "uni
 | Area | Task, design | Tests |
 |---|---|---|
 | Run Contracts | C02; ADR-M22; schema 6 for the ProvEx Engine: ADR-C06 | unit: `run-contract/run-events.test.ts` and the contract tests; db. `run-contract/engine-contract.test.ts` also guards `contracts/fixtures/signed`, which the engine reads: after a wanted change run it with `-u` and commit the files |
-| LiteLLM and the Cost Controller | C03; ADR-M24 | unit: `cost/litellm-gateway.test.ts`; `pnpm test:litellm` (also: revoke by run; the key ID is not a key) |
+| LiteLLM and the Cost Controller | C03; ADR-M24 | unit: `cost/litellm-gateway.test.ts`; `pnpm test:litellm` (also: revoke by run; the key ID is not a key; `litellm/upgrade.test.ts`: on an upgrade, set its `PREVIOUS_IMAGE` to the version you replace) |
 | Self-hosted model (vLLM, profile `models-local`) | L01; ADR-M71 | static: `deploy/models-local-static.test.ts`; `pnpm test:litellm` (L01 AC4, a stub in place of vLLM); owner only: `pnpm test:agent-api` with `SDLC_AGENT_API_MODEL` and `SDLC_AGENT_API_DATA_CLASS` (section 3). vLLM itself needs a GPU: never in CI |
 | vLLM on a separate GPU host (profile `models-remote`) | L01 PR 2; ADR-M71 §4 | static: `deploy/models-remote-static.test.ts` (the GPU host's file, the gateway and link templates, `up.sh`, `gpu-link/tls.sh`); `pnpm test:vllm-link` |
 | Scheduled spend sync | C12; ADR-M24 §2.5 | unit: `worker/cost-sync-loop.test.ts`, `worker/settings.test.ts`; db: `cost-sync.test.ts` |

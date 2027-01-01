@@ -44,7 +44,7 @@ làm mất số liệu cache trong `usage`.
 - Engine cảnh báo `CacheMiss` khi một lượt sau lượt 1 đọc được 0 token từ cache, trừ lượt ngay sau khi
   thu gọn lịch sử. KPI của engine là tỷ lệ đọc cache ≥ 70% (`CACHE_READ_MIN`).
 - `ClaudeApi` gửi key trong header `x-api-key` tới `{base_url}/v1/messages`, không streaming.
-- LiteLLM của platform là `ghcr.io/berriai/litellm:v1.106.6`. Adapter chỉ đọc tổng số token đọc từ
+- LiteLLM của platform lúc chạy spike là `ghcr.io/berriai/litellm:v1.106.6`. Adapter chỉ đọc tổng số token đọc từ
   cache; nó không đọc phần ghi cache.
 
 ### Từ tài liệu (tra ngày 2026-12-31)
@@ -297,7 +297,9 @@ Mỗi dòng là một bước ở mục 7. "Nhánh C" gồm guardrail trả về
   - Header `retry-after` của lỗi 429 không tới engine, ở cả hai bản. Engine phải tự chọn thời gian chờ.
   - v1.106.6 đổi 529 thành 500. Engine vẫn thử lại, nhưng không biết là provider quá tải. v1.116.0 giữ 529.
   - Hết budget trả về 422, và LiteLLM không gọi provider. v1.106.6 ghi loại lỗi là `budget_exceeded`;
-    v1.116.0 ghi `invalid_request_error`, nên engine không phân biệt được hết budget với request sai.
+    v1.116.0 ghi `invalid_request_error`, và chuyển `budget_exceeded` sang `error.litellm_error_type`
+    (sửa ngày 2027-01-01, #149: bản đầu ghi là không phân biệt được hết budget với request sai). Engine
+    hiện không đọc trường này.
 
 ### Giai đoạn 0
 

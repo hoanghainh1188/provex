@@ -26,6 +26,7 @@ All LiteLLM behaviour below was checked on the pinned image `ghcr.io/berriai/lit
 |---|---|
 | Sidecar | Service `litellm-agent`: `bao agent` from the pinned OpenBao image (no new image). AppRole `litellm`, policy `policies/litellm.hcl`. No token sink on disk |
 | What it renders | The whole LiteLLM configuration (`platform/deploy/litellm/config.ctmpl`) into `/run/litellm/config.yaml`, mode 600. The volume `litellm-config` is tmpfs (local driver, `type=tmpfs`): the file exists only in memory while the containers run |
+| User of LiteLLM | `100:1000`, the user and group of the sidecar (#149). Since v1.116.0 the image no longer runs as root but as 65532, which cannot read a mode 600 file of the sidecar. The file keeps mode 600, and LiteLLM no longer runs as root |
 | Values | Every key goes through `toJSON`, so no value can break the YAML |
 | Provider keys | `kv/litellm/providers/<provider>`, field `api_key`. The template lists `kv/metadata/litellm/providers/` and adds a model only when its provider has a key. A missing provider key therefore never blocks start-up |
 | Master key (D2) | One source: `kv/cost-controller/litellm-master-key` (A03). The `litellm` policy reads exactly that path; the sidecar renders it as `general_settings.master_key`. The Cost Controller reads the same entry |
@@ -146,4 +147,4 @@ Same responsibilities. Differences:
 | 0.2 | 2026-10-04 | Claude (task C12), approved by Harry | §2.5: the scheduled sync as built: a worker loop instead of a Temporal schedule, look-back and catch-up windows, runs that just ended, slices, `truncated`, failures and the gap warning, the lock, G8; §3: open items (QUESTIONS #197, #225) |
 | 0.3 | 2026-10-07 | Claude (issue #177, PR 1), approved by Harry | §1, §2.2: checked again on LiteLLM v1.104.0: a budget block answers 422 with `budget_exceeded` (was 429), kept as the upstream default; cached input tokens without a cache price cost the input price (was 0) |
 | 0.4 | 2026-10-16 | Harry | Accepted (the design is built and merged; open items stay follow-ups) |
-| 0.5 | 2027-01-01 | Claude (issue #149) | §1, §2.2: LiteLLM v1.116.0, pinned by digest, because it leaves `tools` unchanged after a guardrail call (spike 1, #110); on `/v1/messages` a budget block carries `budget_exceeded` in `error.litellm_error_type` |
+| 0.5 | 2027-01-01 | Claude (issue #149) | §1, §2.2: LiteLLM v1.116.0, pinned by digest, because it leaves `tools` unchanged after a guardrail call (spike 1, #110); on `/v1/messages` a budget block carries `budget_exceeded` in `error.litellm_error_type`. §2.1: LiteLLM runs as the user of the sidecar, because the new image no longer runs as root |
