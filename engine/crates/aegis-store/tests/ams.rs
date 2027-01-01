@@ -80,17 +80,18 @@ async fn the_report_counts_mttr_sla_and_triage_per_tenant_and_level() {
     let a = repo_in(s, "a", acme.id).await;
     let b = repo_in(s, "b", TenantId::DEFAULT).await;
 
-    // Acme P1: one due in an hour, one already past its deadline; claimed
+    // Acme P1: one due in three hours, one already past its deadline; claimed
     // by the sooner deadline, they end as a PR and a diagnosis.
-    job(s, a, 1, Some(SlaPriority::P1), Some(60)).await;
+    job(s, a, 1, Some(SlaPriority::P1), Some(180)).await;
     job(s, a, 2, Some(SlaPriority::P1), Some(-5)).await;
     // Default, no level: a stop.
     job(s, b, 1, None, None).await;
     let pr = end_next(s, Outcome::PrOpened).await;
     end_next(s, Outcome::Diagnosed).await;
     end_next(s, Outcome::StoppedSteps).await;
-    // The first one's ticket came in two hours ago.
-    db.raw("UPDATE jobs SET created_at = now() - interval '2 hours' WHERE issue_ref LIKE 'example/r%#1' AND source = 'jsm' AND id IN (SELECT id FROM jobs ORDER BY id LIMIT 1)")
+    // The first one took two hours. Its end moves forward, not its creation back: in the
+    // first two hours of a month that would put it in the month before, outside the report.
+    db.raw("UPDATE runs SET ended_at = ended_at + interval '2 hours' WHERE job_id = (SELECT min(id) FROM jobs)")
         .await
         .unwrap();
     // Still open and already past its deadline.
