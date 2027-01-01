@@ -4,6 +4,7 @@
 |---|---|
 | Status | **Accepted** (Harry, 2026-10-16; built by task A08) |
 | Date | 2026-09-30 |
+| Amended | 2027-01-01 (#141): the OpenTelemetry packages move to SDK 3 together. Reason: SDK 3 removes `sdk-trace-base` and `sdk-trace-node`, and its packages accept only `@opentelemetry/api` 1.10, so updating one package alone breaks the install. What a span holds stays the same: SDK 3 allows an object as an attribute value, so the scrubber now drops such values. Changes §2.3, §2.5, §2.6, §2.7. |
 | Decided by | Harry (QUESTIONS #4 answer A, 2026-09-30; A08 plan approved 2026-09-30 with D1–D4 and conditions 1–4) |
 | Related | D-02 NFR-06, FR-31, FR-44; D-03 sections 5.3, 10 (version 1.14); D-05 section 2; D-07 sections 3, 5; D-08 tasks A08, A10, E05; ADR-M17 §2.5, ADR-M24 §2.2, ADR-M25, ADR-M26, ADR-M27, ADR-M30, ADR-M33; QUESTIONS #4 |
 
@@ -42,7 +43,9 @@ Langfuse v4 (ADR-M17 §2.5) accepts traces only over OpenTelemetry (OTLP). QUEST
 
 ### 2.3. Tracing (`@sdlc/telemetry`)
 
-- New package, used by the apps only, so `@sdlc/core` never loads the SDK. `startTracing({ serviceName, endpoint })`: `NodeTracerProvider`, OTLP/HTTP exporter (`<endpoint>/v1/traces`), batch processor, service names `sdlc-api` and `sdlc-worker`.
+- New package, used by the apps only, so `@sdlc/core` never loads the SDK. `startTracing({ serviceName, endpoint })`: `TracerProvider` of `@opentelemetry/sdk-trace`, OTLP/HTTP exporter (`<endpoint>/v1/traces`), batch processor, service names `sdlc-api` and `sdlc-worker`.
+- **Global registration.** `startTracing` sets the three globals itself, because SDK 3 has no `register()`: the tracer provider, the context manager (`AsyncLocalStorageContextManager`, which gives a span its parent across `await`) and the propagators (W3C `traceparent` and `baggage`, the same two as before). Tests check the parent of a `pg` span and the `traceparent` header of an outgoing call, because both fail without an error when a global is missing.
+- **No `OTEL_*` tuning.** The SDK no longer reads `OTEL_TRACES_SAMPLER*`, `OTEL_BSP_*` and the span limit variables. No deployment set them: the Compose services take only the variables listed in their `environment`, and there is no `OTEL_*` variable for the api or the worker. The SDK defaults apply, as before. A later need is a setting in code, not an `OTEL_*` variable. (LiteLLM's `OTEL_*` variables in §2.4 belong to its own Python SDK.)
 - **Off by default.** One variable for every process: `SDLC_OTEL_ENDPOINT` (an http(s) URL without user info, query or fragment; a wrong value stops the process with the catalog's "setting not valid" message). Empty or unset: no SDK starts, `@opentelemetry/api` stays a no-op, and tests and dev work need nothing.
 - Instrumentations: `http` (incoming api requests, outgoing calls to GitHub, OpenBao, LiteLLM) and `pg` (`requireParentSpan`: queries of the background loops make no root spans). Health checks are not traced.
 - **Load order.** An instrumentation patches a module when it is required after the instrumentation is registered. Each app imports its `telemetry.ts` first (api and worker `main.ts`), and `@sdlc/telemetry` imports `@sdlc/core` (which loads `pg`) for types only. A static test checks both (`platform/tests/observability/load-order.test.ts`); ESLint allows `@sdlc/telemetry` to import only `@sdlc/core`, and never the other way.
@@ -66,6 +69,7 @@ Langfuse v4 (ADR-M17 §2.5) accepts traces only over OpenTelemetry (OTLP). QUEST
 - `http`: no header is recorded (`headersToSpanAttributes` empty, stated in code). Query strings are removed from `url.full`, `http.url`, `http.target`, `url.original`; `url.query` is dropped.
 - `pg`: the SQL text with `$n` placeholders only (`enhancedDatabaseReporting: false`, no SQL commenter); parameter values are never recorded.
 - `ScrubbingSpanProcessor` runs on every span just before it ends (`onEnding`, before the exporter), so a later instrumentation or SDK default cannot bring them back: it drops `url.query`, `http.(request|response).header.*`, `*.headers`, `db.postgresql.values`, `db.query.parameter.*`, `db.statement.parameters`, and strips query strings.
+- **Simple values only.** Since SDK 3 an attribute of a span or of a span link can also be an object, a mixed or nested array, bytes or `null`. The rules above look at the attribute's name and at text values, so a header or a token inside an object would pass them. The scrubber drops every attribute whose value is not a string, a number, a boolean or an array of one of these types. SDK 2 dropped the same values. None of our spans needs them.
 - Tests: real HTTP requests with a token in the query and in `Authorization`/`Cookie` headers; a live PostgreSQL query with parameter values (`pnpm test:db`).
 - **Error texts:** the scrubber keeps a span's status code but drops the status message, and keeps only `exception.type` on span events (`exception.message` and `exception.stacktrace` are dropped). The `pg` and `http` instrumentations put raw error messages there; a PostgreSQL message can quote a value.
 - Our own activity spans hold IDs and codes only; a failure records the error class, never its message.
@@ -74,12 +78,14 @@ Langfuse v4 (ADR-M17 §2.5) accepts traces only over OpenTelemetry (OTLP). QUEST
 ### 2.6. Temporal activities
 
 - Our own activity interceptor (`activityTracingInterceptor`), about 60 lines on `@opentelemetry/api`: one span `activity <type>` per activity (type, attempt, task queue, `sdlc.tenant_id`, `sdlc.intent_id`, `sdlc.run_id`) and the log context of its IDs. The IDs come from the first argument (`tenantId`, `intentId`, `runId`) and a second UUID argument (`finishRun(ref, runId)`); values that are not UUIDs are ignored.
-- Not `@temporalio/interceptors-opentelemetry@1.24.0`: it pins the 1.x OpenTelemetry SDK (a second SDK next to 2.x) and needs a workflow part inside the workflow bundle, which the workflow lint rule forbids.
+- Not `@temporalio/interceptors-opentelemetry@1.24.0`: it pins the 1.x OpenTelemetry SDK (a second SDK next to 3.x) and needs a workflow part inside the workflow bundle, which the workflow lint rule forbids.
 - The interceptor is always installed (worker and runner); with tracing off the span is a no-op and the log context still works. The runner starts no tracing yet.
 
 ### 2.7. Dependencies
 
-All pinned to exact versions (Apache-2.0): `@opentelemetry/api` 1.9.1, `@opentelemetry/sdk-trace-node` 2.11.0, `@opentelemetry/sdk-trace-base` 2.11.0, `@opentelemetry/resources` 2.11.0, `@opentelemetry/exporter-trace-otlp-http` 0.222.0, `@opentelemetry/instrumentation` 0.222.0, `@opentelemetry/instrumentation-http` 0.222.0, `@opentelemetry/instrumentation-pg` 0.74.0, `@opentelemetry/semantic-conventions` 1.43.0. Image: `otel/opentelemetry-collector:0.161.0` (Apache-2.0) by digest.
+All pinned to exact versions (Apache-2.0): `@opentelemetry/api` 1.10.0, `@opentelemetry/core` 3.2.0, `@opentelemetry/context-async-hooks` 3.2.0, `@opentelemetry/resources` 3.2.0, `@opentelemetry/sdk-trace` 3.2.0, `@opentelemetry/exporter-trace-otlp-http` 0.303.0, `@opentelemetry/instrumentation` 0.303.0, `@opentelemetry/instrumentation-http` 0.303.0, `@opentelemetry/instrumentation-pg` 0.80.0, `@opentelemetry/semantic-conventions` 1.45.0. Image: `otel/opentelemetry-collector:0.161.0` (Apache-2.0) by digest.
+
+These packages are updated together, never one by one: their peer ranges for `@opentelemetry/api` are narrow. Dependabot proposes them as one group, major versions included.
 
 ## 3. Rules and where they live
 
