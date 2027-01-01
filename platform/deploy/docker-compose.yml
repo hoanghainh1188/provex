@@ -802,13 +802,15 @@ services:
       LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${SEAWEEDFS_S3_SECRET_KEY:?set SEAWEEDFS_S3_SECRET_KEY in .env}
       LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: 'true'
       LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+    # $HOSTNAME (set by Docker), here and in langfuse-web: Langfuse does not listen on loopback, and
+    # its images have no `hostname` command.
     healthcheck:
       <<: *healthcheck-defaults
       start_period: 60s
       test:
         [
           CMD-SHELL,
-          'wget -q -O /dev/null "http://$$(hostname -i | cut -d" " -f1):3030/api/health" || exit 1',
+          'wget -q -O /dev/null "http://$$HOSTNAME:3030/api/health" || exit 1',
         ]
 
   langfuse-web:
@@ -839,7 +841,7 @@ services:
       test:
         [
           CMD-SHELL,
-          'wget -q -O /dev/null "http://$$(hostname -i | cut -d" " -f1):3000/api/public/health" || exit 1',
+          'wget -q -O /dev/null "http://$$HOSTNAME:3000/api/public/health" || exit 1',
         ]
 
   # OpenTelemetry Collector (task A08, design/ADR-M35 §2.4; QUESTIONS #4). One OTLP pipeline to
