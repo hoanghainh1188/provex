@@ -50,6 +50,8 @@ Agent có thêm hai trường, theo cách của tool register (ADR-M69):
 - Audit event của agent có thêm digest, không có tên image.
 - Digest cũng nằm trong hash của đề xuất run mà G4 quyết. Đổi image rồi dùng lại nhãn version cũ thì
   quyết định G4 trước đó không còn dùng được. Agent của adapter khác giữ nguyên hash như trước.
+- Register chỉ đòi nhãn version mới khác nhãn hiện tại, như trước nay. Vì vậy nhãn không định danh
+  được image; fingerprint mới làm việc đó.
 
 ADR-M88 từng loại cách này vì image chứa toolchain của project. Lý do đó không đúng với engine: image của
 engine không có toolchain (ADR-C05 D1), và mọi project dùng chung một image.
@@ -72,6 +74,10 @@ tự ghi. Trước khi có release (#9), `first_party` dựa vào người duy�
 - Hàm cấp schema 3–5 từ chối `provex-engine`. Vì vậy không thể có contract cũ cho engine.
 - `issueRunKey` của Cost Controller đọc được v6. Phần này chuyển từ #120 sang #114. Năm chỗ còn lại của
   ADR-C06 mục 4 vẫn thuộc #120.
+- Schema 6 chặt hơn cấu hình, gateway và register: tên model không có `@` hay `+`, contract sống tối đa
+  24 giờ. G4 dựng thử contract trước khi quyết. Nếu không dựng được, G4 fail (`agent_not_runnable`,
+  nguyên nhân `engine_contract_invalid`) và intent chờ người sửa. Nếu không, hàm cấp sẽ báo lỗi trước khi
+  có run, và workflow thử lại mãi vì giới hạn số lần chỉ đếm contract hết hạn.
 - Trước #120, runner vẫn từ chối mọi run của engine (`interceptor_not_enforceable`, ADR-C06 D4). Khi đó
   luật đang có áp dụng: contract hết hạn (mặc định 15 phút) thì cấp lại, tối đa
   `run.contract_attempts_max` lần (mặc định 3). Sau đó intent tạm dừng và có escalation. Có test cho thấy

@@ -276,6 +276,7 @@ export const CAUSE_RULES: Readonly<Record<string, Rule>> = {
   instructions_unpinned: setupAgent,
   tree_truncated: setupAgent,
   plan_tools_not_registered: setupAgent,
+  engine_contract_invalid: setupAgent,
   // X04: the tool register is set up by tenant admins, like the agent register.
   tool_not_found: setupAgent,
   tool_not_allowed_for_agent: setupAgent,

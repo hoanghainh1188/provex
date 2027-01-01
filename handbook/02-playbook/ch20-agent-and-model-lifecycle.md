@@ -139,6 +139,7 @@ Rules the platform enforces:
 4. **A new image, model or prompt.** Each one is a new version: suspend, `adlc admin agent update --key <key> --version <next> --runtime-image <name>@sha256:<digest>`, then approve again. Until then the agent takes no run.
 
 - **Trust tier.** `show` and the dashboard give the tier `first_party`. The platform sets it from the adapter; nobody can enter it.
+- **Model names.** An allowed model with `@` or `+` in its name does not fit the engine's Run Contract, and `run.contract_validity_minutes` is at most 1440. Otherwise G4 fails with the check `engine_contract_invalid`, and the intent waits until you change the value.
 - **No evaluation yet.** Evaluations run OpenHands and OpenCode only. A project with `agents.evaluation.mode: required` therefore cannot activate an engine agent.
 - **No run yet.** The runner does not start the engine in this version. An intent with an engine agent gets a contract that expires; after the configured number of attempts (`run.contract_attempts_max`) the intent pauses with an escalation. Do not set `run.agent_key` to an engine agent in a real project.
 

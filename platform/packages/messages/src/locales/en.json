@@ -1887,6 +1887,7 @@
   "intent.waiting_cause.tree_truncated": "the repository is too large to list",
   "intent.waiting_cause.intent_budget_exhausted": "the intent's budget is used up",
   "intent.waiting_cause.tenant_budget_exhausted": "the tenant's budget for this month is used up",
+  "intent.waiting_cause.engine_contract_invalid": "the ProvEx Engine cannot get a Run Contract: an allowed model has @ or + in its name, run.contract_validity_minutes is above 1440, or another value does not fit",
   "intent.waiting_cause.plan_tools_not_registered": "the plan lists no tool the agent is registered for",
   "intent.waiting_cause.tool_not_found": "the plan asks for a register tool that does not exist",
   "intent.waiting_cause.tool_not_allowed_for_agent": "the plan asks for a register tool the agent is not registered for",

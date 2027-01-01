@@ -27,6 +27,8 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 version="$(sed -n '/^\[workspace\.package\]$/,/^\[/s/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml")"
 [ -n "$version" ] || { echo "no version in [workspace.package] of Cargo.toml" >&2; exit 1; }
 revision="$(git -C "$root" rev-parse --short=12 HEAD)"
+# Never label a build of uncommitted changes as the commit.
+[ -z "$(git -C "$root" status --porcelain)" ] || revision="$revision-dirty"
 name="$registry/provex/engine"
 tag="$name:$version-$revision"
 

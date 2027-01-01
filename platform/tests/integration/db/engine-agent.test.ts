@@ -298,6 +298,38 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
       });
     });
 
+    it('a run whose contract v6 cannot be built fails G4, once, and starts when it can', async () => {
+      // The gateway allows names that schema 6 does not take (`@`), even if the agent's own is fine.
+      t.world.models = [MODEL, 'vertex/model@001'];
+      const intent = await atG4(t, 'medium');
+      const refused = { outcome: 'waiting', reason: 'g4_check', cause: 'engine_contract_invalid' };
+      expect(await t.settleRuns(intent)).toEqual(refused);
+      expect(await t.settleRuns(intent)).toEqual(refused);
+      expect(await startRun(t.f.scope, deps(), intent.id)).toMatchObject({ ok: false });
+      expect(await t.f.scope.runs.listForIntent(intent.id)).toEqual([]);
+      const fails = (await t.g4Decisions(intent)).filter(([decision]) => decision === 'fail');
+      expect(fails).toHaveLength(1);
+
+      // I12: a contract v6 is valid for a day at most; the configuration allows more.
+      t.world.models = [MODEL];
+      const run = `run:\n  agent_key: ${engine.key}\n`;
+      await t.setConfig(`${run}  contract_validity_minutes: 1441\n`);
+      expect(await t.settleRuns(intent)).toEqual(refused);
+      await t.setConfig(run);
+      expect(await t.settleRuns(intent)).toEqual({ outcome: 'run_prepare' });
+    });
+
+    it('a decided run that schema 6 no longer takes goes back to G4 instead of trying again', async () => {
+      const intent = await toRunning();
+      await t.setConfig(`run:\n  agent_key: ${engine.key}\n  contract_validity_minutes: 1441\n`);
+      expect(await startRun(t.f.scope, deps(), intent.id)).toEqual({
+        ok: false,
+        reason: 'not_ready',
+      });
+      expect(await t.settleRuns(intent)).toMatchObject({ cause: 'engine_contract_invalid' });
+      expect(await t.f.scope.runs.listForIntent(intent.id)).toEqual([]);
+    });
+
     it('until #120 the runner refuses it; after three contracts the intent pauses', async () => {
       const intent = await toRunning();
       let clock = T0.getTime();
