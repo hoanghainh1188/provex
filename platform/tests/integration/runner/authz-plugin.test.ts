@@ -66,7 +66,7 @@ describe.skipIf(!enabled)('Docker AuthZ plugin on the Engine (H07 AC3)', () => {
       return;
     }
     const name = `sdlc-authz-probe-${Date.now()}`;
-    const { status, body } = await dockerRequest('POST', `/v1.44/containers/create?name=${name}`, {
+    const { status, body } = await dockerRequest('POST', `/v1.45/containers/create?name=${name}`, {
       Image: 'docker.io/library/busybox:1.37.0',
       HostConfig: { Privileged: true },
     });

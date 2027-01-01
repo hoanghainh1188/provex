@@ -20,6 +20,12 @@ describe('runner settings', () => {
         pids: 512,
         tmpBytes: 512 * 1024 * 1024,
       },
+      stepLimits: {
+        memoryBytes: 4096 * 1024 * 1024,
+        nanoCpus: 2_000_000_000,
+        pids: 4096,
+        tmpBytes: 1024 * 1024 * 1024,
+      },
       egressServices: [],
       npmRegistry: undefined,
       workspaceMaxBytes: 1024 * 1024 * 1024,
@@ -32,6 +38,22 @@ describe('runner settings', () => {
 
   it('reads the concurrent sandbox limit (D-08 C04 AC3: configurable)', () => {
     expect(settings({ SDLC_RUNNER_MAX_SANDBOXES: '2' }).maxSandboxes).toBe(2);
+  });
+
+  it('reads the limits of a step apart from those of a sandbox (#128)', () => {
+    const s = settings({
+      SDLC_RUNNER_STEP_MEMORY_MB: '8192',
+      SDLC_RUNNER_STEP_CPUS: '3.5',
+      SDLC_RUNNER_STEP_PIDS: '100',
+      SDLC_RUNNER_STEP_TMP_MB: '64',
+    });
+    expect(s.stepLimits).toEqual({
+      memoryBytes: 8192 * 1024 * 1024,
+      nanoCpus: 3_500_000_000,
+      pids: 100,
+      tmpBytes: 64 * 1024 * 1024,
+    });
+    expect(s.limits).toEqual(settings().limits);
   });
 
   it('reads the evaluation sandbox limit: 1 by default, never above the pool, 0 turns it off (L04)', () => {
@@ -72,6 +94,10 @@ describe('runner settings', () => {
     ['SDLC_RUNNER_SANDBOX_CPUS', '0'],
     ['SDLC_RUNNER_SANDBOX_CPUS', 'all'],
     ['SDLC_RUNNER_SANDBOX_PIDS', '-1'],
+    ['SDLC_RUNNER_STEP_MEMORY_MB', '64'],
+    ['SDLC_RUNNER_STEP_CPUS', '0'],
+    ['SDLC_RUNNER_STEP_PIDS', '0'],
+    ['SDLC_RUNNER_STEP_TMP_MB', '1'],
     ['SDLC_RUNNER_DOCKER_SOCKET', 'tcp://0.0.0.0:2375'],
     ['SDLC_RUNNER_INSTANCE', 'Bad Name'],
     ['SDLC_RUNNER_EGRESS_SERVICES', 'litellm=sdlc-litellm-1'],

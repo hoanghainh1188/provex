@@ -22,6 +22,15 @@ interface StubContainer {
   exported?: Buffer;
 }
 
+/** One frame of Docker's log stream: 1 is stdout, 2 is stderr. */
+export function frame(payload: string | Buffer, stream: 1 | 2 = 1): Buffer {
+  const body = Buffer.from(payload);
+  const header = Buffer.alloc(8);
+  header[0] = stream;
+  header.writeUInt32BE(body.length, 4);
+  return Buffer.concat([header, body]);
+}
+
 export class StubDocker {
   readonly calls: Call[] = [];
   readonly containers = new Map<string, StubContainer>();
@@ -39,6 +48,24 @@ export class StubDocker {
   readonly exitCodes: number[] = [];
   /** Standard output `GET /containers/{id}/logs` answers, for the container with this name. */
   readonly stdout = new Map<string, string>();
+  /** #128: the whole log stream (`frame`) of every container without an entry in `stdout`. */
+  log: Buffer | undefined;
+  /** #128: a container runs until it is killed or removed. */
+  hang = false;
+  /** #128: what `State.OOMKilled` says. */
+  oomKilled = false;
+  /** #128: the `Api-Version` header of every answer; undefined: no header. */
+  apiVersion: string | undefined = '1.57';
+  /** #128: containers whose first removal is slow: Docker answers a second one with 409. */
+  slowRemovalMs = 0;
+  /** #128: calls that never get an answer. */
+  silent: RegExp | undefined;
+  readonly #removing = new Set<string>();
+  /** #128: answers a create only after this time; the container appears then too. */
+  createDelayMs = 0;
+  /** #128: called with every call, before its answer. */
+  onCall: ((call: { method: string; path: string }) => void) | undefined;
+  readonly #waiting = new Map<string, () => void>();
   /** `METHOD /path` pattern → HTTP status to answer instead of the normal result. */
   readonly failures = new Map<RegExp, number>();
   #seq = 0;
@@ -86,13 +113,40 @@ export class StubDocker {
         body,
       };
       this.calls.push(call);
+      this.onCall?.(call);
+      if (this.apiVersion !== undefined) res.setHeader('api-version', this.apiVersion);
       const failure = [...this.failures].find(([pattern]) =>
         pattern.test(`${call.method} ${call.path}`),
       );
       if (failure) return send(res, failure[1], { message: 'echo of secret-value from request' });
-      const [status, payload] = this.route(call);
-      send(res, status, payload);
+      if (this.silent?.test(`${call.method} ${call.path}`)) return;
+      const waited = /^\/containers\/([^/]+)\/wait$/.exec(call.path)?.[1];
+      const held = [...this.containers.values()].find((x) => x.id === waited || x.name === waited);
+      if (this.hang && held?.running) {
+        this.#waiting.set(held.id, () => send(res, 200, { StatusCode: 137 }));
+        return;
+      }
+      const answer = () => {
+        const [status, payload] = this.route(call);
+        send(res, status, payload);
+      };
+      if (this.slowRemovalMs > 0 && call.method === 'DELETE') {
+        if (this.#removing.has(call.path)) return send(res, 409, {});
+        this.#removing.add(call.path);
+        setTimeout(() => {
+          this.#removing.delete(call.path);
+          answer();
+        }, this.slowRemovalMs);
+      } else if (this.createDelayMs > 0 && call.path === '/containers/create') {
+        setTimeout(answer, this.createDelayMs);
+      } else answer();
     });
+  }
+
+  #end(container: StubContainer): void {
+    container.running = false;
+    this.#waiting.get(container.id)?.();
+    this.#waiting.delete(container.id);
   }
 
   private list(p: string, query: Record<string, string>): unknown {
@@ -231,6 +285,7 @@ export class StubDocker {
             Status: x.running ? 'running' : 'created',
             Running: x.running,
             ExitCode: 0,
+            OOMKilled: this.oomKilled,
             ...(this.health && x.running ? { Health: { Status: this.health } } : {}),
           },
         },
@@ -254,23 +309,21 @@ export class StubDocker {
     if (m === 'GET' && (match = /^\/containers\/([^/]+)\/logs$/.exec(p))) {
       const x = container(match[1]!);
       if (!x) return [404, {}];
-      const payload = Buffer.from(this.stdout.get(x.name) ?? '', 'utf8');
-      const header = Buffer.alloc(8);
-      header[0] = 1;
-      header.writeUInt32BE(payload.length, 4);
-      return [200, Buffer.concat([header, payload])];
+      const text = this.stdout.get(x.name);
+      return [200, text === undefined && this.log ? this.log : frame(text ?? '')];
     }
     // C11: kill a sandbox's processes; the container stays.
     if (m === 'POST' && (match = /^\/containers\/([^/]+)\/kill$/.exec(p))) {
       const x = container(match[1]!);
       if (!x) return [404, {}];
       if (!x.running) return [409, {}];
-      x.running = false;
+      this.#end(x);
       return [204, ''];
     }
     if (m === 'DELETE' && (match = /^\/containers\/([^/]+)$/.exec(p))) {
       const x = container(match[1]!);
       if (!x) return [404, {}];
+      this.#end(x);
       this.containers.delete(x.id);
       for (const net of this.networks.values()) net.attached.delete(x.name);
       return [204, ''];

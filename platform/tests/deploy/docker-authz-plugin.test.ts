@@ -63,7 +63,7 @@ describe('AuthZ plugin server (H07)', () => {
       // Engine JSON tag is RequestUri (moby authorization.Request); RequestURI kept as alias.
       const denied = await post(socketPath, '/AuthZPlugin.AuthZReq', {
         RequestMethod: 'POST',
-        RequestUri: '/v1.44/containers/create',
+        RequestUri: '/v1.45/containers/create',
         RequestBody: Buffer.from(
           JSON.stringify({ HostConfig: { Privileged: true } }),
           'utf8',
@@ -74,7 +74,7 @@ describe('AuthZ plugin server (H07)', () => {
 
       const allowed = await post(socketPath, '/AuthZPlugin.AuthZReq', {
         RequestMethod: 'POST',
-        RequestUri: '/v1.44/containers/create',
+        RequestUri: '/v1.45/containers/create',
         RequestBody: Buffer.from(
           JSON.stringify({
             Image: 'x@sha256:' + 'a'.repeat(64),
@@ -87,7 +87,7 @@ describe('AuthZ plugin server (H07)', () => {
 
       const aliasDenied = await post(socketPath, '/AuthZPlugin.AuthZReq', {
         RequestMethod: 'POST',
-        RequestURI: '/v1.44/containers/create',
+        RequestURI: '/v1.45/containers/create',
         RequestBody: Buffer.from(
           JSON.stringify({ HostConfig: { Privileged: true } }),
           'utf8',
@@ -97,7 +97,7 @@ describe('AuthZ plugin server (H07)', () => {
 
       const res = await post(socketPath, '/AuthZPlugin.AuthZRes', {
         RequestMethod: 'POST',
-        RequestUri: '/v1.44/containers/create',
+        RequestUri: '/v1.45/containers/create',
         ResponseStatusCode: 201,
       });
       expect(res.json).toEqual({ Allow: true });

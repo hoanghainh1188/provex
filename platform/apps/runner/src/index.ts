@@ -1,6 +1,7 @@
 // Runner: provisions sandboxes and runs the agent. See design/D-03 section 5.1 and ADR-M25.
 export {
   ALLOWED_ENDPOINTS,
+  DOCKER_API_VERSION,
   DockerClient,
   isAllowedEndpoint,
   parseEngineInfo,
@@ -39,6 +40,25 @@ export {
   type AuthzDecision,
   type AuthzRules,
 } from './docker/authz.js';
+export {
+  assertSafeEngineSpec,
+  assertSafeStepSpec,
+  STEP_ENV_ALLOWLIST,
+  type EngineContainerSpec,
+  type StepContainerSpec,
+  type StepContext,
+} from './docker/guard-step.js';
+export { buildEngineSpec, buildStepSpec, type StepRequest, type StepRun } from './engine/spec.js';
+export {
+  parseStepImages,
+  STEP_IMAGES_LABEL,
+  stepImageRef,
+  type StepImage,
+  type StepImages,
+} from './engine/step-images.js';
+export { MAX_STEP_OUTPUT_CHARS, StepOutput } from './engine/step-output.js';
+export { createStateVolume, StepRunner } from './engine/steps.js';
+export type { StepResult } from '@provex/contracts';
 export { buildScoringSpec, type ScoringSpecInput } from './sandbox/scoring-spec.js';
 export {
   scoreEvaluationRun,
@@ -103,6 +123,7 @@ export {
   runLabels,
   runNames,
   runOfLabels,
+  stepName,
   toolObjectNames,
   type LabelledRun,
   type RunNames,
@@ -295,7 +316,7 @@ export {
   type SandboxLimits,
   type SandboxRuntime,
 } from './settings.js';
-export { assertEngineRuntime, type EngineInfoReader } from './docker/runtime.js';
+export { assertEngineApi, assertEngineRuntime, type EngineInfoReader } from './docker/runtime.js';
 export { EVALUATION_AGENT_BRANCH, agentContractOf } from './evaluation/agent-contract.js';
 export {
   driveEvaluationAgent,

@@ -112,7 +112,7 @@ export interface ScoringContainerSpec extends ContainerSpec {
   readonly Cmd: readonly string[];
 }
 
-const TOP_KEYS = new Set([
+export const TOP_KEYS = new Set([
   'Image',
   'User',
   'Env',
@@ -122,7 +122,7 @@ const TOP_KEYS = new Set([
   'HostConfig',
 ]);
 const SCORING_TOP_KEYS = new Set([...TOP_KEYS, 'Entrypoint', 'Cmd']);
-const HOST_KEYS = new Set([
+export const HOST_KEYS = new Set([
   'NetworkMode',
   'ReadonlyRootfs',
   'CapDrop',
@@ -138,22 +138,22 @@ const HOST_KEYS = new Set([
   'Init',
 ]);
 /** Sandbox and scoring containers only (task H06): tool and gateway containers keep the default. */
-const SANDBOX_HOST_KEYS = new Set([...HOST_KEYS, 'Runtime', 'ExtraHosts']);
-const PINNED = /@sha256:[0-9a-f]{64}$/;
+export const SANDBOX_HOST_KEYS = new Set([...HOST_KEYS, 'Runtime', 'ExtraHosts']);
+export const PINNED = /@sha256:[0-9a-f]{64}$/;
 const SANDBOX_NAME = /^sdlc-sandbox-[0-9a-f-]{36}$/;
 const RUN_NETWORK = /^sdlc-run-[0-9a-f-]{36}$/;
 const TOOL_NETWORK = /^sdlc-tool-[0-9a-f-]{36}$/;
 /** X04 PR 3b (QUESTIONS #531): a tool's service network, `sdlc-toolsvc-<run_id>-<tool_key>`. */
 const SERVICE_NETWORK = /^sdlc-toolsvc-([0-9a-f-]{36})-[a-z][a-z0-9-]{1,62}$/;
 const RUN_VOLUME = /^sdlc-ws-[0-9a-f-]{36}$/;
-const TMPFS_OPTIONS =
+export const TMPFS_OPTIONS =
   /^(?:rw,)?(?:exec|noexec),nosuid,nodev,size=[0-9]+,mode=[0-7]{3,4}(?:,uid=10001,gid=10001)?$/;
 
-function refuse(check: string): never {
+export function refuse(check: string): never {
   throw new RunnerError('runner.docker.spec_refused', { check });
 }
 
-function sameList(actual: unknown, expected: readonly string[]): boolean {
+export function sameList(actual: unknown, expected: readonly string[]): boolean {
   return (
     Array.isArray(actual) &&
     actual.length === expected.length &&
@@ -161,7 +161,7 @@ function sameList(actual: unknown, expected: readonly string[]): boolean {
   );
 }
 
-function positiveInt(value: unknown): boolean {
+export function positiveInt(value: unknown): boolean {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
@@ -199,7 +199,10 @@ export function assertSafeScoringSpec(
  * without one, it must name none (the Engine's default). Any other value is refused, so a code
  * change cannot pick a runtime the operator did not choose.
  */
-function checkRuntime(host: Readonly<Record<string, unknown>>, runtime?: SandboxRuntime): void {
+export function checkRuntime(
+  host: Readonly<Record<string, unknown>>,
+  runtime?: SandboxRuntime,
+): void {
   const configured = runtime === undefined ? undefined : isSandboxRuntime(runtime) ? runtime : null;
   if (configured === null) refuse('runtime');
   if (!('Runtime' in host)) {
@@ -213,7 +216,10 @@ function checkRuntime(host: Readonly<Record<string, unknown>>, runtime?: Sandbox
  * Task H06: `ExtraHosts` only with a runtime, and only `name:ip` with a private IPv4 address of the
  * run's bridge. Never `host-gateway` (it names the host) and never an IPv6 or public address.
  */
-function checkExtraHosts(host: Readonly<Record<string, unknown>>, runtime?: SandboxRuntime): void {
+export function checkExtraHosts(
+  host: Readonly<Record<string, unknown>>,
+  runtime?: SandboxRuntime,
+): void {
   if (!('ExtraHosts' in host)) return;
   const entries = host.ExtraHosts;
   if (runtime === undefined || !Array.isArray(entries) || entries.length > MAX_EXTRA_HOSTS) {
@@ -228,7 +234,7 @@ function checkExtraHosts(host: Readonly<Record<string, unknown>>, runtime?: Sand
   }
 }
 
-function assertAuthzAllows(method: string, path: string, body: unknown): void {
+export function assertAuthzAllows(method: string, path: string, body: unknown): void {
   const decision = evaluateAuthz(method, path, body);
   if (!decision.allow) refuse(decision.reason ?? 'authz');
 }

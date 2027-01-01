@@ -299,6 +299,9 @@ importers:
       '@provex/adapter-policy-simple':
         specifier: workspace:*
         version: link:../../packages/adapters/policy-simple
+      '@provex/contracts':
+        specifier: workspace:*
+        version: link:../../../contracts
       '@provex/core':
         specifier: workspace:*
         version: link:../../packages/core

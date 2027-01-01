@@ -256,7 +256,7 @@ describe('the Engine check at start (H06 AC1, QUESTIONS #701)', () => {
 });
 
 describe('the AuthZ plugin can require the runtime (H06, QUESTIONS #703)', () => {
-  const create = '/v1.44/containers/create?name=x';
+  const create = '/v1.45/containers/create?name=x';
   const required = { requireRuntime: 'runsc' };
 
   it('changes nothing without the option', () => {

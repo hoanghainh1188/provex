@@ -24,7 +24,7 @@ import { NativeConnection, Worker } from '@temporalio/worker';
 import { createRunnerActivities } from './activities.js';
 import { createEvaluationActivities } from './evaluation/activities.js';
 import { DockerClient } from './docker/client.js';
-import { assertEngineRuntime } from './docker/runtime.js';
+import { assertEngineApi, assertEngineRuntime } from './docker/runtime.js';
 import { RunnerError } from './errors.js';
 import {
   DB_PASSWORD_FIELD,
@@ -122,6 +122,7 @@ async function main(): Promise<void> {
     socketPath: settings.dockerSocket,
     ...(settings.sandboxRuntime ? { sandboxRuntime: settings.sandboxRuntime } : {}),
   });
+  await assertEngineApi(docker);
   await docker.ping();
   await assertEngineRuntime(docker, settings.sandboxRuntime);
   const evidence = await evidenceStores(openbao, proc.evidence);

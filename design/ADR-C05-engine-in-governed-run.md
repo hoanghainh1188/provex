@@ -7,7 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
-| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -116,6 +116,67 @@ nâng ở cả hai nơi. Đã thử trên Docker 29.10.2, ngày 2026-12-31:
 | Thư mục con là symlink trỏ ra ngoài volume, hoặc có `..` | Docker từ chối tạo |
 | Dùng API 1.44 | Docker từ chối |
 | Thời gian năm lần chạy, có và không có mount | 0,54 s và 0,51 s |
+
+**Chi tiết để runner làm được** (#128):
+
+*Label `dev.provex.step-images`* của image engine là một JSON, tối đa 64 KiB. Runner đọc label từ image
+đã ghim bằng digest. Sai dạng hoặc có khoá lạ thì run dừng trước khi tạo container.
+
+```json
+{
+  "version": 1,
+  "images": {
+    "sha256:<64 hex>": {
+      "name": "step-rust",
+      "caches": { "cargo-registry": "/usr/local/cargo/registry" },
+      "writable": ["/home/aegis", "/usr/local/cargo"]
+    }
+  }
+}
+```
+
+- `name` là tên cuối của repository. Registry và namespace lấy theo image engine: engine ở
+  `registry:5000/sdlc/provex-engine@…` thì bước ở `registry:5000/sdlc/step-rust@sha256:…`. Nhờ vậy label vẫn
+  đúng khi chép cả bộ image sang registry khác.
+- `caches` là tên cache và chỗ mount; `writable` là các thư mục có volume tạm. Mọi đường dẫn phải tuyệt
+  đối, không có `..`, và không nằm trong `/work`, `/tmp`, `/proc`, `/sys`, `/dev` hay là `/`.
+
+*Thư mục trong volume trạng thái* (container engine mount volume repo ở `/workspace`, volume trạng thái ở
+`/state`, và không có mount nào khác):
+
+| Thư mục | Nội dung | Container bước thấy |
+| --- | --- | --- |
+| `/state/change` | Cây code của patch | Không bao giờ |
+| `/state/events.jsonl` | Hàng đợi event | Không bao giờ |
+| `/state/work` | Cây làm việc của các bước | `/work` khi `tree` là `work` |
+| `/state/base` | Cây base | `/work` khi `tree` là `base` |
+| `/state/cache/<tên>` | Một cache | Chỗ mount ghi trong label |
+
+Engine tạo các thư mục này trước khi yêu cầu bước. Thiếu thư mục thì Docker từ chối, và bước kết thúc là
+`never_started`.
+
+*Biến môi trường.* Engine chỉ được gửi các tên: `CI`, `LANG`, `LC_ALL`, `TZ`, `DO_NOT_TRACK`,
+`DBT_SEND_ANONYMOUS_USAGE_STATS`, `RUST_BACKTRACE`, `CARGO_NET_OFFLINE`, `UV_OFFLINE`, `PIP_NO_INDEX`. Với `fetch`,
+runner tự thêm địa chỉ package proxy (`NPM_CONFIG_REGISTRY`, `COREPACK_NPM_REGISTRY`); engine không gửi được hai tên
+này. Tên khác thì bước là `refused`. Repo cần biến riêng cho test thì chưa hỗ trợ trong M1.
+
+*Thời hạn và output.*
+
+- Thời gian tính từ lúc container chạy. Hết giờ thì runner kill container, đọc output, rồi xoá. Vì vậy
+  endpoint `kill` mở thêm đúng một dạng tên, `sdlc-step-<run_id>-<n>`, ở cả client lẫn socket proxy.
+- Log của container dùng driver `local`, hai file, mỗi file 64 MB, nên một bước in vô hạn không làm đầy đĩa.
+  Runner đọc log theo luồng và chỉ giữ phần cuối trong bộ nhớ.
+- Docker tự xoá file log cũ mà không báo. Nếu phần đọc được, tính cả phần phụ của từng dòng, đủ lớn để
+  việc đó có thể đã xảy ra, runner cũng ghi là bị cắt. Ghi nhầm theo hướng này chỉ làm bước không pass.
+
+*Giới hạn.* `SDLC_RUNNER_STEP_MEMORY_MB` (4096), `SDLC_RUNNER_STEP_CPUS` (2), `SDLC_RUNNER_STEP_PIDS` (4096),
+`SDLC_RUNNER_STEP_TMP_MB` (1024). Chúng tách khỏi giới hạn của sandbox. `/tmp` nằm trong RAM nên tính vào
+giới hạn RAM.
+
+*Volume tạm* mang label của run và bị xoá cùng container. Chúng không có trần dung lượng, như volume repo
+hiện nay.
+
+*Phiên bản Docker.* Lúc khởi động, runner đọc phiên bản API của Docker và không chạy nếu thấp hơn 1.45.
 
 ### D3 – `contracts/` là điểm nối duy nhất, và có thêm Engine API
 
@@ -297,6 +358,10 @@ Kill, hết budget, hết giờ và phát hiện lặp đều đi cùng một đ
    2.6: chỉ sau khi mọi process đã dừng và virtual key đã bị từ chối. Lưu lỗi thì vẫn dọn.
 5. Runner dọn mọi container bước theo label, rồi mạng và cả hai volume. Worker thu hồi virtual key
    ngay khi có lệnh kill, không chờ bước nào ở trên.
+
+**Trong runner** (#128): sau bước 1, không container bước nào được tạo nữa, kể cả yêu cầu đã nhận nhưng chưa
+chạy; bước đang chạy trả về `cancelled`. Khi runner chết và khởi động lại, phần dọn dẹp hiện có tìm container
+bước và volume trạng thái theo label. Thứ tự xoá là container bước, tool, container engine, mạng, rồi hai volume.
 
 **Trong engine** (#115):
 
