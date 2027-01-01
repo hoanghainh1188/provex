@@ -105,6 +105,14 @@ describe('rules of every workflow and local action', () => {
     expect(groups.opentelemetry).toEqual({ patterns: ['@opentelemetry/*'] });
   });
 
+  it('Dependabot proposes age-encryption on its own: its version is a decision (ADR-M76 §2.1)', () => {
+    const { updates } = parse(read('.github/dependabot.yml')) as {
+      updates: { 'package-ecosystem': string; groups?: Record<string, unknown> }[];
+    };
+    const groups = updates.find((u) => u['package-ecosystem'] === 'npm')?.groups ?? {};
+    expect(groups['npm-minor']).toMatchObject({ 'exclude-patterns': ['age-encryption'] });
+  });
+
   it('CODEOWNERS names an owner for every file', () => {
     expect(read('.github/CODEOWNERS')).toMatch(/^\*\s+@[\w-]+$/m);
   });
