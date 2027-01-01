@@ -27,7 +27,9 @@ use aegis_orchestrator::{
     INHERITED_ENV, LoopConfig, LoopEnd, McpServerSpec, McpTools, ModelSpec, RepoPrompt, Session,
     TurnRecord, run_loop_observed, system_blocks,
 };
-use aegis_provider::{CacheTtl, ContentBlock, Message, ModelProvider, ProviderConfig, Role};
+use aegis_provider::{
+    CacheTtl, ContentBlock, Message, ModelProvider, ProviderConfig, ProviderError, Role,
+};
 use aegis_router::{BudgetCheck, Classification, Decision, Router, Signal, Spent};
 use aegis_sonar_batch::{Author, commit_tree};
 use tokio_util::sync::CancellationToken;

@@ -47,6 +47,9 @@ struct Scripted {
     /// Core's call past its script waits forever, as a call in flight
     /// when a worker dies (#662), instead of failing the test.
     hang_when_done: std::sync::atomic::AtomicBool,
+    /// Every call of Core and Expert is refused: the run's budget at the
+    /// model gateway is used up (#116).
+    budget_used_up: std::sync::atomic::AtomicBool,
     /// Run once, as Core gives its last scripted reply: what happens
     /// elsewhere while the job works (#678).
     on_last: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -60,6 +63,7 @@ impl Scripted {
             conflict: Mutex::new(VecDeque::new()),
             requests: Mutex::new(vec![]),
             hang_when_done: std::sync::atomic::AtomicBool::new(false),
+            budget_used_up: std::sync::atomic::AtomicBool::new(false),
             on_last: Mutex::new(None),
         }
     }
@@ -100,6 +104,13 @@ fn reply(content: Vec<ContentBlock>) -> Response {
 impl ModelProvider for Scripted {
     async fn send(&self, request: &Request) -> Result<Response, ProviderError> {
         self.requests.lock().unwrap().push(request.clone());
+        if request.model != "light"
+            && self
+                .budget_used_up
+                .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(ProviderError::BudgetExceeded);
+        }
         let system = request.system.concat();
         // A customer-jp repo's models are `jp.` profiles of the same tiers.
         let asked = serde_json::to_string(&request.messages).unwrap();
@@ -1645,6 +1656,21 @@ async fn a_contracts_budget_stops_the_job() {
     let report = run(&p, CancellationToken::new()).await;
     assert_eq!(report.outcome, Outcome::StoppedBudget);
     assert!(p.provider.requests_for("core").is_empty());
+}
+
+/// The gateway counts the same budget and may be the first to refuse (#116).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_budget_block_of_the_gateway_stops_the_job_without_a_retry() {
+    let scratch = repo_with_bug();
+    let model = Scripted::new(vec![], vec![]);
+    model
+        .budget_used_up
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let p = platform(governed(&scratch, WIDE), model);
+
+    let report = run(&p, CancellationToken::new()).await;
+    assert_eq!(report.outcome, Outcome::StoppedBudget);
+    assert_eq!(p.provider.requests_for("core").len(), 1);
 }
 
 /// More than the threshold, over a reminder that starts a new loop.

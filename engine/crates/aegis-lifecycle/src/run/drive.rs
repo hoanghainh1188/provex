@@ -513,6 +513,12 @@ where
         let hidden = hidden_in_tool_results(&self.state.session.messages()[seen..]);
         ledger.secrets_redacted(hidden).await?;
         match outcome.end {
+            LoopEnd::ProviderFailed(ProviderError::BudgetExceeded) => {
+                Ok(Next::End(Box::new(Ending::stop(
+                    Outcome::StoppedBudget,
+                    "the run's budget at the model gateway is used up",
+                ))))
+            }
             LoopEnd::ProviderFailed(e) => Ok(Next::End(Box::new(Ending::stop(
                 Outcome::StoppedSteps,
                 format!("model provider failed: {e}"),

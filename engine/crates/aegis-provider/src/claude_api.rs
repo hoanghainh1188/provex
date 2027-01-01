@@ -18,6 +18,10 @@ pub const DEFAULT_API_KEY_ENV: &str = "ANTHROPIC_API_KEY";
 /// Overloaded is a non-standard status the API uses under load.
 const STATUS_OVERLOADED: u16 = 529;
 
+/// LiteLLM's code for a used-up budget: in `error.type`, or since v1.116.0 on
+/// `/v1/messages` in `error.litellm_error_type` (ADR-M24 §2.2).
+const BUDGET_EXCEEDED: &str = "budget_exceeded";
+
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Non-streaming requests with large `max_tokens` can run for minutes.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(600);
@@ -63,6 +67,16 @@ impl ClaudeApi {
         Self::with_key(ApiKey::Fixed(key_header(api_key)?))
     }
 
+    /// For [`ModelGateway`](crate::ModelGateway) only: `origin` may be plain
+    /// HTTP. No proxy of the environment is used, which would read the key.
+    pub(crate) fn for_gateway(origin: String, virtual_key: &str) -> Result<Self, ProviderError> {
+        Ok(Self {
+            http: client(reqwest::Client::builder().no_proxy())?,
+            base_url: origin,
+            api_key: ApiKey::Fixed(key_header(virtual_key)?),
+        })
+    }
+
     /// The key is secret `name` of `secrets`, already loaded: each call
     /// takes its value then, so a rotated key is used from the next call.
     pub fn from_secret(secrets: &Secrets, name: &str) -> Result<Self, ProviderError> {
@@ -75,15 +89,8 @@ impl ClaudeApi {
     }
 
     fn with_key(api_key: ApiKey) -> Result<Self, ProviderError> {
-        // No redirects: reqwest does not strip `x-api-key` on cross-host redirects.
-        let http = reqwest::Client::builder()
-            .redirect(redirect::Policy::none())
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .build()
-            .map_err(|e| ProviderError::Config(format!("HTTP client: {e}")))?;
         Ok(Self {
-            http,
+            http: client(reqwest::Client::builder())?,
             base_url: DEFAULT_BASE_URL.to_owned(),
             api_key,
         })
@@ -188,6 +195,16 @@ impl ClaudeApi {
     }
 }
 
+fn client(builder: reqwest::ClientBuilder) -> Result<reqwest::Client, ProviderError> {
+    // No redirects: reqwest does not strip `x-api-key` on cross-host redirects.
+    builder
+        .redirect(redirect::Policy::none())
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .build()
+        .map_err(|e| ProviderError::Config(format!("HTTP client: {e}")))
+}
+
 fn send_error(error: reqwest::Error) -> ProviderError {
     if error.is_builder() {
         ProviderError::Config(error.without_url().to_string())
@@ -206,6 +223,14 @@ struct ErrorDetail {
     #[serde(rename = "type")]
     kind: String,
     message: String,
+    #[serde(default)]
+    litellm_error_type: Option<String>,
+}
+
+impl ErrorDetail {
+    fn is_budget_block(&self) -> bool {
+        self.kind == BUDGET_EXCEEDED || self.litellm_error_type.as_deref() == Some(BUDGET_EXCEEDED)
+    }
 }
 
 fn error_from(status: StatusCode, retry_after_s: Option<u64>, body: &str) -> ProviderError {
@@ -216,6 +241,11 @@ fn error_from(status: StatusCode, retry_after_s: Option<u64>, body: &str) -> Pro
         return ProviderError::Overloaded;
     }
     let (kind, message) = match serde_json::from_str::<ErrorEnvelope>(body) {
+        Ok(envelope)
+            if status == StatusCode::UNPROCESSABLE_ENTITY && envelope.error.is_budget_block() =>
+        {
+            return ProviderError::BudgetExceeded;
+        }
         Ok(envelope) => (envelope.error.kind, envelope.error.message),
         Err(_) => (
             "unknown".to_owned(),

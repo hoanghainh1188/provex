@@ -74,6 +74,7 @@ impl ProviderError {
             Self::PolicyViolation { .. } => "policy",
             Self::RateLimited { .. } => "rate_limited",
             Self::Overloaded => "overloaded",
+            Self::BudgetExceeded => "budget_exceeded",
             Self::Api { status, .. } if *status >= 500 => "api_5xx",
             Self::Api { .. } => "api_4xx",
             Self::Transport(_) => "transport",
