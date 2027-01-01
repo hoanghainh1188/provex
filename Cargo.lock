@@ -3608,6 +3608,7 @@ dependencies = [
 name = "provex-governed"
 version = "0.0.0"
 dependencies = [
+ "aegis-provider",
  "aegis-router",
  "aws-lc-rs",
  "base64 0.23.1",
@@ -3616,6 +3617,8 @@ dependencies = [
  "serde_json",
  "serde_json_canonicalizer",
  "thiserror 2.0.28",
+ "tokio",
+ "wiremock",
 ]
 
 [[package]]

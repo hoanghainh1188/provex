@@ -7,7 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
-| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -276,6 +276,32 @@ Nguyên tắc: bên nào áp dụng được thì áp dụng; không bên nào �
 | `egress_allowlist` | Mạng nội bộ của run: runner chỉ gắn đúng dịch vụ trong danh sách, và từ chối mục nó không áp dụng được (đã có) | Địa chỉ LiteLLM trong `start` không có trong danh sách: mã mới `egress_not_enforceable` |
 | `allowed_models`, budget | LiteLLM qua virtual key; engine kiểm thêm lần nữa | Không |
 | `planned_files`, `repo_path` | Gate của engine, rồi G5 tính lại từ diff | Thư mục không mở được riêng: `folder_not_enforceable` |
+
+**Engine gọi LiteLLM thế nào** (#116):
+
+- Ở `governed`, engine chỉ có một client: client của gateway, dựng từ `start` và contract. Nó không đọc
+  `[provider]`, biến môi trường hay provider key, nên không có cách chọn client gọi thẳng provider.
+- Client chỉ gọi model có tên đúng nguyên văn trong `allowed_models`. Model khác bị từ chối trước khi gửi.
+- Model của ba tier:
+
+  | Tier | Model |
+  | --- | --- |
+  | Core | `model_ref` trong fingerprint của contract |
+  | Light, Expert | Bảng tier trong image engine. Model không có trong `allowed_models` thì tier đó dùng `model_ref` |
+
+  Fingerprint có `model_ref` và digest của image, nên đổi model Core hay bảng tier đều ra fingerprint mới.
+  `allowed_models` không nằm trong fingerprint: hai contract cùng fingerprint mà khác danh sách này có thể
+  dùng model Light, Expert khác nhau. Model thật của mỗi tier vẫn suy ra được từ contract đã ký và digest
+  của image, nên contract không cần thêm trường.
+- HTTP không mã hoá chỉ được dùng cho đúng địa chỉ `model_gateway` trong `start`, và địa chỉ đó phải có
+  trong `egress_allowlist`. Client không đi theo redirect và không dùng proxy của môi trường, để virtual
+  key không tới nơi khác. `standalone` vẫn bắt buộc HTTPS ngoài loopback.
+- Hết budget là 422 kèm `budget_exceeded` ở `error.type` hoặc `error.litellm_error_type` (ADR-M24 mục 2.2).
+  Engine không thử lại, và job kết thúc với lý do hết budget. 429 và 529 được thử lại; engine tự chọn thời
+  gian chờ khi không có `retry-after` (429: 20 giây rồi 40 giây, vì giới hạn tính theo phút).
+- Text lỗi của LiteLLM có thể chứa virtual key, nên engine bỏ nó và chỉ giữ mã.
+- Engine không tự gửi label chi phí. Platform đã gắn label vào virtual key, và LiteLLM chép chúng vào mọi
+  lời gọi (ADR-M24 mục 2.2).
 
 Mã `egress_not_enforceable` được thêm vào lý do của `contract_rejected`. Vẫn là Run Event v1, vì chưa
 có bên nào đọc event này trong thực tế. `gate_step_finished` (D6) cũng vậy.

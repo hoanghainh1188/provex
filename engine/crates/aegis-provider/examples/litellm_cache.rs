@@ -323,6 +323,7 @@ fn error_row(error: &ProviderError) -> Value {
     let (class, status, kind, retry_after_s) = match error {
         ProviderError::RateLimited { retry_after_s } => ("RateLimited", None, None, *retry_after_s),
         ProviderError::Overloaded => ("Overloaded", None, None, None),
+        ProviderError::BudgetExceeded => ("BudgetExceeded", None, None, None),
         ProviderError::Api { status, kind, .. } => {
             ("Api", Some(*status), Some(kind.as_str()), None)
         }

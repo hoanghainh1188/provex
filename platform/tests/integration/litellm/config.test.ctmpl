@@ -19,6 +19,16 @@ model_list:
       output_cost_per_token: 0.000002
     model_info:
       provider_type: api
+  # The same stub in the Anthropic format: what the engine calls (#116).
+  - model_name: stub-claude
+    litellm_params:
+      model: anthropic/stub-claude
+      api_base: http://stub-model:8080
+      api_key: {{ .Data.data.api_key | toJSON }}
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000002
+    model_info:
+      provider_type: api
 {{- end }}
 {{- end }}
 {{- if in $providers "anthropic" }}

@@ -2,10 +2,12 @@
 //! envelope, checked before anything else happens.
 
 mod envelope;
+mod gateway;
 mod keys;
 mod limits;
 
 use aegis_router::JobLimits;
+pub use gateway::{GatewayError, model_gateway, tier_models};
 pub use keys::{KeysError, VerifyingKeys};
 /// Why a contract is refused: the codes of the `contract_rejected` Run Event.
 pub use provex_contract::ContractRejectedPayloadReason as RejectReason;

@@ -143,6 +143,7 @@ fn config() -> LoopConfig {
             max_attempts: 3,
             base_delay: Duration::from_secs(1),
             max_delay: Duration::from_secs(30),
+            rate_limit_delay: Duration::from_secs(20),
         },
         ..LoopConfig::default()
     }
@@ -261,6 +262,31 @@ async fn retries_retryable_errors_with_backoff() {
     assert_eq!(outcome.turns[0].attempts, 3);
     // 1s exponential backoff, then the server's 7s retry-after.
     assert!(started.elapsed() >= Duration::from_secs(8));
+}
+
+/// LiteLLM drops `retry-after` (#116), and a rate limit lasts up to a minute.
+#[tokio::test(start_paused = true)]
+async fn waits_out_a_rate_limit_that_names_no_wait() {
+    let limited = || {
+        Err(ProviderError::RateLimited {
+            retry_after_s: None,
+        })
+    };
+    let provider = FakeProvider::new(vec![limited(), limited(), done(0)]);
+    let started = tokio::time::Instant::now();
+    let outcome = run_loop(
+        &provider,
+        &FakeTools::new(),
+        &MaxModelCalls(10),
+        &model(),
+        session(),
+        &LoopConfig::default(),
+    )
+    .await;
+
+    assert!(matches!(outcome.end, LoopEnd::Finished { .. }));
+    assert_eq!(outcome.turns[0].attempts, 3);
+    assert_eq!(started.elapsed().as_secs(), 60);
 }
 
 #[tokio::test(start_paused = true)]

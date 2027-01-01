@@ -116,6 +116,9 @@ pub struct RetryPolicy {
     pub max_attempts: u32,
     pub base_delay: Duration,
     pub max_delay: Duration,
+    /// First wait after a rate limit that names none, which LiteLLM never
+    /// does (#116). It grows by itself with every attempt.
+    pub rate_limit_delay: Duration,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -135,6 +138,8 @@ impl Default for LoopConfig {
                 max_attempts: 3,
                 base_delay: Duration::from_secs(2),
                 max_delay: Duration::from_secs(60),
+                // 20 s and 40 s: a rate limit lasts up to a minute.
+                rate_limit_delay: Duration::from_secs(20),
             },
             collapse_threshold: 0.6,
             keep_recent_observations: 5,
@@ -421,6 +426,14 @@ fn retry_delay(error: &ProviderError, attempt: u32, policy: &RetryPolicy) -> Opt
             let requested = Duration::from_secs(*seconds);
             (requested <= policy.max_delay).then_some(requested)
         }
+        ProviderError::RateLimited {
+            retry_after_s: None,
+        } => Some(
+            policy
+                .rate_limit_delay
+                .saturating_mul(attempt)
+                .min(policy.max_delay),
+        ),
         _ => Some(
             policy
                 .base_delay

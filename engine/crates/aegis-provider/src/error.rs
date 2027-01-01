@@ -14,6 +14,10 @@ pub enum ProviderError {
     #[error("model overloaded")]
     Overloaded,
 
+    /// The run's budget at the model gateway is used up (ADR-M24 §2.2).
+    #[error("the model gateway refused the call: budget used up")]
+    BudgetExceeded,
+
     #[error("API error {status} ({kind}): {message}")]
     Api {
         status: u16,
@@ -71,6 +75,7 @@ mod tests {
             }
             .is_retryable()
         );
+        assert!(!ProviderError::BudgetExceeded.is_retryable());
         assert!(
             !ProviderError::PolicyViolation {
                 model: "x".into(),

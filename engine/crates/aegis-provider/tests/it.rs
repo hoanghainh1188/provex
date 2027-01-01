@@ -2,5 +2,6 @@
 //! instead of one per file. Each file below is a module.
 
 mod claude_api;
+mod gateway;
 mod live_api;
 mod local_provider;

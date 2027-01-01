@@ -27,7 +27,9 @@ use aegis_orchestrator::{
     INHERITED_ENV, LoopConfig, LoopEnd, McpServerSpec, McpTools, ModelSpec, RepoPrompt, Session,
     TurnRecord, run_loop_observed, system_blocks,
 };
-use aegis_provider::{CacheTtl, ContentBlock, Message, ModelProvider, ProviderConfig, Role};
+use aegis_provider::{
+    CacheTtl, ContentBlock, Message, ModelProvider, ProviderConfig, ProviderError, Role,
+};
 use aegis_router::{BudgetCheck, Classification, Decision, Router, Signal, Spent};
 use aegis_sonar_batch::{Author, commit_tree};
 use tokio_util::sync::CancellationToken;
@@ -163,6 +165,25 @@ impl Ending {
             diagnosis: None,
             plan: None,
         }
+    }
+
+    /// The end of a run that `error` broke off.
+    fn failed(error: &LifecycleError) -> Self {
+        match error {
+            LifecycleError::Provider(ProviderError::BudgetExceeded) => Self::budget_block(),
+            e => Self::stop(
+                Outcome::StoppedSteps,
+                format!("{}{e}", crate::PLATFORM_ERROR),
+            ),
+        }
+    }
+
+    /// The model gateway refuses every further call of the run (#116).
+    pub(crate) fn budget_block() -> Self {
+        Self::stop(
+            Outcome::StoppedBudget,
+            "the run's budget at the model gateway is used up",
+        )
     }
 
     pub(crate) fn stop(outcome: Outcome, reason: impl Into<String>) -> Self {
@@ -387,10 +408,7 @@ where
     let mut ending = match prepared {
         Ok(ending) => ending,
         // The ledger still gets an outcome, so the run is not left open.
-        Err(e) => Ending::stop(
-            Outcome::StoppedSteps,
-            format!("{}{e}", crate::PLATFORM_ERROR),
-        ),
+        Err(e) => Ending::failed(&e),
     };
     if ending.outcome == Outcome::StoppedSteps {
         ending.reason = deadline.explain(ending.reason);
@@ -518,6 +536,16 @@ pub fn job_dir(cfg: &RunConfig, issue_id: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Also where no agent loop runs, such as a diagnosis (#116).
+    #[test]
+    fn a_budget_block_is_no_platform_error() {
+        let blocked = Ending::failed(&ProviderError::BudgetExceeded.into());
+        assert_eq!(blocked.outcome, Outcome::StoppedBudget);
+        let other = Ending::failed(&ProviderError::Overloaded.into());
+        assert_eq!(other.outcome, Outcome::StoppedSteps);
+        assert!(other.reason.unwrap().starts_with(crate::PLATFORM_ERROR));
+    }
 
     /// #746: the ledger's summary keeps the files the answer gave for its
     /// reproduction test, which the gate copies onto the base.

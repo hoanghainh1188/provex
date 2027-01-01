@@ -39,6 +39,8 @@ const TEST_TIMEOUT_MS = 3 * 60 * 1000;
 const NODE_IMAGE =
   'node:24.21.0-alpine3.23@sha256:9ec4a2e289874ed0d722e1772ec2de45d2801541db8612f3638b26f128c69ac2';
 const MODEL = 'stub-model';
+// The same stub in the Anthropic format, as the engine calls it (#116).
+const CLAUDE_MODEL = 'stub-claude';
 // L01: the served name of the stub that stands in for vLLM (the field `model` of the vllm entry).
 const SELF_HOSTED = 'stub-vllm-model-v1';
 // stub-model.mjs: 1000 input tokens (200 of them cached) and 100 output tokens per call, at the
@@ -357,6 +359,7 @@ describe.skipIf(!enabled)(
         const models = await gateway.listModels();
         expect(models).toEqual([
           { model: MODEL, providerType: 'api' },
+          { model: CLAUDE_MODEL, providerType: 'api' },
           // L01: the vllm entry (ADR-M71 §2.3).
           { model: SELF_HOSTED, providerType: 'self_hosted' },
         ]);
@@ -516,6 +519,40 @@ describe.skipIf(!enabled)(
           gate: 'G4',
           agent: 'coder-openhands',
           model: MODEL,
+          provider_type: 'api',
+          input_tokens: '1000',
+          output_tokens: '100',
+          cached_input_tokens: '200',
+        });
+      });
+
+      it('a call of the engine on /v1/messages carries the labels, though it sends none (#116, R027)', async () => {
+        const s = await seed({ models: [CLAUDE_MODEL] });
+        const issued = await issue(s);
+        const response = await fetch(`${litellmUrl}/v1/messages`, {
+          method: 'POST',
+          // All the headers the engine sends (engine/crates/aegis-provider/src/claude_api.rs).
+          headers: {
+            'x-api-key': issued.key.key.reveal(),
+            'anthropic-version': '2023-06-01',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: CLAUDE_MODEL,
+            max_tokens: 10,
+            messages: [{ role: 'user', content: 'hi' }],
+          }),
+        });
+        expect(response.status).toBe(200);
+        // syncSpend finds the tenant, project, intent and run from the labels of the call alone.
+        const [row] = await syncUntil(s, s.runId, 1);
+        expect(row).toMatchObject({
+          project_id: s.projectId,
+          intent_id: s.intentId,
+          run_id: s.runId,
+          gate: 'G4',
+          agent: 'coder-openhands',
+          model: CLAUDE_MODEL,
           provider_type: 'api',
           input_tokens: '1000',
           output_tokens: '100',
