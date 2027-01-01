@@ -440,6 +440,11 @@ where
         self.evaluate_answer(ledger, &reply).await
     }
 
+    /// Cuts off the job's calls in flight.
+    fn interrupt(&self) -> CancellationToken {
+        deadline::interrupt(&self.job.platform.config, self.job.cancel)
+    }
+
     /// The budget check for a loop at `tier`: Expert's first call is
     /// estimated dearer, its cache cold.
     fn budget(&mut self, ledger: &IssueLedger<'_, S>, tier: Tier) -> BudgetCheck {
@@ -469,6 +474,7 @@ where
         let budget = self.budget(ledger, tier);
         let router = self.state.router;
         let check = JobCheck::new(budget, router, self.job.cancel.clone())
+            .with_interrupt(self.interrupt())
             .with_impact_checks(self.state.impact_checks);
         let check = match platform.config.contract_limits {
             Some(limits) => {
@@ -612,7 +618,13 @@ where
         }
         self.state.known_functions = current;
         self.state.impact_checks += 1;
-        match self.job.tools.impact(base).await {
+        let interrupt = self.interrupt();
+        let impact = interrupt.run_until_cancelled(self.job.tools.impact(base));
+        let Some(impact) = impact.await else {
+            // The next model turn finds the job stopped.
+            return Ok(());
+        };
+        match impact {
             None => {}
             Some(Ok(impact)) => {
                 ledger.impact_checked(impact.files(), None).await?;
@@ -776,14 +788,17 @@ where
             Decision::Continue | Decision::OpenPr | Decision::RemindTest { .. } => {}
         }
         if self.job.cancel.is_cancelled() {
-            return Ok(Some(Ending::stop(Outcome::StoppedSteps, "cancelled")));
+            return Ok(Some(Ending::cancelled()));
         }
         let platform = self.job.platform;
         let light = &platform.config.models.light;
         let gate_text = redact(&report.to_string());
         ledger.secrets_redacted(count(gate_text.count())).await?;
-        let (summary, response) =
-            light::summarize_gate(&platform.provider, light, &gate_text.text).await;
+        let interrupt = self.interrupt();
+        let summarize = light::summarize_gate(&platform.provider, light, &gate_text.text);
+        let Some((summary, response)) = interrupt.run_until_cancelled(summarize).await else {
+            return Ok(Some(Ending::cancelled()));
+        };
         if let Some(r) = &response {
             ledger.model_call(Tier::Light, &light.id, &r.usage).await?;
         }

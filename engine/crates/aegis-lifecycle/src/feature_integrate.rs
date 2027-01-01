@@ -812,6 +812,8 @@ struct ConflictStopCheck {
     max_calls: usize,
     loop_threshold: Option<u32>,
     cancel: CancellationToken,
+    /// Cuts off the call in flight.
+    interrupt: CancellationToken,
     prices: Arc<PriceTable>,
     regional: bool,
     spent_usd: f64,
@@ -844,6 +846,10 @@ impl StopCheck for ConflictStopCheck {
             return Some("budget exhausted during conflict resolution".into());
         }
         None
+    }
+
+    fn interrupted(&self) -> impl Future<Output = ()> + Send {
+        self.interrupt.cancelled()
     }
 }
 
@@ -1046,6 +1052,7 @@ where
         ),
         loop_threshold: cfg.contract_limits.map(|l| l.loop_threshold),
         cancel: cancel.clone(),
+        interrupt: crate::run::deadline::interrupt(cfg, cancel),
         prices: Arc::new(platform.prices.clone()),
         regional,
         spent_usd: ledger.record().cost_usd,
@@ -1316,6 +1323,7 @@ mod tests {
             max_calls: 10,
             loop_threshold,
             cancel: CancellationToken::new(),
+            interrupt: CancellationToken::new(),
             prices: Arc::new(prices.clone()),
             regional: false,
             spent_usd: 0.0,

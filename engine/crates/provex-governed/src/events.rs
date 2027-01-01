@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU64;
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aegis_ledger::{
@@ -14,7 +14,7 @@ use provex_contract::{
     AgentStoppedPayloadReason, ContractAcceptedPayload, ContractRejectedPayload, Count,
     EngineStartedPayload, EventSource, GateStepFinishedPayload, GateStepFinishedPayloadResult,
     LoopDetectedPayload, PositiveInt, RUN_EVENT_SCHEMA_VERSION, RunEvent, Sha256, StartRequest,
-    Timestamp, Usd, Uuid, parse_event, timestamp_at,
+    StopRequestReason, Timestamp, Usd, Uuid, parse_event, timestamp_at,
 };
 use serde::Serialize;
 
@@ -69,6 +69,8 @@ pub enum EventsError {
 #[derive(Debug)]
 pub struct RunEvents {
     ids: RunIds,
+    /// Why the job was cancelled.
+    stop: OnceLock<AgentStoppedPayloadReason>,
     inner: Mutex<Inner>,
 }
 
@@ -120,6 +122,7 @@ impl RunEvents {
         let so_far = queue.events().iter().fold(SoFar::default(), SoFar::and);
         Ok(Self {
             ids,
+            stop: OnceLock::new(),
             inner: Mutex::new(Inner {
                 queue,
                 so_far,
@@ -179,6 +182,27 @@ impl RunEvents {
         Ok(self.lock()?.so_far.over)
     }
 
+    /// What the last event says of a cancelled job. The first reason stays; without one it is
+    /// `kill`.
+    pub(crate) fn stopped_for(&self, reason: StopRequestReason) {
+        let _ = self.stop.set(match reason {
+            StopRequestReason::Kill => AgentStoppedPayloadReason::Kill,
+            StopRequestReason::Budget => AgentStoppedPayloadReason::Budget,
+            StopRequestReason::Duration => AgentStoppedPayloadReason::Duration,
+            StopRequestReason::Iterations => AgentStoppedPayloadReason::Iterations,
+            StopRequestReason::Loop => AgentStoppedPayloadReason::Loop,
+            StopRequestReason::InterceptorDenied => AgentStoppedPayloadReason::InterceptorDenied,
+        });
+    }
+
+    /// [`JobObserver::observe`], with the error as it is.
+    pub(crate) fn tell(&self, event: &JobEvent) -> Result<(), EventsError> {
+        let cancelled = self.stop.get().copied();
+        let mut inner = self.lock()?;
+        let said = inner.said(event, cancelled.unwrap_or(AgentStoppedPayloadReason::Kill))?;
+        inner.add(&self.ids, said)
+    }
+
     fn lock(&self) -> Result<MutexGuard<'_, Inner>, EventsError> {
         self.inner.lock().map_err(|_| EventsError::Broken)
     }
@@ -186,18 +210,19 @@ impl RunEvents {
 
 impl JobObserver for RunEvents {
     fn observe(&self, event: &JobEvent) -> Result<(), ObserverError> {
-        self.lock()
-            .and_then(|mut inner| {
-                let said = inner.said(event)?;
-                inner.add(&self.ids, said)
-            })
+        self.tell(event)
             .map_err(|error| ObserverError(error.to_string()))
     }
 }
 
 impl Inner {
-    /// The Run Events of `event`, none when the queue has it already.
-    fn said(&self, event: &JobEvent) -> Result<Vec<Said>, EventsError> {
+    /// The Run Events of `event`, none when the queue has it already. `cancelled`: why the job was
+    /// cancelled, if it was.
+    fn said(
+        &self,
+        event: &JobEvent,
+        cancelled: AgentStoppedPayloadReason,
+    ) -> Result<Vec<Said>, EventsError> {
         if self.so_far.over || self.so_far.accepted.is_none() {
             return Err(EventsError::OutOfOrder);
         }
@@ -212,7 +237,7 @@ impl Inner {
                 let attempt = positive(self.so_far.gate_runs + 1)?;
                 steps.iter().map(|step| gate_step(step, attempt)).collect()
             }
-            JobEvent::Ended { end, totals } => ending(*end, totals),
+            JobEvent::Ended { end, totals } => ending(*end, totals, cancelled),
         }
     }
 
@@ -330,7 +355,11 @@ fn gate_step(step: &GateStep, attempt: PositiveInt) -> Result<Said, EventsError>
     }))
 }
 
-fn ending(end: JobEnd, totals: &JobTotals) -> Result<Vec<Said>, EventsError> {
+fn ending(
+    end: JobEnd,
+    totals: &JobTotals,
+    cancelled: AgentStoppedPayloadReason,
+) -> Result<Vec<Said>, EventsError> {
     match end {
         JobEnd::Finished => Ok(vec![Said::AgentFinished(AgentFinishedPayload {
             changed_files: count(totals.changed_files),
@@ -347,7 +376,7 @@ fn ending(end: JobEnd, totals: &JobTotals) -> Result<Vec<Said>, EventsError> {
             }),
             stopped(AgentStoppedPayloadReason::Loop),
         ]),
-        JobEnd::Stopped(StopCause::Cancelled) => Ok(vec![stopped(AgentStoppedPayloadReason::Kill)]),
+        JobEnd::Stopped(StopCause::Cancelled) => Ok(vec![stopped(cancelled)]),
         JobEnd::Stopped(StopCause::Budget) => Ok(vec![stopped(AgentStoppedPayloadReason::Budget)]),
         JobEnd::Stopped(StopCause::Duration) => {
             Ok(vec![stopped(AgentStoppedPayloadReason::Duration)])

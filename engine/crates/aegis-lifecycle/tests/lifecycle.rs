@@ -37,6 +37,12 @@ use common::{
 
 /// Core and Expert follow scripts; Light answers by the job its system
 /// prompt names.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum LightHangs {
+    Always,
+    OnGate,
+}
+
 pub(crate) struct Scripted {
     pub(crate) core: Mutex<VecDeque<Vec<ContentBlock>>>,
     expert: Mutex<VecDeque<Vec<ContentBlock>>>,
@@ -52,6 +58,9 @@ pub(crate) struct Scripted {
     pub(crate) budget_used_up: std::sync::atomic::AtomicBool,
     /// Every call of Core and Expert fails: the model gateway is down (#117).
     pub(crate) down: std::sync::atomic::AtomicBool,
+    /// Light's calls never return (#115): all of them, or only the one that
+    /// sums up a failed gate.
+    pub(crate) light_hangs: Mutex<Option<LightHangs>>,
     /// Run once, as Core gives its last scripted reply: what happens
     /// elsewhere while the job works (#678).
     pub(crate) on_last: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -67,6 +76,7 @@ impl Scripted {
             hang_when_done: std::sync::atomic::AtomicBool::new(false),
             budget_used_up: std::sync::atomic::AtomicBool::new(false),
             down: std::sync::atomic::AtomicBool::new(false),
+            light_hangs: Mutex::new(None),
             on_last: Mutex::new(None),
         }
     }
@@ -124,6 +134,13 @@ impl ModelProvider for Scripted {
             });
         }
         let system = request.system.concat();
+        let light_hangs = *self.light_hangs.lock().unwrap();
+        if request.model == "light"
+            && light_hangs
+                .is_some_and(|when| when == LightHangs::Always || !system.contains("You triage"))
+        {
+            return std::future::pending().await;
+        }
         // A customer-jp repo's models are `jp.` profiles of the same tiers.
         let asked = serde_json::to_string(&request.messages).unwrap();
         let content = match request.model.trim_start_matches("jp.") {
@@ -1750,6 +1767,28 @@ async fn a_cancelled_governed_job_says_cancelled() {
     cancel.cancel();
     let report = run(&p, cancel).await;
     assert_eq!(report.reason.as_deref(), Some("cancelled"));
+}
+
+/// `standalone` is as before #115: a cancel takes effect before the next
+/// model call, and lets the one in flight end.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_contract_a_cancel_does_not_cut_off_the_call_in_flight() {
+    let scratch = repo_with_bug();
+    let model = Scripted::new(vec![], vec![]);
+    model
+        .hang_when_done
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let cancel = CancellationToken::new();
+    let kill = cancel.clone();
+    *model.on_last.lock().unwrap() = Some(Box::new(move || kill.cancel()));
+    let p = platform(config(&scratch, "http://127.0.0.1:1", 20), model);
+    let job = run(&p, cancel.clone());
+    assert!(
+        tokio::time::timeout(Duration::from_secs(5), job)
+            .await
+            .is_err()
+    );
+    assert!(cancel.is_cancelled(), "cancelled during Core's call");
 }
 
 #[tokio::test(flavor = "multi_thread")]

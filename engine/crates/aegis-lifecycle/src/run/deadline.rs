@@ -4,15 +4,45 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use aegis_ledger::StopCause;
+use aegis_ledger::{JobObserver, StopCause};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-/// Cancels a job when its time is up. A cancel works as a person's does: it
-/// stops a running gate, and otherwise takes effect before the next model
-/// call: the call in flight and the tool calls it asks for still end. A job
-/// resumed from its checkpoint gets the whole time again. Both are to be
-/// settled before the governed mode runs jobs (ADR-C04 D6).
+use crate::RunConfig;
+
+/// How long a stopped job under a Run Contract has to end by itself: its
+/// tool servers closed, their containers removed (ADR-C05 D8).
+const CLEANUP: Duration = Duration::from_secs(10);
+
+/// The token that cuts off a model call, a tool call or a tool server's
+/// start: `cancel` under a Run Contract (ADR-C04 D6). Any other job ends the
+/// call in flight first, so its token is never cancelled.
+pub(crate) fn interrupt(cfg: &RunConfig, cancel: &CancellationToken) -> CancellationToken {
+    if cfg.contract_limits.is_some() {
+        cancel.clone()
+    } else {
+        CancellationToken::new()
+    }
+}
+
+/// `job`, given up once `interrupt` was cancelled [`CLEANUP`] ago: `None`.
+/// Dropping it kills the processes it still has.
+pub(super) async fn bounded<T>(
+    interrupt: &CancellationToken,
+    job: impl Future<Output = T>,
+) -> Option<T> {
+    let overdue = async {
+        interrupt.cancelled().await;
+        tokio::time::sleep(CLEANUP).await;
+    };
+    tokio::select! {
+        biased;
+        ended = job => Some(ended),
+        () = overdue => None,
+    }
+}
+
+/// Cancels a job when its time is up, as a person's cancel does.
 pub(super) struct Deadline {
     cancel: CancellationToken,
     limit: Option<Duration>,
@@ -21,24 +51,46 @@ pub(super) struct Deadline {
 }
 
 impl Deadline {
-    /// Counts from now; without a `limit` only `outer` cancels the job.
-    pub(super) fn start(outer: &CancellationToken, limit: Option<Duration>) -> Self {
+    /// The job's time is up once `limit` passed, of which it already had
+    /// `used`; `observer` is told. Without a `limit` only `outer` cancels
+    /// the job. A job with no time left is cancelled on return.
+    pub(super) fn start(
+        outer: &CancellationToken,
+        limit: Option<Duration>,
+        used: Duration,
+        observer: Option<Arc<dyn JobObserver>>,
+    ) -> Self {
         let cancel = outer.child_token();
         let expired = Arc::new(AtomicBool::new(false));
-        let timer = limit.map(|limit| {
+        let expire = {
             let (cancel, expired) = (cancel.clone(), Arc::clone(&expired));
-            tokio::spawn(async move {
-                tokio::select! {
-                    // A job a person already cancelled did not run out of time.
-                    biased;
-                    () = cancel.cancelled() => {}
-                    () = tokio::time::sleep(limit) => {
-                        expired.store(true, Ordering::SeqCst);
-                        cancel.cancel();
-                    }
+            move || {
+                expired.store(true, Ordering::SeqCst);
+                if let Some(observer) = observer {
+                    observer.time_is_up();
                 }
-            })
-        });
+                cancel.cancel();
+            }
+        };
+        let timer = match limit.map(|limit| limit.saturating_sub(used)) {
+            // A job a person already cancelled did not run out of time.
+            _ if cancel.is_cancelled() => None,
+            None => None,
+            Some(Duration::ZERO) => {
+                expire();
+                None
+            }
+            Some(left) => {
+                let cancel = cancel.clone();
+                Some(tokio::spawn(async move {
+                    tokio::select! {
+                        biased;
+                        () = cancel.cancelled() => {}
+                        () = tokio::time::sleep(left) => expire(),
+                    }
+                }))
+            }
+        };
         Self {
             cancel,
             limit,
@@ -95,7 +147,8 @@ mod tests {
     #[tokio::test]
     async fn the_time_limit_cancels_the_job_and_says_so() {
         let outer = CancellationToken::new();
-        let deadline = Deadline::start(&outer, Some(Duration::from_millis(1)));
+        let deadline =
+            Deadline::start(&outer, Some(Duration::from_millis(1)), Duration::ZERO, None);
         deadline.token().cancelled().await;
         assert!(!outer.is_cancelled(), "other jobs go on");
         assert_eq!(deadline.cause(), Some(StopCause::Duration));
@@ -111,7 +164,7 @@ mod tests {
     async fn a_persons_cancel_is_not_the_time_limit() {
         for limit in [None, Some(Duration::from_secs(3600))] {
             let outer = CancellationToken::new();
-            let deadline = Deadline::start(&outer, limit);
+            let deadline = Deadline::start(&outer, limit, Duration::ZERO, None);
             assert!(!deadline.token().is_cancelled());
             assert_eq!(deadline.cause(), None);
             outer.cancel();
@@ -119,5 +172,28 @@ mod tests {
             assert!(deadline.token().is_cancelled());
             assert_eq!(deadline.explain(cancelled()), cancelled());
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_time_used_before_counts() {
+        let outer = CancellationToken::new();
+        let limit = Some(Duration::from_secs(60));
+        let deadline = Deadline::start(&outer, limit, Duration::from_secs(50), None);
+        let started = tokio::time::Instant::now();
+        deadline.token().cancelled().await;
+        assert_eq!(started.elapsed().as_secs(), 10);
+
+        let late = Deadline::start(&outer, limit, Duration::from_secs(61), None);
+        assert_eq!(late.cause(), Some(StopCause::Duration), "at once");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_job_that_does_not_end_after_its_stop_is_given_up() {
+        let stop = CancellationToken::new();
+        assert_eq!(bounded(&stop, async { 1 }).await, Some(1));
+        stop.cancel();
+        let slow = async { tokio::time::sleep(Duration::from_secs(9)).await };
+        assert_eq!(bounded(&stop, slow).await, Some(()));
+        assert_eq!(bounded(&stop, std::future::pending::<()>()).await, None);
     }
 }

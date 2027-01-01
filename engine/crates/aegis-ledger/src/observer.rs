@@ -88,4 +88,8 @@ pub struct ObserverError(pub String);
 /// async runtime, and goes on only once it returned.
 pub trait JobObserver: fmt::Debug + Send + Sync {
     fn observe(&self, event: &JobEvent) -> Result<(), ObserverError>;
+
+    /// The job's time is up: it stops, and its end follows. Called on the async runtime, so it
+    /// must not block.
+    fn time_is_up(&self) {}
 }

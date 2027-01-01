@@ -63,6 +63,8 @@ struct Kept<'a> {
     state: &'a DriveState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pod: Option<&'a str>,
+    /// When the job first started (#115), see [`first_start`].
+    started_at_ms: u64,
 }
 
 /// [`Kept`], read back.
@@ -182,6 +184,19 @@ pub(crate) struct Saving<'a> {
     pub issue: &'a IssueId,
     pub base: &'a str,
     pub start: &'a str,
+    /// When the job first started, in milliseconds since the Unix epoch.
+    pub started_at_ms: u64,
+}
+
+/// When the job of `issue` first started, as its checkpoint says: also one
+/// that [`load`] refuses, as the job that starts over is the same. `None`
+/// without one, or for one written before #115.
+pub(crate) async fn first_start<S: LedgerStore>(
+    store: &S,
+    issue: &IssueId,
+) -> Result<Option<u64>, LifecycleError> {
+    let checkpoint = store.checkpoint(issue).await?;
+    Ok(checkpoint.and_then(|c| c.state.get("started_at_ms")?.as_u64()))
 }
 
 /// Keeps `state` and the tree's changes as the job's checkpoint at its
@@ -197,6 +212,7 @@ pub(crate) async fn save<S: LedgerStore, E: ExecutionEnv>(
     let kept = Kept {
         state,
         pod: env.pod(),
+        started_at_ms: at.started_at_ms,
     };
     let state = match serde_json::to_value(&kept) {
         Ok(state) => state,
@@ -400,12 +416,15 @@ mod tests {
             let kept = Kept {
                 state: &state,
                 pod: Some("pod-7"),
+                started_at_ms: 42,
             };
             let with_pod = Checkpoint {
                 state: serde_json::to_value(&kept).unwrap(),
                 ..keep(start, CHECKPOINT_VERSION, 3)
             };
+            assert_eq!(first_start(&store, &issue).await.unwrap(), None);
             store.save_checkpoint(&issue, &with_pod).await.unwrap();
+            assert_eq!(first_start(&store, &issue).await.unwrap(), Some(42));
             let resume = load(&store, &issue, &a, 9).await.expect("resumable");
             assert_eq!(
                 (resume.state, resume.pod.as_deref()),

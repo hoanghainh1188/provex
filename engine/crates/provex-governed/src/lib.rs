@@ -1,6 +1,7 @@
 //! The way a job enters the engine in `governed` mode (ADR-C04): a Run Contract in a signed
 //! envelope, checked before anything else happens.
 
+mod control;
 mod envelope;
 mod event_queue;
 mod events;
@@ -10,6 +11,7 @@ mod limits;
 
 use aegis_router::JobLimits;
 use aws_lc_rs::digest::{SHA256, digest};
+pub use control::{Polled, Release, RunControl};
 pub use events::{EventsError, RunEvents, RunIds};
 pub use gateway::{GatewayError, model_gateway, tier_models};
 pub use keys::{KeysError, VerifyingKeys};
