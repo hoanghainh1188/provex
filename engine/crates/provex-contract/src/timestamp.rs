@@ -23,6 +23,30 @@ pub fn epoch_millis(timestamp: &Timestamp) -> Option<i64> {
     })
 }
 
+/// The inverse of [`epoch_millis`]: `None` outside the years 0000 to 9999.
+pub fn timestamp_at(epoch_ms: i64) -> Option<Timestamp> {
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    let (days, ms) = (epoch_ms.div_euclid(DAY_MS), epoch_ms.rem_euclid(DAY_MS));
+    // Every 400 years have the same number of days; the first guess is at most a year off.
+    let guess = 1970 + (days * 400).div_euclid(146_097);
+    let year = (guess - 1..=guess + 1)
+        .rev()
+        .find(|&y| days_since_epoch(y, 1, 1) <= days)?;
+    let month = (1..=12)
+        .rev()
+        .find(|&m| days_since_epoch(year, m, 1) <= days)?;
+    let day = days - days_since_epoch(year, month, 1) + 1;
+    let (second, minute, hour) = (ms / 1000, ms / 60_000, ms / 3_600_000);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{hour:02}:{:02}:{:02}.{:03}Z",
+        minute % 60,
+        second % 60,
+        ms % 1000
+    )
+    .parse()
+    .ok()
+}
+
 fn is_leap(year: i64) -> bool {
     year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
 }
@@ -69,6 +93,28 @@ mod tests {
         ] {
             assert_eq!(millis(text), Some(expected), "{text}");
         }
+    }
+
+    #[test]
+    fn an_instant_is_written_as_it_is_read() {
+        let day = 86_400_000;
+        let (first, last) = (-62_167_219_200_000, 253_402_300_799_999);
+        // Every 97th day, at another time of the day each.
+        for n in 0..=(last - first) / (97 * day) {
+            let ms = first + n * 97 * day + (n * 7_654_321) % day;
+            let text = timestamp_at(ms).expect("in range");
+            assert_eq!(epoch_millis(&text), Some(ms), "{}", text.as_str());
+        }
+        for (ms, text) in [
+            (first, "0000-01-01T00:00:00.000Z"),
+            (-1, "1969-12-31T23:59:59.999Z"),
+            (1_835_481_599_999, "2028-02-29T23:59:59.999Z"),
+            (last, "9999-12-31T23:59:59.999Z"),
+        ] {
+            assert_eq!(timestamp_at(ms).expect("in range").as_str(), text);
+        }
+        assert_eq!(timestamp_at(first - 1), None);
+        assert_eq!(timestamp_at(last + 1), None);
     }
 
     #[test]

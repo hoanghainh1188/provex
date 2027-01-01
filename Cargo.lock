@@ -181,12 +181,15 @@ dependencies = [
  "aws-sdk-s3",
  "base64 0.23.1",
  "futures",
+ "provex-contract",
+ "provex-governed",
  "rcgen",
  "regex",
  "reqwest",
  "roxmltree",
  "serde",
  "serde_json",
+ "serde_json_canonicalizer",
  "thiserror 2.0.28",
  "time",
  "tokio",
@@ -3608,6 +3611,7 @@ dependencies = [
 name = "provex-governed"
 version = "0.0.0"
 dependencies = [
+ "aegis-ledger",
  "aegis-provider",
  "aegis-router",
  "aws-lc-rs",

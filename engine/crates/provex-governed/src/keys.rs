@@ -5,6 +5,7 @@ use std::fmt;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use provex_contract::PublicKey;
 use serde::de::{Deserialize, Deserializer, Error as _, MapAccess, Visitor};
 
 const ED25519_PUBLIC_KEY_BYTES: usize = 32;
@@ -77,6 +78,17 @@ impl VerifyingKeys {
                 Ok((number, bytes))
             })
             .collect::<Result<_, _>>()
+            .map(Self)
+    }
+
+    /// The keys of a start request. Its parser already checked that each version is there once.
+    pub(crate) fn of_start(keys: &[PublicKey]) -> Option<Self> {
+        keys.iter()
+            .map(|k| {
+                let bytes = STANDARD.decode(k.key.as_str()).ok()?;
+                Some((u32::try_from(k.version.get()).ok()?, bytes))
+            })
+            .collect::<Option<_>>()
             .map(Self)
     }
 
