@@ -19,7 +19,7 @@ aegis-pr = { path = "../aegis-pr" }
 aegis-provider = { path = "../aegis-provider" }
 aegis-store = { path = "../aegis-store" }
 provex-governed = { path = "../provex-governed" }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal"] }
 tokio-util.workspace = true
 
 [features]
