@@ -21,7 +21,7 @@ export type StepImages = ReadonlyMap<string, StepImage>;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const IMAGE_NAME = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
 /** As `key` in contracts/schema/common.schema.json. */
-const CACHE_NAME = /^[a-z][a-z0-9-]{0,62}$/;
+const CACHE_NAME = /^[a-z][a-z0-9-]{1,62}$/;
 /** Absolute, plain names only: no `..`, no empty part, no trailing slash. */
 const FOLDER = /^(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9_.@+-]+)+$/;
 const RESERVED = /^\/(?:work|tmp|proc|sys|dev)(?:\/|$)/;

@@ -164,7 +164,7 @@ này. Tên khác thì bước là `refused`. Repo cần biến riêng cho test t
 
 - Thời gian tính từ lúc container chạy. Hết giờ thì runner kill container, đọc output, rồi xoá. Vì vậy
   endpoint `kill` mở thêm đúng một dạng tên, `sdlc-step-<run_id>-<n>`, ở cả client lẫn socket proxy.
-- Log của container dùng driver `local`, hai file, mỗi file 64 MiB, nên một bước in vô hạn không làm đầy đĩa.
+- Log của container dùng driver `local`, hai file, mỗi file 64 MB, nên một bước in vô hạn không làm đầy đĩa.
   Runner đọc log theo luồng và chỉ giữ phần cuối trong bộ nhớ.
 - Docker tự xoá file log cũ mà không báo. Nếu phần đọc được, tính cả phần phụ của từng dòng, đủ lớn để
   việc đó có thể đã xảy ra, runner cũng ghi là bị cắt. Ghi nhầm theo hướng này chỉ làm bước không pass.

@@ -313,9 +313,12 @@ export class DockerClient {
     name: string,
     spec: StepContainerSpec,
     context: StepContext,
+    timeoutMs: number,
   ): Promise<string> {
     assertSafeStepSpec(name, spec, context, this.#sandboxRuntime);
-    const res = await this.#expect('POST', '/containers/create', [201], spec, { name });
+    const query = { name };
+    const res = await this.request('POST', '/containers/create', spec, query, { timeoutMs });
+    this.#check(res, [201], 'POST');
     return (JSON.parse(res.body.toString('utf8')) as { Id: string }).Id;
   }
 

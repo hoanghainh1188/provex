@@ -40,6 +40,9 @@ describe('the steps of an engine run (stub Docker)', () => {
     stub.hang = false;
     stub.oomKilled = false;
     stub.onCall = undefined;
+    stub.slowRemovalMs = 0;
+    stub.silent = undefined;
+    stub.createDelayMs = 0;
     stub.images.add(RUST_IMAGE);
   });
 
@@ -187,6 +190,45 @@ describe('the steps of an engine run (stub Docker)', () => {
     },
   );
 
+  it('a stop during the normal removal of a step waits for it', async () => {
+    stub.slowRemovalMs = 100;
+    const steps = runner();
+    let stopping: Promise<void> | undefined;
+    stub.onCall = ({ method }) => {
+      if (method === 'DELETE') stopping ??= steps.stop();
+    };
+    await steps.run(request());
+    await expect(stopping).resolves.toBeUndefined();
+    expect(stub.containers.size).toBe(0);
+  });
+
+  it('removes a container that Docker creates after the client gave up', async () => {
+    const impatient = new DockerClient({ socketPath: stub.socketPath, timeoutMs: 5000 });
+    const steps = new StepRunner(impatient, s, stepRun, { createTimeoutMs: 50 });
+    stub.createDelayMs = 200;
+    expect(await steps.run(request())).toMatchObject({ ended: 'never_started' });
+    await until(() => stub.containers.size === 1);
+    await steps.stop();
+    expect(stub.containers.size).toBe(0);
+  });
+
+  it('rejects when nobody knows whether the command started', async () => {
+    const impatient = new DockerClient({ socketPath: stub.socketPath, timeoutMs: 100 });
+    stub.silent = /\/start$/;
+    await expect(new StepRunner(impatient, s, stepRun).run(request())).rejects.toMatchObject({
+      key: 'runner.docker.timeout',
+    });
+    expect(stub.containers.size).toBe(0);
+  });
+
+  it('reports why a step never started, as a code only', async () => {
+    const codes: string[] = [];
+    const steps = new StepRunner(docker, s, stepRun, { onFailure: (code) => codes.push(code) });
+    stub.failures.set(/^POST \/containers\/create$/, 500);
+    await steps.run(request());
+    expect(codes).toEqual(['runner.docker.api_error']);
+  });
+
   describe('clean-up (ADR-C05 D8)', () => {
     const state = `sdlc-ws-${RUN_ID}-state`;
     /** A run whose engine and runner died in the middle of a step. */
@@ -212,6 +254,15 @@ describe('the steps of an engine run (stub Docker)', () => {
         `DELETE /volumes/${stepRun.names.volume}`,
         `DELETE /volumes/${state}`,
       ]);
+    });
+
+    it('removes a temporary volume that lost its container, and no other volume', async () => {
+      const temporary = 'f'.repeat(64);
+      const other = 'e'.repeat(64);
+      stub.volumes.set(temporary, { ...stepRun.labels });
+      stub.volumes.set(other, { ...stepRun.labels, 'sdlc.run-id': OTHER_RUN });
+      await teardownSandbox(docker, RUN_ID);
+      expect([...stub.volumes.keys()]).toEqual([other]);
     });
 
     it('a runner that starts again finds a run of which only the state volume is left', async () => {

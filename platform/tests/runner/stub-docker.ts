@@ -56,6 +56,13 @@ export class StubDocker {
   oomKilled = false;
   /** #128: the `Api-Version` header of every answer; undefined: no header. */
   apiVersion: string | undefined = '1.57';
+  /** #128: containers whose first removal is slow: Docker answers a second one with 409. */
+  slowRemovalMs = 0;
+  /** #128: calls that never get an answer. */
+  silent: RegExp | undefined;
+  readonly #removing = new Set<string>();
+  /** #128: answers a create only after this time; the container appears then too. */
+  createDelayMs = 0;
   /** #128: called with every call, before its answer. */
   onCall: ((call: { method: string; path: string }) => void) | undefined;
   readonly #waiting = new Map<string, () => void>();
@@ -112,14 +119,27 @@ export class StubDocker {
         pattern.test(`${call.method} ${call.path}`),
       );
       if (failure) return send(res, failure[1], { message: 'echo of secret-value from request' });
+      if (this.silent?.test(`${call.method} ${call.path}`)) return;
       const waited = /^\/containers\/([^/]+)\/wait$/.exec(call.path)?.[1];
       const held = [...this.containers.values()].find((x) => x.id === waited || x.name === waited);
       if (this.hang && held?.running) {
         this.#waiting.set(held.id, () => send(res, 200, { StatusCode: 137 }));
         return;
       }
-      const [status, payload] = this.route(call);
-      send(res, status, payload);
+      const answer = () => {
+        const [status, payload] = this.route(call);
+        send(res, status, payload);
+      };
+      if (this.slowRemovalMs > 0 && call.method === 'DELETE') {
+        if (this.#removing.has(call.path)) return send(res, 409, {});
+        this.#removing.add(call.path);
+        setTimeout(() => {
+          this.#removing.delete(call.path);
+          answer();
+        }, this.slowRemovalMs);
+      } else if (this.createDelayMs > 0 && call.path === '/containers/create') {
+        setTimeout(answer, this.createDelayMs);
+      } else answer();
     });
   }
 

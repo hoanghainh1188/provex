@@ -1136,7 +1136,7 @@ Problems with a gate or an intent (refused commands, held intents, escalations):
 This deletes every intent, the evidence, the audit log and the secrets. Keep a backup first if the records must be kept (the audit log at least 2 years, handbook Ch.3).
 
 1. Stop and remove the containers and their volumes: `docker compose -f platform/deploy/docker-compose.yml --env-file platform/deploy/.env --profile core --profile observability --profile models --profile platform --profile sandbox --profile access --profile knowledge down -v`.
-2. Remove the per-run objects the runner may have left after a crash: containers, networks and volumes whose name starts with `sdlc-sandbox-`, `sdlc-step-`, `sdlc-run-` or `sdlc-ws-` (`docker ps -a`, `docker network ls`, `docker volume ls`).
+2. Remove the per-run objects the runner may have left after a crash: containers, networks and volumes whose name starts with `sdlc-sandbox-`, `sdlc-step-`, `sdlc-run-` or `sdlc-ws-` (`docker ps -a`, `docker network ls`, `docker volume ls`), and the volumes without a name that carry the runner's label (`docker volume ls --filter label=sdlc.managed-by`).
 3. Remove the images if you want the disk back (`docker image ls`).
 4. On GitHub: uninstall the GitHub App from the repositories, then delete the App and its private key.
 5. Revoke the model provider keys that were stored in OpenBao, at each provider.

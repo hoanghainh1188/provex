@@ -3,6 +3,7 @@
 import type { PollResponse } from '@provex/contracts';
 
 import {
+  fetchEnv,
   STATE_PATH,
   STEP_LOG_CONFIG,
   stateMount,
@@ -96,18 +97,12 @@ export function buildStepSpec(
   const fetch = request.kind === 'fetch';
   const state = run.names.stateVolume;
   const [program, ...args] = request.argv;
-  const registry = fetch ? settings.npmRegistry : undefined;
   return {
     Image: stepImageRef(run.engineImage, request.image, image.name),
     User: SANDBOX_USER,
     Env: [
       ...request.env.map(({ name, value }) => `${name}=${value}`),
-      ...(registry === undefined
-        ? []
-        : [
-            `NPM_CONFIG_REGISTRY=${registry}`,
-            `COREPACK_NPM_REGISTRY=${registry.replace(/\/$/, '')}`,
-          ]),
+      ...(fetch ? fetchEnv(settings.npmRegistry) : []),
     ],
     Labels: run.labels,
     // Always the whole tree: with only the folder mounted, a step could replace the folder with a

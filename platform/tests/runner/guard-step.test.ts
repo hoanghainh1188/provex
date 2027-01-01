@@ -55,7 +55,12 @@ const changed = (
   return raw as unknown as StepContainerSpec;
 };
 const check = (spec: StepContainerSpec, kind: StepRequest['kind'] = 'check', name = NAME) =>
-  assertSafeStepSpec(name, spec, { kind, engineImage: ENGINE_IMAGE, images: stepRun.images });
+  assertSafeStepSpec(name, spec, {
+    kind,
+    engineImage: ENGINE_IMAGE,
+    images: stepRun.images,
+    npmRegistry: s.npmRegistry,
+  });
 
 describe('a step container', () => {
   it('is as hardened as a sandbox, with limits of its own and no network', () => {
@@ -120,6 +125,29 @@ describe('a step container', () => {
       ['/home/aegis', false],
       ['/usr/local/cargo', false],
     ]);
+  });
+
+  it('the engine cannot choose the registry of a fetch, whether the runner has one or not', () => {
+    const fetch = { kind: 'fetch', tree: 'base' } as const;
+    for (const name of ['NPM_CONFIG_REGISTRY', 'COREPACK_NPM_REGISTRY']) {
+      const env = [{ name, value: 'http://evil.example/' }];
+      refusedWith('env', () => check(build({ ...fetch, env }), 'fetch'));
+      const none = { ...s, npmRegistry: undefined };
+      refusedWith('env', () =>
+        assertSafeStepSpec(NAME, buildStepSpec(stepRun, request({ ...fetch, env }), none), {
+          kind: 'fetch',
+          engineImage: ENGINE_IMAGE,
+          images: stepRun.images,
+          npmRegistry: undefined,
+        }),
+      );
+    }
+    refusedWith('env', () =>
+      check(
+        changed((r) => (r.Env[1] = 'NPM_CONFIG_REGISTRY=http://evil.example/'), fetch),
+        'fetch',
+      ),
+    );
   });
 
   it('mounts the whole tree for a folder of a monorepo', () => {
@@ -263,7 +291,12 @@ describe('a step container', () => {
   it('names exactly the configured runtime', () => {
     const gvisor = settings({ SDLC_RUNNER_SANDBOX_RUNTIME: 'runsc' });
     const spec = buildStepSpec(stepRun, request({ image: NODE, caches: [] }), gvisor);
-    const context = { kind: 'check', engineImage: ENGINE_IMAGE, images: stepRun.images } as const;
+    const context = {
+      kind: 'check',
+      engineImage: ENGINE_IMAGE,
+      images: stepRun.images,
+      npmRegistry: undefined,
+    } as const;
     expect(spec.HostConfig.Runtime).toBe('runsc');
     expect(() => assertSafeStepSpec(NAME, spec, context, 'runsc')).not.toThrow();
     refusedWith('runtime', () => assertSafeStepSpec(NAME, build(), context, 'runsc'));

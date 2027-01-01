@@ -75,7 +75,8 @@ describe.skipIf(!liveEnabled)('#128 live: the steps of an engine run', () => {
         [digest()]: {
           name: 'c05-step',
           caches: { deps: '/cache/deps', missing: '/cache/missing' },
-          writable: ['/home/step'],
+          // A cache inside a writable folder, as cargo's registry is.
+          writable: ['/home/step', '/cache'],
         },
       },
     };

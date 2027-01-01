@@ -43,13 +43,14 @@ describe('the label of the step images', () => {
     ['a name with a registry', label((_raw, rust) => (rust.name = 'evil.example/step-rust'))],
     ['a name with a tag', label((_raw, rust) => (rust.name = 'step-rust:1'))],
     ['a cache name with a path', label((_raw, rust) => (rust.caches = { '../change': '/c' }))],
+    ['a cache name of one letter', label((_raw, rust) => (rust.caches = { c: '/c' }))],
     ['a relative path', label((_raw, rust) => (rust.writable = ['home']))],
     ['a path with ..', label((_raw, rust) => (rust.writable = ['/home/../etc']))],
     ['the root folder', label((_raw, rust) => (rust.writable = ['/']))],
     ['a folder below /work', label((_raw, rust) => (rust.writable = ['/work/target']))],
     ['/tmp', label((_raw, rust) => (rust.writable = ['/tmp']))],
-    ['a cache below /proc', label((_raw, rust) => (rust.caches = { c: '/proc/x' }))],
-    ['the same path twice', label((_raw, rust) => (rust.caches = { c: '/home/aegis' }))],
+    ['a cache below /proc', label((_raw, rust) => (rust.caches = { npm: '/proc/x' }))],
+    ['the same path twice', label((_raw, rust) => (rust.caches = { npm: '/home/aegis' }))],
     ['a label larger than 64 KiB', JSON.stringify(LABEL_VALUE) + ' '.repeat(65_536)],
   ])('refuses %s', (_name, value) => {
     expect(() => parseStepImages(value)).toThrow(RunnerError);

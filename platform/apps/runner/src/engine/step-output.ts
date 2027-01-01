@@ -1,7 +1,7 @@
 // The output of a step container (issue #128, ADR-C05 D2): stdout and stderr in the order Docker wrote
 // them, at most 4,194,304 characters. Longer output keeps its **end**, where test runners print
 // their summary, and is marked. The log is read as a stream: only the end is held in memory.
-import { STEP_LOG_FILE_MIB } from '../docker/guard-step.js';
+import { STEP_LOG_FILE_BYTES } from '../docker/guard-step.js';
 
 /** `output` in contracts/schema/engine-api.v1.schema.json. */
 export const MAX_STEP_OUTPUT_CHARS = 4_194_304;
@@ -34,7 +34,7 @@ export class StepOutput {
     // A character of UTF-8 has at most four bytes.
     this.#maxBytes = this.#maxChars * 4;
     this.#block = Buffer.alloc(Math.min(BLOCK_BYTES, this.#maxBytes));
-    this.#logFileBytes = options.logFileBytes ?? STEP_LOG_FILE_MIB * 1024 * 1024;
+    this.#logFileBytes = options.logFileBytes ?? STEP_LOG_FILE_BYTES;
   }
 
   get heldBytes(): number {

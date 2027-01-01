@@ -15,7 +15,7 @@ import {
 
 import type { DockerClient, ImageInfo } from '../docker/client.js';
 import { assertSafeNetworkConnect } from '../docker/guard.js';
-import { teardownSteps } from '../engine/teardown.js';
+import { teardownSteps, teardownTemporaryVolumes } from '../engine/teardown.js';
 import { RunnerError } from '../errors.js';
 import { LABELS, runLabels, runNames, type RunNames } from '../names.js';
 import type { RunnerSettings } from '../settings.js';
@@ -277,6 +277,7 @@ export async function teardownSandbox(
   const removedNetwork = await attempt(() => docker.networkRemove(names.network));
   const volume = await attempt(() => docker.volumeRemove(names.volume));
   await attempt(() => docker.volumeRemove(names.stateVolume));
+  await attempt(() => teardownTemporaryVolumes(docker, runId));
   if (firstError !== undefined) throw firstError;
   return { container, network: removedNetwork, volume, durationMs: Date.now() - started };
 }

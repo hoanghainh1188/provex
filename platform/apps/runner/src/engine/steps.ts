@@ -17,6 +17,12 @@ const KILL_WAIT_MS = 10_000;
 /** The runner's own timer ends a step; Docker's answer may come a little later. */
 const WAIT_SLACK_MS = 60_000;
 
+/** Creating a container fills its temporary volumes from the image: toolchains, so slow. */
+const CREATE_TIMEOUT_MS = 120_000;
+/** How long another removal of the same container may take. */
+const REMOVAL_WAIT_MS = 10_000;
+const REMOVAL_POLL_MS = 200;
+
 type Ended = StepResult['ended'];
 
 /** Creates the second volume of an engine run: trees, caches and the event queue (ADR-C05 D2). */
@@ -36,6 +42,18 @@ function isRefusal(error: unknown): boolean {
   return error instanceof RunnerError && error.key === 'runner.docker.spec_refused';
 }
 
+/** Docker gave no answer: nobody knows whether it did, or still will do, what was asked. */
+function isUnanswered(error: unknown): boolean {
+  return (
+    error instanceof RunnerError &&
+    (error.key === 'runner.docker.timeout' || error.key === 'runner.docker.unreachable')
+  );
+}
+
+function isConflict(error: unknown): boolean {
+  return error instanceof RunnerError && error.key === 'runner.docker.conflict';
+}
+
 /** Resolves to `undefined` when `work` takes longer than `ms`. */
 async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: NodeJS.Timeout | undefined;
@@ -49,18 +67,27 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
   }
 }
 
+export interface StepRunnerOptions {
+  /** Gets the message key of a failure behind `refused` or `never_started`: a code, for the log. */
+  readonly onFailure?: (code: string) => void;
+  readonly createTimeoutMs?: number;
+}
+
 export class StepRunner {
   #stopped = false;
   #busy = false;
   /** The step whose container may exist: from just before its creation to its removal. */
   #current: { readonly name: string; readonly done: Promise<unknown> } | undefined;
-  /** A container that could not be removed. No other step starts before it is gone. */
-  #leftover: string | undefined;
+  /** Containers that could not be removed. No other step starts before they are gone. */
+  readonly #leftovers = new Set<string>();
+  /** Containers Docker did not confirm, so they may still appear. They never run: no start. */
+  readonly #unconfirmed = new Set<string>();
 
   constructor(
     private readonly docker: DockerClient,
     private readonly settings: RunnerSettings,
     private readonly stepRun: StepRun,
+    private readonly options: StepRunnerOptions = {},
   ) {}
 
   /**
@@ -90,33 +117,42 @@ export class StepRunner {
     this.#stopped = true;
     const current = this.#current;
     if (current !== undefined) {
-      await this.docker.containerRemove(current.name);
+      await this.#remove(current.name);
       await current.done.catch(() => undefined);
     }
-    await this.#removeLeftover();
+    await this.#removeLeftovers();
   }
 
   async #run(request: StepRequest): Promise<StepResult> {
     const name = stepName(this.stepRun.names.runId, request.step_id);
-    const context = { ...this.stepRun, kind: request.kind };
+    const context = {
+      ...this.stepRun,
+      kind: request.kind,
+      npmRegistry: this.settings.npmRegistry,
+    };
     let spec;
     try {
       spec = buildStepSpec(this.stepRun, request, this.settings);
       // The client checks again; here a refused step costs no image pull and no clean-up.
       assertSafeStepSpec(name, spec, context, this.settings.sandboxRuntime);
     } catch (error) {
-      if (isRefusal(error)) return result(request, 'refused');
+      if (isRefusal(error)) return this.#failed(request, 'refused', error);
       throw error;
     }
     try {
-      await this.#removeLeftover();
+      await this.#removeLeftovers();
       await ensureImage(this.docker, spec.Image);
-    } catch {
-      return result(request, 'never_started');
+    } catch (error) {
+      return this.#failed(request, 'never_started', error);
     }
     if (this.#stopped) return result(request, 'cancelled');
     const done = this.#inContainer(request, name, () =>
-      this.docker.stepContainerCreate(name, spec, context),
+      this.docker.stepContainerCreate(
+        name,
+        spec,
+        context,
+        this.options.createTimeoutMs ?? CREATE_TIMEOUT_MS,
+      ),
     );
     this.#current = { name, done };
     try {
@@ -134,18 +170,25 @@ export class StepRunner {
     try {
       try {
         await create();
-        // A stop that came during the creation found nothing to remove.
-        if (this.#stopped) return result(request, 'cancelled');
+      } catch (error) {
+        if (isUnanswered(error)) this.#unconfirmed.add(name);
+        return this.#failed(request, 'never_started', error);
+      }
+      // A stop that came during the creation found nothing to remove.
+      if (this.#stopped) return result(request, 'cancelled');
+      try {
         await this.docker.containerStart(name);
-      } catch {
-        return result(request, 'never_started');
+      } catch (error) {
+        // Without an answer the command may have run.
+        if (isUnanswered(error)) throw error;
+        return this.#failed(request, 'never_started', error);
       }
       return await this.#finish(request, name);
     } finally {
-      this.#leftover = name;
+      this.#leftovers.add(name);
       // The result stands. The container is tried again before the next step, and by the clean-up
       // of the run, which reports it.
-      await this.#removeLeftover().catch(() => undefined);
+      await this.#removeLeftovers().catch(() => undefined);
     }
   }
 
@@ -177,10 +220,34 @@ export class StepRunner {
     };
   }
 
-  async #removeLeftover(): Promise<void> {
-    if (this.#leftover === undefined) return;
-    await this.docker.containerRemove(this.#leftover);
-    this.#leftover = undefined;
+  #failed(request: StepRequest, ended: Ended, error: unknown): StepResult {
+    this.options.onFailure?.(error instanceof RunnerError ? error.key : 'internal_error');
+    return result(request, ended);
+  }
+
+  async #removeLeftovers(): Promise<void> {
+    for (const name of this.#leftovers) {
+      await this.#remove(name);
+      this.#leftovers.delete(name);
+    }
+    // Not there yet is no proof that it will not come: checked again each time, and by the
+    // clean-up of the run.
+    for (const name of this.#unconfirmed) {
+      if (await this.#remove(name)) this.#unconfirmed.delete(name);
+    }
+  }
+
+  /** Removes a container; when Docker already removes it (409), waits for that to end. */
+  async #remove(name: string): Promise<boolean> {
+    const deadline = Date.now() + REMOVAL_WAIT_MS;
+    for (;;) {
+      try {
+        return await this.docker.containerRemove(name);
+      } catch (error) {
+        if (!isConflict(error) || Date.now() > deadline) throw error;
+        await new Promise((resolve) => setTimeout(resolve, REMOVAL_POLL_MS));
+      }
+    }
   }
 }
 

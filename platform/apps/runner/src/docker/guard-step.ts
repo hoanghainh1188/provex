@@ -47,12 +47,22 @@ export const STEP_ENV_ALLOWLIST = [
   'UV_OFFLINE',
 ] as const;
 /** The runner adds these to a `fetch`: the package proxy. The engine cannot ask for them. */
-export const FETCH_ENV = ['NPM_CONFIG_REGISTRY', 'COREPACK_NPM_REGISTRY'] as const;
+export function fetchEnv(npmRegistry: string | undefined): readonly string[] {
+  if (npmRegistry === undefined) return [];
+  return [
+    `NPM_CONFIG_REGISTRY=${npmRegistry}`,
+    `COREPACK_NPM_REGISTRY=${npmRegistry.replace(/\/$/, '')}`,
+  ];
+}
 
-/** The log of a step: at most two files, so a step that prints without end cannot fill the disk. */
-export const STEP_LOG_FILE_MIB = 64;
+/**
+ * The log of a step: at most two files, so a step that prints without end cannot fill the disk.
+ * Docker reads `64m` as 64,000,000 bytes.
+ */
+const STEP_LOG_FILE_MB = 64;
+export const STEP_LOG_FILE_BYTES = STEP_LOG_FILE_MB * 1_000_000;
 export const STEP_LOG_CONFIG = {
-  'max-size': `${String(STEP_LOG_FILE_MIB)}m`,
+  'max-size': `${String(STEP_LOG_FILE_MB)}m`,
   'max-file': '2',
   compress: 'false',
 } as const;
@@ -97,6 +107,8 @@ export interface StepContext {
   readonly engineImage: string;
   /** From the label of that engine image. */
   readonly images: StepImages;
+  /** The package proxy a `fetch` is given (`SDLC_RUNNER_NPM_REGISTRY`). */
+  readonly npmRegistry: string | undefined;
 }
 
 const STEP_TOP_KEYS = new Set([...TOP_KEYS, 'Entrypoint', 'Cmd']);
@@ -161,12 +173,15 @@ function checkLockedDown(
   return host;
 }
 
-function checkEnv(env: unknown, allowed: readonly string[]): void {
-  if (!Array.isArray(env)) refuse('env');
+/** `exact`: entries that are allowed only with this value. */
+function checkEnv(env: unknown, allowed: readonly string[], exact: readonly string[] = []): void {
+  if (!Array.isArray(env)) return refuse('env');
   const names = (env as readonly unknown[]).map((entry) =>
     typeof entry === 'string' && entry.includes('=') ? entry.slice(0, entry.indexOf('=')) : '',
   );
-  if (names.some((name) => !allowed.includes(name))) refuse('env');
+  if (env.some((entry, i) => !allowed.includes(names[i]!) && !exact.includes(entry as string))) {
+    refuse('env');
+  }
   if (new Set(names).size !== names.length) refuse('env');
 }
 
@@ -285,7 +300,8 @@ export function assertSafeStepSpec(
   if (host.NetworkMode !== (context.kind === 'fetch' ? names.network : 'none')) refuse('network');
   checkEnv(
     raw.Env,
-    context.kind === 'fetch' ? [...STEP_ENV_ALLOWLIST, ...FETCH_ENV] : STEP_ENV_ALLOWLIST,
+    STEP_ENV_ALLOWLIST,
+    context.kind === 'fetch' ? fetchEnv(context.npmRegistry) : [],
   );
   if (!sameObject(host.LogConfig, { Type: 'local', Config: STEP_LOG_CONFIG })) {
     refuse('log_config');
