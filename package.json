@@ -134,6 +134,7 @@
     "@provex/api-schemas": "workspace:*",
     "@provex/cli": "workspace:*",
     "@provex/config": "workspace:*",
+    "@provex/contracts": "workspace:*",
     "@provex/eval": "workspace:*",
     "@provex/messages": "workspace:*",
     "@provex/platform-contracts": "workspace:*",

@@ -20,6 +20,8 @@ RUN apt-get update \
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json tsconfig.json .npmrc ./
 COPY platform/apps platform/apps
 COPY platform/packages platform/packages
+# The contract between the platform and the engine: core signs and parses with it (ADR-C06).
+COPY contracts contracts
 COPY platform/eval platform/eval
 # Shared AuthZ denylist package (H07, ADR-M105); required workspace member for frozen install.
 COPY platform/deploy/docker-authz platform/deploy/docker-authz

@@ -196,11 +196,12 @@ describe('security scans', () => {
 });
 
 describe('a pull request that only changes contracts/', () => {
-  it('starts neither ts nor the Rust jobs, only the short ones', () => {
+  // The platform signs and parses contracts with this package (#113), so its checks must run.
+  it('starts ts and the short job, not the Rust jobs', () => {
     const areas = Object.entries(filters)
       .filter(([, globs]) => globs.some((glob) => glob.startsWith('contracts/')))
       .map(([name]) => name);
-    expect(areas).toEqual(['contracts']);
+    expect(areas).toEqual(['contracts', 'ts']);
   });
 
   it('still gets every check of the contracts, in the job parity', () => {
@@ -210,24 +211,5 @@ describe('a pull request that only changes contracts/', () => {
     expect(runs).toContain(
       'cargo test --locked -p provex-contract -p provex-contract-codegen -p provex-governed',
     );
-  });
-
-  it('no platform package or file uses the contracts yet; when one does, ts must run again', () => {
-    const glob = (pattern: string) =>
-      fs.globSync(pattern, { cwd: root, exclude: ['**/node_modules/**', '**/dist/**'] });
-    const manifests = [...glob('platform/**/package.json'), 'package.json'];
-    expect(manifests.length).toBeGreaterThan(10);
-    for (const file of manifests) expect(read(file), file).not.toContain('"@provex/contracts":');
-
-    // By path too: 'contracts/…' from the root, or a relative path that ends up there.
-    const self = 'platform/tests/workspace/workflow-rules.test.ts';
-    const sources = glob('platform/**/*.{ts,tsx,mjs}').filter((file) => file !== self);
-    expect(sources.length).toBeGreaterThan(100);
-    const users = sources.filter((file) =>
-      [...read(file).matchAll(/['"`]((?:\.\.?\/)*)contracts\//g)].some(
-        ([, up]) => !up || path.join(path.dirname(file), up, 'contracts') === 'contracts',
-      ),
-    );
-    expect(users).toEqual([]);
   });
 });

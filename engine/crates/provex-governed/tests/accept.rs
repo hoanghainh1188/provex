@@ -145,6 +145,52 @@ fn the_shared_envelope_holds_once_it_is_signed() {
     assert_eq!(reason(&signer, &signed, NOW_MS), None);
 }
 
+/// The file is built and signed by the control plane's own code:
+/// `platform/tests/run-contract/engine-contract.test.ts` fails when it would write other bytes.
+#[test]
+fn the_engine_accepts_what_the_control_plane_signs() {
+    let read = |name: &str| {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        fs::read(root.join("../../../contracts/fixtures/signed").join(name)).expect("fixture")
+    };
+    let keys = VerifyingKeys::from_json(&read("keys.json")).expect("keys");
+    let envelope = read("envelope.json");
+    accept(&envelope, &keys, NOW_MS).unwrap_or_else(|reason| panic!("refused: {reason}"));
+
+    // Every byte of the contract counts. The letter case keeps the JSON readable, so the answer
+    // comes from the signature and not from the parser.
+    let start = b"{\"contract\":".len();
+    let end = envelope
+        .windows(b",\"signature\":".len())
+        .position(|part| part == b",\"signature\":")
+        .expect("signature");
+    let letters: Vec<usize> = (start..end)
+        .filter(|&at| envelope[at].is_ascii_alphabetic())
+        .collect();
+    assert!(letters.len() > 500, "{}", letters.len());
+    for at in letters {
+        // Not a string: `Null` is no JSON.
+        if word_at(&envelope, at) == b"null" {
+            continue;
+        }
+        let mut changed = envelope.clone();
+        changed[at] ^= 0x20;
+        let refused = accept(&changed, &keys, NOW_MS).err();
+        assert_eq!(refused, Some(RejectReason::BadSignature), "byte {at}");
+    }
+}
+
+/// The letters around `at`.
+fn word_at(text: &[u8], at: usize) -> &[u8] {
+    let is_end = |byte: &u8| !byte.is_ascii_alphabetic();
+    let start = text[..at].iter().rposition(is_end).map_or(0, |i| i + 1);
+    let end = text[at..]
+        .iter()
+        .position(is_end)
+        .map_or(text.len(), |i| at + i);
+    &text[start..end]
+}
+
 /// Only the exact bytes that were signed count: another spelling of the same contract is refused.
 #[test]
 fn the_signature_covers_the_bytes_of_the_file() {

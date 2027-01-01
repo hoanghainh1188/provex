@@ -1,8 +1,8 @@
 // Run Contracts (design/D-03 section 8, D-05 section 6.4, D-08 C02, ADR-M22). A contract is
 // stored once, together with its run, and never changed (SELECT and INSERT only).
-import type { RunContract } from '@provex/platform-contracts';
 import { sql, type Kysely } from 'kysely';
 
+import type { AnyRunContract } from '../../run-contract/canonical.js';
 import { RunContractError } from '../../run-contract/errors.js';
 import type { Database, Run, RunContractRow } from '../schema.js';
 import { isUuid } from '../tenant-id.js';
@@ -13,7 +13,7 @@ import { latestPlan } from './plans.js';
 import { RunEventRepository } from './run-events.js';
 
 export interface StoreRunContract {
-  readonly contract: RunContract;
+  readonly contract: AnyRunContract;
   readonly contractSha256: string;
   readonly signature: string;
   readonly keyVersion: number;
@@ -35,6 +35,7 @@ export class RunContractRepository extends TenantRepository {
    */
   async store(input: StoreRunContract): Promise<StoredRunContract> {
     const { contract } = input;
+    const agent = contract.schema_version === 6 ? contract.agent : contract;
     return this.run(
       this.transactional(async (db) => {
         await lockIntent(db, contract.intent_id);
@@ -54,8 +55,8 @@ export class RunContractRepository extends TenantRepository {
             intent_id: contract.intent_id,
             plan_id: contract.plan_id,
             attempt,
-            agent_id: contract.agent_id,
-            agent_version: contract.agent_version,
+            agent_id: agent.agent_id,
+            agent_version: agent.agent_version,
             branch: contract.branch,
             base_sha: contract.base_sha,
             triggered_by: input.triggeredBy,

@@ -5,9 +5,12 @@
 //
 // Key rotation: the signature names its key version (`vault:v<N>:`) and is checked with that
 // version's public key, so contracts signed before a rotation still verify until they expire.
+//
+// Schemas 3 to 5 are for OpenHands and OpenCode, schema 6 for the ProvEx Engine (ADR-C06 D2). The
+// first checks of schema 6 are in `engine-envelope.ts`; those with the database are the same.
 import {
+  isToolPermission,
   parseRunContractEnvelope,
-  type RunContract,
   type ToolGrant,
   type RunContractRejectReason,
   type RunContractVerifier,
@@ -16,10 +19,21 @@ import type { MessageKey } from '@provex/messages';
 
 import type { PlatformDatabase } from '../db/platform-database.js';
 import type { Run } from '../db/schema.js';
-import { parseTenantId } from '../db/tenant-id.js';
+import { isUuid, parseTenantId } from '../db/tenant-id.js';
 import type { TenantScope } from '../db/tenant-scope.js';
 import { loadEffectiveConfig } from '../registry/effective-config.js';
-import { runContractBytes, runContractSha256 } from './canonical.js';
+import {
+  runContractBytes,
+  runContractSha256,
+  type AnyRunContract,
+  type EngineRunContract,
+} from './canonical.js';
+import {
+  needsEngineReader,
+  readEngineEnvelope,
+  type RefusedEnvelope,
+  type SignedContract,
+} from './engine-envelope.js';
 
 export interface VerifyDeps {
   readonly verifier: RunContractVerifier;
@@ -29,12 +43,22 @@ export interface VerifyDeps {
    * refused (`tool_not_enforceable`) until the runner wires the gateway (X04 PR 2).
    */
   readonly toolGrantsEnforceable?: (grants: readonly ToolGrant[]) => boolean;
+  /**
+   * ADR-C06 D4: true when the gateway applies exactly this chain of a contract v6. Default: no
+   * runner can (`interceptor_not_enforceable`).
+   */
+  readonly interceptorsEnforceable?: (chain: EngineRunContract['interceptors']) => boolean;
+  /**
+   * ADR-C06 D4: true when the platform writes nothing of this run to the Git host. Only such a run
+   * may have an empty interceptor chain. Default: false. Nothing sets it before #125.
+   */
+  readonly shadowRun?: boolean;
   /** Default: `new Date()`. */
   readonly now?: () => Date;
 }
 
 export type RunContractVerification =
-  | { readonly ok: true; readonly contract: RunContract; readonly run: Run }
+  | { readonly ok: true; readonly contract: AnyRunContract; readonly run: Run }
   | {
       readonly ok: false;
       readonly reason: RunContractRejectReason;
@@ -53,19 +77,18 @@ export async function verifyRunContract(
   envelope: unknown,
   deps: VerifyDeps,
 ): Promise<RunContractVerification> {
-  const parsed = parseRunContractEnvelope(envelope);
-  if (!parsed) return { ok: false, reason: 'malformed' };
-  const { contract, signature, keyVersion } = parsed;
-
-  if (!(await deps.verifier.verify(runContractBytes(contract), signature))) {
-    return { ok: false, reason: 'bad_signature' };
-  }
+  const read = needsEngineReader(envelope)
+    ? await readEngineEnvelope(envelope, deps.verifier)
+    : await readEnvelope(envelope, deps.verifier);
+  if (!read.ok) return refuseEarly(db, read.reason, read.signed);
+  const { contract, signature, keyVersion } = read;
 
   const scope = db.forTenant(parseTenantId(contract.tenant_id));
   const stored = await scope.runContracts.getByRunId(contract.run_id);
   if (!stored) return { ok: false, reason: 'unknown_contract' };
 
-  const reject = (reason: RunContractRejectReason) => recordRejection(scope, contract, reason);
+  const reject = (reason: RunContractRejectReason) =>
+    recordRejection(scope, contract.run_id, reason);
   if (
     stored.contract_sha256 !== runContractSha256(contract) ||
     stored.signature !== signature ||
@@ -86,14 +109,25 @@ export async function verifyRunContract(
   if (run?.status !== 'queued') return reject('run_not_startable');
 
   // The runner never opens more than the contract asks for, and never less (ADR-M69 §2.6).
-  const grants = contract.tool_grants ?? [];
-  if (grants.length > 0 && !(deps.toolGrantsEnforceable?.(grants) ?? false)) {
+  const grants: AnyGrants = contract.tool_grants ?? [];
+  if (
+    grants.length > 0 &&
+    !(isKnownGrants(grants) && (deps.toolGrantsEnforceable?.(grants) ?? false))
+  ) {
     return reject('tool_not_enforceable');
   }
 
-  // O06 (ADR-M106 §2.4): only the OpenHands adapter works in the project's folder; any other
-  // adapter would run in the whole repository and read other packages' instructions.
-  if ((contract.repo_path ?? '') !== '' && contract.agent_adapter !== 'openhands') {
+  if (contract.schema_version === 6) {
+    if (!chainEnforceable(contract.interceptors, deps)) {
+      return reject('interceptor_not_enforceable');
+    }
+    // The engine's gate keeps the run in `repo_path` (ADR-C05 D9).
+  } else if (
+    // O06 (ADR-M106 §2.4): only the OpenHands adapter works in the project's folder; any other
+    // adapter would run in the whole repository and read other packages' instructions.
+    (contract.repo_path ?? '') !== '' &&
+    contract.agent_adapter !== 'openhands'
+  ) {
     return reject('folder_not_enforceable');
   }
 
@@ -104,22 +138,78 @@ export async function verifyRunContract(
   return { ok: true, contract, run };
 }
 
+/**
+ * A refusal before the stored contract was read. It is recorded when the platform signed exactly
+ * this contract for a run it has: the signature is verified, and it is the stored one.
+ */
+async function refuseEarly(
+  db: PlatformDatabase,
+  reason: RunContractRejectReason,
+  signed: SignedContract | undefined,
+): Promise<RunContractVerification> {
+  const { tenant_id: tenantId, run_id: runId } = signed?.contract ?? {};
+  if (!signed || !isUuid(tenantId) || !isUuid(runId)) return { ok: false, reason };
+  const scope = db.forTenant(parseTenantId(tenantId));
+  const stored = await scope.runContracts.getByRunId(runId);
+  if (stored?.signature !== signed.signature) return { ok: false, reason };
+  return recordRejection(scope, runId, reason);
+}
+
+type ReadEnvelope =
+  | {
+      readonly ok: true;
+      readonly contract: AnyRunContract;
+      readonly signature: string;
+      readonly keyVersion: number;
+    }
+  | RefusedEnvelope;
+
+/** Schemas 3 to 5: shape, signature, then the version (ADR-M22 section 2.4, ADR-C06 D2). */
+async function readEnvelope(
+  envelope: unknown,
+  verifier: RunContractVerifier,
+): Promise<ReadEnvelope> {
+  const parsed = parseRunContractEnvelope(envelope);
+  if (!parsed) return { ok: false, reason: 'malformed' };
+  if (!(await verifier.verify(runContractBytes(parsed.contract), parsed.signature))) {
+    return { ok: false, reason: 'bad_signature' };
+  }
+  if (parsed.contract.schema_version === 2) {
+    const signed = { contract: { ...parsed.contract }, signature: parsed.signature };
+    return { ok: false, reason: 'schema_unsupported', signed };
+  }
+  return { ok: true, ...parsed };
+}
+
+type AnyGrants = readonly ToolGrant[] | EngineRunContract['tool_grants'];
+
+/** False when a grant has a permission this platform cannot enforce yet (`search_knowledge`). */
+function isKnownGrants(grants: AnyGrants): grants is readonly ToolGrant[] {
+  return grants.every((grant) => grant.permissions.every(isToolPermission));
+}
+
+/** An empty chain only for a shadow run; any other chain only when all of it is applied. */
+function chainEnforceable(chain: EngineRunContract['interceptors'], deps: VerifyDeps): boolean {
+  if (chain.length === 0) return deps.shadowRun === true;
+  return deps.interceptorsEnforceable?.(chain) ?? false;
+}
+
 async function recordRejection(
   scope: TenantScope,
-  contract: RunContract,
+  runId: string,
   reason: RunContractRejectReason,
 ): Promise<RunContractVerification> {
   await scope.transaction(async (trx) => {
-    await trx.runEvents.append(contract.run_id, 'contract_rejected', { reason });
+    await trx.runEvents.append(runId, 'contract_rejected', { reason });
     await trx.audit.append({
       action: 'run.contract_rejected',
       actorType: 'system',
       actorId: null,
-      entityId: contract.run_id,
+      entityId: runId,
       payload: { reason },
     });
   });
-  return { ok: false, reason, runId: contract.run_id };
+  return { ok: false, reason, runId };
 }
 
 /** Catalog key of each reject reason, for the runner's messages (NFR-08). */
@@ -134,4 +224,7 @@ export const RUN_CONTRACT_REJECT_MESSAGES = {
   run_not_startable: 'run_contract.reject.run_not_startable',
   tool_not_enforceable: 'run_contract.reject.tool_not_enforceable',
   folder_not_enforceable: 'run_contract.reject.folder_not_enforceable',
+  schema_unsupported: 'run_contract.reject.schema_unsupported',
+  fingerprint_mismatch: 'run_contract.reject.fingerprint_mismatch',
+  interceptor_not_enforceable: 'run_contract.reject.interceptor_not_enforceable',
 } as const satisfies Record<RunContractRejectReason, MessageKey>;

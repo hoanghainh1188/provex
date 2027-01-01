@@ -65,6 +65,9 @@ importers:
       '@provex/config':
         specifier: workspace:*
         version: link:platform/packages/config
+      '@provex/contracts':
+        specifier: workspace:*
+        version: link:contracts
       '@provex/eval':
         specifier: workspace:*
         version: link:platform/eval
@@ -535,6 +538,9 @@ importers:
       '@provex/config':
         specifier: workspace:*
         version: link:../config
+      '@provex/contracts':
+        specifier: workspace:*
+        version: link:../../../contracts
       '@provex/eval':
         specifier: workspace:*
         version: link:../../eval

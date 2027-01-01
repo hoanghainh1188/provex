@@ -10,6 +10,7 @@ ADR-C01 D3: no side reads the other's database; everything crosses here.
 | `schema/run-event.v1.schema.json` | Run Event, schema 1, 21 types | Engine, gateways → Control |
 | `schema/engine-api.v1.schema.json` | Engine API, version 1: the bodies of the calls (section 7) | Runner ↔ Engine |
 | `fixtures/valid`, `fixtures/invalid` | Shared test cases; both sides must agree on every one | — |
+| `fixtures/signed` | An envelope the platform's own code built and signed with a key for tests only, and its public key. The platform's test writes it; the engine's test must accept it (ADR-C06 D6) | Control → Engine |
 | `src/` | The parse functions of `@provex/contracts`: schema + invariants | — |
 | `scripts/check.mjs` | Runs every fixture through the parse functions | — |
 | `parity/` | Compares the TypeScript and the Rust parser | — |
@@ -54,8 +55,9 @@ verdicts differ. After a change to a parser or an invariant, also run more by ha
 
 governed-adlc-fw already issues schemas 3, 4 (`repo_path`) and 5 (`memory`). Schema 6 continues
 that line so a stored contract never has an ambiguous number. `schema_version` is an integer and
-acts as the major version: the runner accepts **N and N-1** (6 and 5) during the move to ProvEx;
-the engine accepts 6 only, and refuses others with `schema_unsupported`.
+acts as the major version. During the move to ProvEx the runner accepts **6** for the engine, and
+**3, 4 and 5** for OpenHands and OpenCode until they are moved to 6 (ADR-C06 D2). The engine accepts
+6 only. Both refuse any other version with `schema_unsupported`.
 
 ## 2. What changed from schema 5
 

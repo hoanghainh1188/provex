@@ -36,9 +36,8 @@ import {
 } from './contract-checks.js';
 
 /**
- * 3 (X04, ADR-M69 §2.6): `tool_grants`. The worker issues schema 3; the runner also accepts
- * schema 2 (X03, `agent_adapter`), which has no `tool_grants` and so no register tools. A contract
- * of schema 1 is refused (`malformed`).
+ * 3 (X04, ADR-M69 §2.6): `tool_grants`. The worker issues schema 3. Schema 2 (X03,
+ * `agent_adapter`) has no `tool_grants` and so no register tools.
  *
  * 4 (O06, ADR-M106 §2.4, D-03 1.53): schema 3 plus `repo_path` and `root_instructions_sha256`. The
  * worker issues it only for a project with a folder or an agent with a second pinned file
@@ -52,7 +51,10 @@ export const RUN_CONTRACT_SCHEMA_FOLDER = 4;
  * only for a project whose `memory.mode` is not `off`; every other contract stays schema 3 or 4.
  */
 export const RUN_CONTRACT_SCHEMA_MEMORY = 5;
-/** Schema versions the runner accepts. */
+/**
+ * The schema versions this module reads. The runner refuses 2 (`schema_unsupported`, ADR-C06 D2):
+ * only stored contracts still have it. Schema 6 is read by `@provex/contracts` alone.
+ */
 export const RUN_CONTRACT_SCHEMA_VERSIONS = [2, 3, 4, 5] as const;
 
 /**
@@ -164,6 +166,11 @@ export const RUN_CONTRACT_REJECT_REASONS = [
   // O06 (ADR-M106 §2.4): a project folder that the contract's agent adapter cannot work in (only
   // OpenHands sets its working folder per run).
   'folder_not_enforceable',
+  // #113 (ADR-C06 D2, D4, D5): a schema version the runner does not accept; a v6 fingerprint that is
+  // not the one of its components; an interceptor chain nobody would apply.
+  'schema_unsupported',
+  'fingerprint_mismatch',
+  'interceptor_not_enforceable',
 ] as const;
 export type RunContractRejectReason = (typeof RUN_CONTRACT_REJECT_REASONS)[number];
 
