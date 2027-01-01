@@ -156,7 +156,7 @@ the reasons, and the behaviour of both sides (D3, D4, D6 to D8).
 
 - Every call but `/health` has the session key of the run in `X-Session-API-Key`.
 - An error is a status without a body: 400 refused document, 401 wrong key (before the body is
-  read), 409 not at this moment, 413 too large.
+  read), 404 no such call, 409 not at this moment, 413 too large, 500 the engine itself failed.
 - **These bodies are not evidence.** Unlike a Run Event they hold client data (task text, commands,
   output), and `start_request` holds the virtual key. Never log or store one, in Rust not with
   `{:?}` either (there it hides the virtual key, but not the rest).

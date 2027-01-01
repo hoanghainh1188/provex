@@ -231,6 +231,8 @@ Container bước `fetch` nằm cùng mạng với API này, nên API tự bảo
   128 ký tự `A-Z a-z 0-9 _ -`), thì engine thoát ngay. Process con, kể cả ACI, không nhận biến này.
 - Mỗi lời gọi được kiểm theo thứ tự: key, rồi kích thước, rồi schema, rồi thời điểm. Engine chỉ đọc body tới trần
   trong schema. Đường dẫn hay method lạ cũng cần đúng key trước, nên người không có key chỉ thấy 401.
+- Có đúng key mà gọi đường dẫn hay method lạ thì nhận 404. Lỗi của chính engine (ví dụ không ghi được hàng đợi event)
+  là 500, cũng không có body; nếu lỗi xảy ra ở `start` thì engine thoát.
 - 60 giây chờ `start` tính từ lúc health check trả 204. `start` sai schema không làm đồng hồ chạy lại.
 - `poll`, `stop` và `step result` trước `start` là 409. `step result` cho bước chưa từng được yêu cầu cũng là 409.
 - Contract bị từ chối thì engine vẫn giữ API: runner lấy event `contract_rejected` và `result` (`refused`, lý do
@@ -427,6 +429,8 @@ như sau, và chỉ đưa cho model các tool được mở:
 - Đúng một profile khớp thì dùng profile đó. Không có, hoặc có nhiều hơn một, thì từ chối bằng
   `folder_not_enforceable`, trước mọi bước và mọi lần gọi model.
 - `repo_path` không tồn tại, không phải thư mục, hoặc đi qua symlink cũng bị từ chối bằng mã này.
+- Java và Kotlin có chung file đánh dấu của Gradle, nên project Gradle luôn khớp cả hai và bị từ chối. Project Java
+  dùng Maven (`pom.xml`) thì chạy được.
 - Hệ quả cho pilot trên `provex` (#125): gốc repo có cả Rust và TypeScript, còn `engine/` không có file đánh dấu,
   nên cả hai đều bị từ chối. Mỗi run phải chọn một crate (`engine/crates/<tên>`) hoặc một package
   (`platform/apps/<tên>`). Repo nhiều ngôn ngữ cần quyết định riêng nếu cách này quá hẹp.
