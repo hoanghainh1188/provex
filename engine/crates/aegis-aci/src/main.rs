@@ -27,8 +27,11 @@
 //! to a client whose certificate chains to the client CA (mutual TLS);
 //! `--allowed-host` names the host as the worker dials it.
 
+use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::ExitCode;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use aegis_aci::{Aci, AciServer, FormatContainer, RUN_TESTS_TIMEOUT, TestSettings};
@@ -36,6 +39,7 @@ use aegis_gate::{Limits, Sandbox, SidecarSpec, Sidecars, check_sidecars};
 use aegis_lang::{Language, ProfileOverrides, Profiles, RepoProfiles};
 use rmcp::ServiceExt;
 use serde::Deserialize;
+use tokio::io::{AsyncRead, ReadBuf};
 
 const USAGE: &str = "usage: aegis-aci --repo <dir> --language <id> [--overrides <file.toml>]
        [--parts <file.toml>]
@@ -47,8 +51,8 @@ const USAGE: &str = "usage: aegis-aci --repo <dir> --language <id> [--overrides 
        [--listen <addr:port> --tls-cert <pem> --tls-key <pem> --tls-client-ca <pem>
         [--allowed-host <name>]...]";
 
-/// How long `run_tests` waits for a test still running to stop when the
-/// client goes.
+/// How long a test or a formatter still running has to stop when the client
+/// goes. Less than the 6 s `rmcp` gives a server before it kills it.
 const STOP_GRACE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Default)]
@@ -325,29 +329,68 @@ async fn main() -> ExitCode {
         None => serve_stdio(server.clone()).await,
         Some(remote) => serve_remote(server.clone(), remote).await,
     };
-    // A test still running would keep its container after the client
+    // A test or a formatter still running would keep its container after the client
     // has gone.
-    server.stop_tests(STOP_GRACE);
+    server.stop(STOP_GRACE);
     // Exit now: returning would wait for a tool still running on a
-    // blocking thread (a formatter) after the client has gone.
+    // blocking thread after the client has gone.
     std::process::exit(code)
 }
 
+/// Standard input that stops what the server runs once the client closes it.
+/// `rmcp` itself waits up to 5 s for the calls in progress, and the client
+/// gives this process 6 s in all: too little for a container to be removed.
+struct ClientInput<R> {
+    inner: R,
+    server: AciServer,
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for ClientInput<R> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let before = buf.filled().len();
+        let read = Pin::new(&mut self.inner).poll_read(cx, buf);
+        let more = buf.filled().len() > before || buf.remaining() == 0;
+        if matches!(read, Poll::Ready(_)) && !more {
+            self.server.cancel();
+        }
+        read
+    }
+}
+
+/// Serves one client until it closes stdin or sends SIGTERM. The client
+/// sends SIGTERM 3 s after it closed stdin: handled, so that it does not
+/// end the removal of a container (#115).
 async fn serve_stdio(server: AciServer) -> i32 {
+    let mut terminate =
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("aegis-aci: {e}");
+                return 1;
+            }
+        };
+    let (stdin, stdout) = rmcp::transport::stdio();
+    let input = ClientInput {
+        inner: stdin,
+        server: server.clone(),
+    };
     let served = async {
-        server
-            .serve(rmcp::transport::stdio())
-            .await?
-            .waiting()
-            .await?;
+        server.serve((input, stdout)).await?.waiting().await?;
         Ok::<_, Box<dyn std::error::Error>>(())
     };
-    match served.await {
-        Ok(()) => 0,
-        Err(e) => {
-            eprintln!("aegis-aci: {e}");
-            1
-        }
+    tokio::select! {
+        served = served => match served {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("aegis-aci: {e}");
+                1
+            }
+        },
+        _ = terminate.recv() => 0,
     }
 }
 

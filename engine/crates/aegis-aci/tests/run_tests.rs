@@ -264,6 +264,76 @@ async fn a_test_over_the_time_limit_is_stopped_with_its_container() {
     );
 }
 
+/// A `docker` whose container runs for 30 s, and that takes `removing` seconds to remove one.
+#[cfg(unix)]
+fn slow_docker(dir: &Path, removing: u32) -> String {
+    let (path, log) = (dir.join("docker"), dir.join("calls.log"));
+    std::fs::create_dir_all(dir).unwrap();
+    exec_script::write_executable(
+        &path,
+        &format!(
+            "#!/bin/sh\necho \"$@\" >> '{log}'\n\
+             case \"$1\" in\n  run) exec sleep 30 ;;\n  \
+             rm) sleep {removing}; echo removed >> '{log}' ;;\nesac\n",
+            log = log.display()
+        ),
+    );
+    path.display().to_string()
+}
+
+/// Calls `tool`, and closes the server once its container runs: what `docker` was asked to do.
+#[cfg(unix)]
+async fn closed_during(tool: &str, input: serde_json::Value, removing: u32) -> String {
+    let repo = Scratch::fixture("rust");
+    let bin = repo.outside().join("bin");
+    let mut spec = sandboxed(&repo, &slow_docker(&bin, removing), 60);
+    spec.tools = None;
+    let tools = McpTools::connect(&[spec]).await.unwrap();
+    let log = || std::fs::read_to_string(bin.join("calls.log")).unwrap_or_default();
+    let started = async {
+        while !log().contains("run ") {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::select! {
+        out = tools.call(tool, &input) => panic!("it ended: {}", out.content),
+        () = started => {}
+    }
+    let clock = std::time::Instant::now();
+    tools.shutdown().await;
+    assert!(
+        clock.elapsed() < Duration::from_secs(8),
+        "{:?}",
+        clock.elapsed()
+    );
+    log()
+}
+
+/// #115: the server is given 3 s to close before SIGTERM; removing a container may take longer.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_closed_server_first_removes_the_container_of_a_running_test() {
+    let calls = closed_during("run_tests", json!({"test": "slow"}), 4).await;
+    assert!(
+        calls.contains("rm --force --volumes aegis-gate-"),
+        "{calls}"
+    );
+    assert!(calls.contains("\nremoved"), "{calls}");
+}
+
+/// #115: and the one of a running formatter.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_closed_server_first_removes_the_container_of_a_running_formatter() {
+    let input = json!({"file": "src/new.rs", "content": "pub fn a() {}\n"});
+    let calls = closed_during("create_file", input, 1).await;
+    assert!(
+        calls.contains("rm --force --volumes aegis-format-"),
+        "{calls}"
+    );
+    assert!(calls.contains("\nremoved"), "{calls}");
+}
+
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_test_of_a_part_runs_in_its_image_with_its_dependency_dirs() {

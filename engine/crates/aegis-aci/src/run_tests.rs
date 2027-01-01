@@ -90,7 +90,7 @@ impl TestRunner {
     }
 
     /// Removes the sidecars, if they run. The process exits without
-    /// dropping, so the session's end calls this (`AciServer::stop_tests`).
+    /// dropping, so the session's end calls this (`AciServer::stop`).
     pub(crate) fn stop_sidecars(&mut self) {
         self.sidecars = None;
     }
