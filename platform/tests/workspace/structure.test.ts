@@ -49,7 +49,7 @@ describe('workspace structure (D-03 section 11)', () => {
     );
     // Plus `pnpm trial:up` (D-08 V02), `pnpm github-app:create` (V03), `pnpm doctor` (V07),
     // `pnpm server:setup` and the deployment steps it shares with `trial:up` (V16), `pnpm alerts`
-    // (O03): TypeScript projects, not workspace packages.
+    // (O03) and spike 1 (#110): TypeScript projects, not workspace packages.
     expect(references.map((r) => r.path).sort()).toEqual(
       [
         ...EXPECTED_PACKAGES.map((p) => p.dir),
@@ -61,6 +61,7 @@ describe('workspace structure (D-03 section 11)', () => {
         'platform/deploy/doctor',
         'platform/deploy/github-app',
         'platform/deploy/alerts',
+        'platform/spikes/litellm-cache',
       ].sort(),
     );
   });

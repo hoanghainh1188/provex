@@ -262,4 +262,85 @@ Hai điều thấy khi viết plan, không xử lý trong spike:
 
 ## 10. Kết quả
 
-Chưa chạy.
+**Kết luận: Đạt có điều kiện** (dòng 3 của mục 7). Mọi ngưỡng T1–T9 và S5 đều đạt với LiteLLM v1.116.0.
+Nhánh C không đạt T1 với v1.106.6 đang ghim, nên kết quả này chỉ có nhờ bước sửa 3.
+
+- D7 giữ nguyên: LiteLLM là Model Gateway duy nhất ở chế độ governed. Không cần phương án ở mục 8.
+- Điều kiện: nâng LiteLLM của platform lên v1.116.0 trở lên trước khi engine gọi model qua gateway có
+  guardrail. Việc này là issue #149.
+
+Cả bốn giai đoạn chạy trong ngày 2027-01-01 và tốn 2,99 USD.
+
+Cách chạy lại và số liệu thô: [`platform/spikes/litellm-cache/`](../../platform/spikes/litellm-cache/README.md).
+
+### Giai đoạn 1
+
+Mỗi dòng là một bước ở mục 7. "Nhánh C" gồm guardrail trả về không kèm nội dung, trả lại nội dung không
+đổi, và thay nội dung (T8), ở cả TTL 5 phút và 1 giờ.
+
+| Bước | LiteLLM | T1 nhánh B | T1 và T8 nhánh C | T2 | T9 | Guardrail thấy mọi lời gọi |
+| --- | --- | --- | --- | --- | --- | --- |
+| Theo mục 4 | v1.106.6 | Đạt | **Không đạt** | Đạt | Đạt | Có |
+| 1. Sửa cấu hình: `scan_only_tool_results` | v1.106.6 | Đạt | Đạt | Đạt | Đạt | **Không** |
+| 2. BP4 đặt bằng tay | v1.106.6 | Đạt | **Không đạt** | Đạt | Đạt | Có |
+| 3. Bản ổn định mới nhất | v1.116.0 | Đạt | Đạt | Đạt | Đạt | Có |
+
+- **Nguyên nhân nhánh C không đạt:** sau khi gọi guardrail, v1.106.6 đổi `tools` sang dạng OpenAI rồi đổi
+  ngược lại, kể cả khi guardrail không sửa gì. Mỗi tool bị thêm `"type": "custom"` và đổi thứ tự khóa.
+  Bốn breakpoint, `system`, `messages` và `output_config` vẫn nguyên. v1.116.0 giữ nguyên tool nào
+  guardrail không sửa.
+- **Bước 1 đạt ngưỡng nhưng không dùng được cho D10.** Guardrail chỉ nhận kết quả tool: nó không được gọi
+  ở lượt 1 và không thấy `system`, issue hay câu trả lời của model. Plan không có ngưỡng nào cho
+  việc này, nên bỏ qua bước 1 và chạy giai đoạn 2 với bước 3 là một điểm lệch khỏi mục 7.
+  Harry duyệt ngày 2027-01-01, trước khi gọi API thật.
+- **Lỗi mà engine nhận (T9):** phân loại thử lại đúng ở mọi nhánh. Ba điểm khác với gọi thẳng:
+  - Header `retry-after` của lỗi 429 không tới engine, ở cả hai bản. Engine phải tự chọn thời gian chờ.
+  - v1.106.6 đổi 529 thành 500. Engine vẫn thử lại, nhưng không biết là provider quá tải. v1.116.0 giữ 529.
+  - Hết budget trả về 422, và LiteLLM không gọi provider. v1.106.6 ghi loại lỗi là `budget_exceeded`;
+    v1.116.0 ghi `invalid_request_error`, nên engine không phân biệt được hết budget với request sai.
+
+### Giai đoạn 0
+
+Lần gọi thử bị từ chối với lỗi 401 ở cả ba nhánh, kể cả nhánh gọi thẳng, vì API key sai. Giai đoạn 0 không
+được chạy lại; đây là điểm lệch thứ hai khỏi plan. 185 lời gọi qua gateway ở giai đoạn 2, với key đúng, trả lời cả ba câu hỏi của nó:
+
+- Virtual key dùng được qua `x-api-key`.
+- Mọi lời gọi đều có header `x-litellm-overhead-duration-ms`, nên T7 không cần đo bằng upstream giả.
+- Guardrail chạy với `/v1/messages`: 50 lần gọi guardrail cho 50 lời gọi ở nhánh C.
+
+### Giai đoạn 2
+
+320 lời gọi, không lỗi nào, không lần nào phải chạy lại. Nhánh B và C dùng LiteLLM v1.116.0.
+
+| Kịch bản | Nhánh | Tỷ lệ đọc cache, A | Tỷ lệ đọc cache (T3) | Lượt trượt cache, A / nhánh này (T4) | Chi phí đầu vào so với A (T5) |
+| --- | --- | --- | --- | --- | --- |
+| S1 Sonnet, 5 phút | B | 86,53% | 86,53% | 0 / 0 | 100,00% |
+| S1 Sonnet, 5 phút | C | 86,53% | 86,53% | 0 / 0 | 100,00% |
+| S2 Sonnet, 1 giờ | B | 86,53% | 86,53% | 0 / 0 | 100,00% |
+| S3 Haiku, 5 phút | B | 86,53% | 86,53% | 0 / 0 | 100,00% |
+| S4 Opus, 5 phút | B | 86,14% | 86,53% | 0 / 0 | 97,87% |
+
+Ở S1, S2 và S3, `usage` đầu vào của mọi nhánh bằng nhau ở từng lượt. Ở S4, một hội thoại của nhánh A đọc cache
+ít hơn ở một lượt; nhánh B giống hội thoại còn lại của A.
+
+| Mã | Kết quả | Đạt |
+| --- | --- | --- |
+| T1, T2, T8, T9 | Xem giai đoạn 1, dòng v1.116.0 | Đạt |
+| T3, T4, T5 | Bảng trên | Đạt |
+| S5 | Không lời gọi nào bị từ chối; A và B đều gửi lại 4 khối `thinking` thật | Đạt |
+| T6 | Lệch lớn nhất 0,000% trên 19 hội thoại, gồm cả TTL 1 giờ | Đạt |
+| T7 | p95 là 44 ms, p50 là 14 ms, trên 135 lời gọi | Đạt |
+
+Tổng thời gian mỗi lời gọi, chỉ báo cáo: A p50 1.567 ms, p95 2.613 ms; B p50 1.739 ms, p95 2.718 ms; C p50
+1.821 ms, p95 2.498 ms. A và B tính trên mọi kịch bản, C chỉ có S1. Tính riêng S1, C chậm hơn B 6 ms ở p50 và
+nhanh hơn 220 ms ở p95.
+
+Những điều các ngưỡng không cho thấy:
+
+- **B chậm hơn A nhiều hơn con số của T7.** So từng cặp lời gọi cùng hội thoại và lượt, trung vị của B trừ A là
+  khoảng 120 ms trên mọi kịch bản và 240 ms ở S1, trong khi LiteLLM tự báo 14 ms. Ở S2 thì B nhanh hơn. Thời
+  gian của model dao động lớn và A luôn chạy trước, nên số liệu này chưa chứng minh gateway chậm, cũng chưa loại trừ.
+- **34 câu trả lời báo 0 token output** (32 của Haiku, chia đều A và B; 2 của Opus ở A). Với chúng, T6 chỉ so
+  được phần đầu vào.
+- **T1 chỉ so các phần plan nêu.** LiteLLM còn thêm `"stream": false` ở cấp request; T1 không báo điều này.
+  Giai đoạn 1 chỉ dùng request của Sonnet.

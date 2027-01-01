@@ -1,0 +1,6 @@
+{
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike 1 (#110): the engine's prompt cache through LiteLLM. Throw-away code, not a workspace package: built by tsc -b from the root tsconfig."
+}

@@ -1,0 +1,23 @@
+# Branch B of spike 1. One deployment per model; no retry, fallback or response cache (plan, section 4).
+model_list:
+  - model_name: claude-haiku-5-5
+    litellm_params: &params
+      model: anthropic/claude-haiku-5-5
+      api_base: os.environ/SPIKE_UPSTREAM
+      api_key: os.environ/SPIKE_PROVIDER_KEY
+  - model_name: claude-sonnet-5-5
+    litellm_params: { <<: *params, model: anthropic/claude-sonnet-5-5 }
+  - model_name: claude-opus-5-5
+    litellm_params: { <<: *params, model: anthropic/claude-opus-5-5 }
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+
+litellm_settings:
+  num_retries: 0
+  cache: false
+
+router_settings:
+  num_retries: 0
+  fallbacks: []
