@@ -252,7 +252,7 @@ describeDb('L04 PR 3: evaluations on PostgreSQL', () => {
     ] as const)('refuses %s', async (_name, over, code) => {
       const resolved =
         'projectId' in over && over.projectId === '' ? { ...over, projectId: bareProject } : over;
-      expect(await refusal(start(resolved as Partial<StartEvaluationInput>))).toBe(code);
+      expect(await refusal(start(resolved))).toBe(code);
     });
 
     it('refuses a model the policy does not allow, an unknown project and an archived one', async () => {

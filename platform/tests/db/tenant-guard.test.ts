@@ -289,15 +289,11 @@ describe('rejected: statements outside the model', () => {
   });
 
   it('tables unknown to the tenant model (migration tables, other schemas)', () => {
-    expect(
-      guardCode(
-        () => db.selectFrom('kysely_migration' as never).selectAll() as unknown as Compilable,
-      ),
-    ).toBe('unknown_table');
-    expect(
-      guardCode(
-        () => db.selectFrom('pg_catalog.pg_roles' as never).selectAll() as unknown as Compilable,
-      ),
-    ).toBe('unknown_table');
+    expect(guardCode(() => db.selectFrom('kysely_migration' as never).selectAll())).toBe(
+      'unknown_table',
+    );
+    expect(guardCode(() => db.selectFrom('pg_catalog.pg_roles' as never).selectAll())).toBe(
+      'unknown_table',
+    );
   });
 });

@@ -150,7 +150,7 @@ describe('a new evaluation is checked before the database sees it', () => {
       },
     ],
   ])('refuses %s', (_name, over) => {
-    expect(() => checkNewEvaluation(evaluation(over as Partial<NewEvaluation>))).toThrow(DbError);
+    expect(() => checkNewEvaluation(evaluation(over))).toThrow(DbError);
   });
 
   it('formats the code as EVAL-YYYY-NNNN', () => {
@@ -175,9 +175,7 @@ describe('a result holds numbers and codes only', () => {
     ['a hardware name with a newline', { hardware: { ...result().hardware, cpu_model: 'a\nb' } }],
     ['a runner label with spaces', { hardware: { ...result().hardware, runner_instance: 'a b' } }],
   ])('refuses %s', (_name, over) => {
-    expect(() => checkEvaluationRunResult(result(over as Partial<NewEvaluationRunResult>))).toThrow(
-      DbError,
-    );
+    expect(() => checkEvaluationRunResult(result(over))).toThrow(DbError);
   });
 });
 
