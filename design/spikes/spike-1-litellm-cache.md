@@ -284,7 +284,8 @@ Mỗi dòng là một bước ở mục 7. "Nhánh C" gồm guardrail trả về
   guardrail không sửa.
 - **Bước 1 đạt ngưỡng nhưng không dùng được cho D10.** Guardrail chỉ nhận kết quả tool: nó không được gọi
   ở lượt 1 và không thấy `system`, issue hay câu trả lời của model. Plan không có ngưỡng nào cho
-  việc này, nên bỏ qua bước 1 và chạy giai đoạn 2 với bước 3 là một điểm lệch khỏi mục 7, cần Harry duyệt.
+  việc này, nên bỏ qua bước 1 và chạy giai đoạn 2 với bước 3 là một điểm lệch khỏi mục 7.
+  Harry duyệt ngày 2027-01-01, trước khi gọi API thật.
 - **Kết luận tốt nhất còn có thể là "Đạt có điều kiện"**, vì nhánh C chỉ đạt nhờ một bước sửa. Khi đó cần
   một issue M1 để nâng LiteLLM.
 - **Lỗi mà engine nhận (T9):** phân loại thử lại đúng ở mọi nhánh. Ba điểm khác với gọi thẳng:
