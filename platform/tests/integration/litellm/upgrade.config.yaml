@@ -1,0 +1,14 @@
+# TEST ONLY (upgrade.test.ts): one model that LiteLLM answers itself, at a price above 0.
+model_list:
+  - model_name: mock-model
+    litellm_params:
+      model: openai/mock
+      api_key: none
+      mock_response: ok
+      input_cost_per_token: 0.001
+      output_cost_per_token: 0.001
+    model_info:
+      provider_type: api
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL

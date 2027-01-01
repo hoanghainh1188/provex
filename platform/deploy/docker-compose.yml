@@ -102,7 +102,7 @@ volumes:
   # `openbao/bootstrap.sh litellm-credentials` (runbook T11).
   litellm-approle:
   # LiteLLM configuration with keys, rendered by the sidecar. In memory only (tmpfs), gone when
-  # the containers stop. Owned by the sidecar's user (openbao, uid 100); LiteLLM runs as root.
+  # the containers stop. Owned by the sidecar's user (openbao, uid 100); LiteLLM runs as the same user (#149).
   litellm-config:
     driver: local
     driver_opts:
@@ -330,9 +330,12 @@ services:
       test: [CMD-SHELL, 'REDISCLI_AUTH="$$VALKEY_PASSWORD" valkey-cli ping | grep -q PONG']
 
   litellm:
-    image: ghcr.io/berriai/litellm:v1.106.6
+    image: ghcr.io/berriai/litellm:v1.116.0@sha256:3da50b8ad7c69c7188b1da1bde3c42f0b60d87abdf4d931a374e916dfc041c31
     profiles: [core, observability]
     restart: unless-stopped
+    # The image's own user (65532) cannot read the sidecar's rendered file: mode 600, owner openbao
+    # (ADR-M24 §2.1). The same user and group as the sidecar and the volume litellm-config, never root.
+    user: '100:1000'
     # L01 (ADR-M71 §2.1): `models` reaches the self-hosted vLLM; it has no route to the internet.
     networks: [sdlc, models]
     depends_on:

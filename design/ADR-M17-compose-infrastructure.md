@@ -24,7 +24,7 @@ Versions were checked against Docker Hub, GHCR and GitHub releases on 2026-09-25
 | temporal-schema, temporal-namespace (jobs) | core | `temporalio/admin-tools:1.32.0` | MIT |
 | temporal-ui | core | `temporalio/ui:2.54.1` | MIT |
 | valkey | core | `valkey/valkey:8.1.10-alpine3.24` | BSD-3-Clause |
-| litellm | core | `ghcr.io/berriai/litellm:v1.104.0` (issue #177) | MIT (the `enterprise/` code is not activated) |
+| litellm | core | `ghcr.io/berriai/litellm:v1.116.0`, also by digest (#149, ADR-M24 §1) | MIT (the `enterprise/` code is not activated) |
 | seaweedfs, seaweedfs-init (job) | core | `chrislusf/seaweedfs:4.48` | Apache-2.0 |
 | openbao, litellm-agent | core, models | `openbao/openbao:2.7.1` (issue #177) | MPL-2.0 |
 | clickhouse | observability | `clickhouse/clickhouse-server:26.3.39.7` (LTS, issue #177) | Apache-2.0 |
@@ -35,7 +35,7 @@ All licences allow commercial use and redistribution (NFR-04). No MinIO, Redis o
 ### 2.2. Pinning
 
 - Every image is pinned to an **exact version tag**. A test rejects `latest`, bare major tags and variables in image names.
-- **No digest pinning yet.** Digests (`@sha256:…`) are stronger for the supply chain but need a bot to keep them current. Add digests when Dependabot for Docker images is enabled (task A09).
+- **No digest pinning yet.** Digests (`@sha256:…`) are stronger for the supply chain but need a bot to keep them current. Add digests when Dependabot for Docker images is enabled (task A09). Exception: LiteLLM is pinned by tag and digest (#149). All model calls and provider keys pass through it, and the engine depends on how this exact version treats a request; each upgrade is a task of its own.
 
 ### 2.3. Component wiring
 
@@ -91,3 +91,4 @@ All licences allow commercial use and redistribution (NFR-04). No MinIO, Redis o
 | 0.3 | 2026-09-26 | Claude (task C03), approved by Harry | §2.3: profile `models` with the LiteLLM sidecar; development-only LiteLLM keys in `.env` (ADR-M24) |
 | 0.4 | 2026-10-07 | Claude (issue #177, PR 2), approved by Harry | §2.1: OpenBao 2.7.1, ClickHouse 26.3.39.7, Langfuse 4.50.0; no configuration change (release notes read; live tests on throw-away stacks) |
 | 0.5 | 2026-10-16 | Harry | Accepted (the design is built and merged; open items stay follow-ups) |
+| 0.6 | 2027-01-01 | Claude (issue #149) | §2.1, §2.2: LiteLLM v1.116.0, by tag and digest; the other core images stay pinned by tag |

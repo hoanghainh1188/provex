@@ -47,7 +47,7 @@ const SELF_HOSTED = 'stub-vllm-model-v1';
 const COST_PER_CALL = 0.0012;
 // A budget block (FR-51): since LiteLLM v1.104.0, HTTP 422 with error type `budget_exceeded`
 // (was 429; ADR-M24 §2.2). `chat` returns this only for exactly that answer, never for a rate
-// limit (429) or another 422.
+// limit (429) or another 422. /v1/messages names it in another field (#149, test below).
 const BUDGET_BLOCKED = 'budget_blocked';
 
 interface Result {
@@ -762,6 +762,39 @@ describe.skipIf(!enabled)(
         const allowed = statuses.filter((x) => x === 200).length;
         expect(allowed).toBeGreaterThanOrEqual(Math.floor(0.003 / COST_PER_CALL));
         expect(allowed).toBeLessThanOrEqual(Math.ceil(0.003 / COST_PER_CALL) + 1);
+      });
+
+      it('on /v1/messages the block names budget_exceeded in litellm_error_type (#149, ADR-M24 §2.2)', async () => {
+        const s = await seed({ runBudget: '0.002' });
+        const key = (await issue(s)).key.key.reveal();
+        /** A call in the Anthropic format, as the engine sends it: the status and the error's types. */
+        const message = async (body: Record<string, unknown>) => {
+          const response = await fetch(`${litellmUrl}/v1/messages`, {
+            method: 'POST',
+            headers: { 'x-api-key': key, 'content-type': 'application/json' },
+            body: JSON.stringify({ model: MODEL, max_tokens: 10, ...body }),
+          });
+          const { error } = (await response.json()) as {
+            error?: { type?: unknown; litellm_error_type?: unknown };
+          };
+          return {
+            status: response.status,
+            type: error?.type,
+            litellmType: error?.litellm_error_type,
+          };
+        };
+        // A bad request has the same `type` as the block below, so `type` alone says nothing.
+        expect(await message({})).toEqual({
+          status: 400,
+          type: 'invalid_request_error',
+          litellmType: undefined,
+        });
+        expect((await callUntilBlocked(key, 8)).at(-1)).toBe(BUDGET_BLOCKED);
+        expect(await message({ messages: [{ role: 'user', content: 'hi' }] })).toEqual({
+          status: 422,
+          type: 'invalid_request_error',
+          litellmType: 'budget_exceeded',
+        });
       });
 
       it('intent level: the key is capped at what is left, and refused when nothing is left', async () => {

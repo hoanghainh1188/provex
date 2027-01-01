@@ -154,7 +154,7 @@ This register lists every rule of the root `CLAUDE.md` and the check that enforc
 | R065d | Instructions/model edit = new version | db+test | migrations/0008-agents.ts:101 | full | pointer-only | platform/apps/runner/CLAUDE.md |
 | R065e | Never activate an agent via `sdlc ops` | text-only | comment only | none | add-test | platform/apps/runner/CLAUDE.md |
 | R066 | Plan/feedback in nonce blocks | runtime+test | tests/agent/plan-prompt.test.ts:24 | full | pointer-only | platform/apps/runner/CLAUDE.md |
-| R067a | Budget block = 422 + budget_exceeded | text-only | no code reads the status today; the runner reads the key's spend (ADR-M24 §2.2) | none (guards future code) | move:platform/packages/adapters/model-litellm | platform/apps/runner/CLAUDE.md |
+| R067a | Budget block = 422 + budget_exceeded (`error.type`, or `error.litellm_error_type` on `/v1/messages`) | text-only | no code reads the status today; the runner reads the key's spend (ADR-M24 §2.2) | none (guards future code) | move:platform/packages/adapters/model-litellm | platform/apps/runner/CLAUDE.md |
 | R067b | Money as decimal string | test | tests/cost/money.test.ts:23 | full | pointer-only (merge with R071b) | platform/apps/runner/CLAUDE.md |
 | R067c | listSpend never partial | test | tests/cost/litellm-gateway.test.ts:317 | full | pointer-only | platform/apps/runner/CLAUDE.md |
 | R068a | GitHub tokens single-repository | test | tests/git-github/app-auth.test.ts:121 | full | pointer-only | platform/apps/runner/CLAUDE.md |

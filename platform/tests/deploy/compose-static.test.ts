@@ -163,7 +163,7 @@ describe('AC3: healthchecks and pinned images', () => {
     }
   });
 
-  it('pins every image to an exact version; the sandbox profile also by digest (ADR-M17, ADR-M25)', () => {
+  it('pins every image to an exact version; LiteLLM and the sandbox profile also by digest (ADR-M17, ADR-M25)', () => {
     // PostgreSQL (17.11) and SeaweedFS (4.47) release with two-part versions; the others use three or more.
     const twoPartVersioning = ['postgres', 'chrislusf/seaweedfs'];
     // Built from this repo; the tag follows the package version.
@@ -184,15 +184,17 @@ describe('AC3: healthchecks and pinned images', () => {
       // pinned by tag AND digest (ADR-M25 §2.5, §2.9, §2.10; QUESTIONS #54).
       // The team access proxy (V09, ADR-M67 §2.1), knowledge-db (X04 PR 3a, ADR-M89 §2.1) and vLLM
       // (L01, ADR-M71 §2.1) too, and the link to a separate GPU host (L01 PR 2, ADR-M71 §4.2).
+      // LiteLLM is the one core image by digest (#149, ADR-M17 §2.2).
       const byDigest =
-        [
+        name === 'litellm' ||
+        ([
           'sandbox',
           'access',
           'knowledge',
           'models-local',
           'models-local-pull',
           'models-remote',
-        ].some((p) => (s.profiles ?? []).includes(p)) && !built.includes(name);
+        ].some((p) => (s.profiles ?? []).includes(p)) && !built.includes(name));
       if (byDigest) expect(digest, `${name} digest`).toMatch(/^sha256:[0-9a-f]{64}$/);
       else expect(digest, `${name} digest`).toBeUndefined();
     }
