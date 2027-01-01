@@ -78,6 +78,7 @@ describeDb('C06 session 1: gate G4 on PostgreSQL', () => {
     Object.assign(t.world, {
       base: BASE_1,
       instructions: AGENTS_MD,
+      files: {},
       models: [MODEL],
       tenantBudget: null,
       paths: ['AGENTS.md', 'src/main.ts'],
@@ -1091,6 +1092,9 @@ describeDb('C06 session 1: gate G4 on PostgreSQL', () => {
       async ({ folder, pinned, memory, schema }) => {
         const first = folder === '' ? 'AGENTS.md' : `${folder}/AGENTS.md`;
         const second = folder === '' ? 'CLAUDE.md' : 'AGENTS.md';
+        // Other content than the first file, so a swapped hash shows.
+        const secondText = '# Rules of the whole repository\n';
+        if (pinned) t.world.files = { [second]: secondText };
         const intent = await atG4(t, 'medium');
         await t.f.scope.projects.update(intent.project_id, { repo_path: folder });
         const agent = await seedAgent(t.f.scope, t.f.users.a, {
@@ -1098,7 +1102,7 @@ describeDb('C06 session 1: gate G4 on PostgreSQL', () => {
           instructionsRef: `${first}@v1`,
           instructionsSha256: sha256(AGENTS_MD),
           ...(pinned
-            ? { rootInstructions: { ref: `${second}@v1`, sha256: sha256(AGENTS_MD) } }
+            ? { rootInstructions: { ref: `${second}@v1`, sha256: sha256(secondText) } }
             : {}),
           tools: ['file_editor', 'terminal'],
         });
@@ -1115,7 +1119,10 @@ describeDb('C06 session 1: gate G4 on PostgreSQL', () => {
         expect(result).toMatchObject({ ok: true });
         if (!result.ok) return;
         const contract = (await t.f.scope.runContracts.getByRunId(result.run.runId))!.contract_json;
-        expect(contract).toMatchObject({ schema_version: schema });
+        expect(contract).toMatchObject({
+          schema_version: schema,
+          instructions_sha256: sha256(AGENTS_MD),
+        });
         if (schema === 3) {
           expect(contract).not.toHaveProperty('repo_path');
           expect(contract).not.toHaveProperty('root_instructions_sha256');
@@ -1123,7 +1130,7 @@ describeDb('C06 session 1: gate G4 on PostgreSQL', () => {
         }
         expect(contract).toMatchObject({
           repo_path: folder,
-          root_instructions_sha256: pinned ? sha256(AGENTS_MD) : null,
+          root_instructions_sha256: pinned ? sha256(secondText) : null,
         });
       },
     );
