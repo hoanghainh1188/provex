@@ -16,6 +16,20 @@ const compose = loadCompose() as ReturnType<typeof loadCompose> & {
 };
 const collector = compose.services['otel-collector']!;
 
+describe('Langfuse healthchecks', () => {
+  // The Langfuse images have no `hostname` command (4.71.0, Red Hat base): a check that calls it
+  // never passes. Langfuse listens on the container's own address only, not on loopback.
+  it.each([
+    ['langfuse-web', 3000, '/api/public/health'],
+    ['langfuse-worker', 3030, '/api/health'],
+  ])('%s asks its own address through $HOSTNAME', (name, port, route) => {
+    expect(compose.services[name]!.healthcheck?.test).toEqual([
+      'CMD-SHELL',
+      `wget -q -O /dev/null "http://$$HOSTNAME:${String(port)}${route}" || exit 1`,
+    ]);
+  });
+});
+
 describe('otel-collector service', () => {
   it('is in the profile observability only, built from its own pinned Dockerfile', () => {
     expect(collector.profiles).toEqual(['observability']);
