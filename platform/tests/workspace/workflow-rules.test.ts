@@ -95,6 +95,16 @@ describe('rules of every workflow and local action', () => {
     expect(of('cargo')?.directory).toBe('/');
   });
 
+  it('Dependabot proposes the OpenTelemetry packages as one group, major versions included', () => {
+    const { updates } = parse(read('.github/dependabot.yml')) as {
+      updates: { 'package-ecosystem': string; groups?: Record<string, unknown> }[];
+    };
+    const groups = updates.find((u) => u['package-ecosystem'] === 'npm')?.groups ?? {};
+    // A package goes to the first group that matches it.
+    expect(Object.keys(groups)[0]).toBe('opentelemetry');
+    expect(groups.opentelemetry).toEqual({ patterns: ['@opentelemetry/*'] });
+  });
+
   it('CODEOWNERS names an owner for every file', () => {
     expect(read('.github/CODEOWNERS')).toMatch(/^\*\s+@[\w-]+$/m);
   });

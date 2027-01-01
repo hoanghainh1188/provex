@@ -7,7 +7,13 @@
 //   registered here, so this must run before the process loads `pg`, `fastify` or `node:http`
 //   users: each app imports its `telemetry.ts` first.
 // - What spans never hold: header values, query strings, SQL parameter values (`scrub.ts`).
-import { context, trace, type Tracer } from '@opentelemetry/api';
+import { context, propagation, trace, type Tracer } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import {
+  CompositePropagator,
+  W3CBaggagePropagator,
+  W3CTraceContextPropagator,
+} from '@opentelemetry/core';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { registerInstrumentations, type Instrumentation } from '@opentelemetry/instrumentation';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
@@ -16,10 +22,10 @@ import { resourceFromAttributes } from '@opentelemetry/resources';
 import {
   BatchSpanProcessor,
   SimpleSpanProcessor,
+  TracerProvider,
   type SpanExporter,
   type SpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
-import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
+} from '@opentelemetry/sdk-trace';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 import type { TraceIds } from '@provex/core';
 
@@ -65,6 +71,21 @@ export function platformInstrumentations(): Instrumentation[] {
 }
 
 /**
+ * Sets what `@opentelemetry/api` uses in the whole process; the SDK has no `register()` for it since
+ * 3.0. Without the context manager a span loses its parent after an `await`, without the propagator
+ * an outgoing call has no `traceparent`: neither gives an error (ADR-M35 §2.3).
+ */
+function registerGlobals(provider: TracerProvider): void {
+  trace.setGlobalTracerProvider(provider);
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+  propagation.setGlobalPropagator(
+    new CompositePropagator({
+      propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
+    }),
+  );
+}
+
+/**
  * Starts tracing for this process, or does nothing when `endpoint` is undefined and no test
  * exporter is given. Call it once, before the process loads the instrumented modules.
  */
@@ -73,14 +94,14 @@ export function startTracing(options: StartTracingOptions): Tracing | undefined 
   const exporter =
     options.exporter ?? new OTLPTraceExporter({ url: `${options.endpoint ?? ''}/v1/traces` });
   const exportProcessor: SpanProcessor = options.exporter
-    ? new SimpleSpanProcessor(exporter)
-    : new BatchSpanProcessor(exporter);
-  const provider = new NodeTracerProvider({
+    ? new SimpleSpanProcessor({ exporter })
+    : new BatchSpanProcessor({ exporter });
+  const provider = new TracerProvider({
     resource: resourceFromAttributes({ [ATTR_SERVICE_NAME]: options.serviceName }),
     // The scrubber runs first, so the exporter never sees what it removes.
     spanProcessors: [new ScrubbingSpanProcessor(), exportProcessor],
   });
-  provider.register();
+  registerGlobals(provider);
   const unregister = registerInstrumentations({
     tracerProvider: provider,
     instrumentations: platformInstrumentations(),
@@ -92,6 +113,7 @@ export function startTracing(options: StartTracingOptions): Tracing | undefined 
       await provider.shutdown();
       trace.disable();
       context.disable();
+      propagation.disable();
     },
   };
 }

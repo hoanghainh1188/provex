@@ -69,7 +69,7 @@ Langfuse v4 (ADR-M17 §2.5) accepts traces only over OpenTelemetry (OTLP). QUEST
 - `http`: no header is recorded (`headersToSpanAttributes` empty, stated in code). Query strings are removed from `url.full`, `http.url`, `http.target`, `url.original`; `url.query` is dropped.
 - `pg`: the SQL text with `$n` placeholders only (`enhancedDatabaseReporting: false`, no SQL commenter); parameter values are never recorded.
 - `ScrubbingSpanProcessor` runs on every span just before it ends (`onEnding`, before the exporter), so a later instrumentation or SDK default cannot bring them back: it drops `url.query`, `http.(request|response).header.*`, `*.headers`, `db.postgresql.values`, `db.query.parameter.*`, `db.statement.parameters`, and strips query strings.
-- **Simple values only.** Since SDK 3 an attribute of a span or of a span link can also be an object, a mixed or nested array, bytes or `null`. The rules above look at the attribute's name and at text values, so a header or a token inside an object would pass them. The scrubber drops every attribute whose value is not a string, a number, a boolean or an array of one of these types. SDK 2 dropped the same values. None of our spans needs them.
+- **Simple values only.** Since SDK 3 an attribute of a span or of a span link can also be an object, a mixed or nested array, bytes or `null`. The rules above look at the attribute's name and at text values, so a header or a token inside an object would pass them. The scrubber drops every attribute whose value is not a string, a number, a boolean or an array of one of these types. SDK 2 dropped these values too, except `null` given when the span starts or on a link. None of our spans needs them.
 - Tests: real HTTP requests with a token in the query and in `Authorization`/`Cookie` headers; a live PostgreSQL query with parameter values (`pnpm test:db`).
 - **Error texts:** the scrubber keeps a span's status code but drops the status message, and keeps only `exception.type` on span events (`exception.message` and `exception.stacktrace` are dropped). The `pg` and `http` instrumentations put raw error messages there; a PostgreSQL message can quote a value.
 - Our own activity spans hold IDs and codes only; a failure records the error class, never its message.
@@ -85,7 +85,7 @@ Langfuse v4 (ADR-M17 §2.5) accepts traces only over OpenTelemetry (OTLP). QUEST
 
 All pinned to exact versions (Apache-2.0): `@opentelemetry/api` 1.10.0, `@opentelemetry/core` 3.2.0, `@opentelemetry/context-async-hooks` 3.2.0, `@opentelemetry/resources` 3.2.0, `@opentelemetry/sdk-trace` 3.2.0, `@opentelemetry/exporter-trace-otlp-http` 0.303.0, `@opentelemetry/instrumentation` 0.303.0, `@opentelemetry/instrumentation-http` 0.303.0, `@opentelemetry/instrumentation-pg` 0.80.0, `@opentelemetry/semantic-conventions` 1.45.0. Image: `otel/opentelemetry-collector:0.161.0` (Apache-2.0) by digest.
 
-These packages are updated together, never one by one: their peer ranges for `@opentelemetry/api` are narrow. Dependabot proposes them as one group, major versions included.
+These packages are updated together, never one by one: their peer ranges for `@opentelemetry/api` are narrow. Dependabot proposes them as one group, major versions included. A group holds only the updates that exist at that moment, so a test also checks that the installed `@opentelemetry/api` is inside the peer range of every package (pnpm only warns).
 
 ## 3. Rules and where they live
 
