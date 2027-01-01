@@ -359,6 +359,7 @@ describe.skipIf(!enabled)(
         const models = await gateway.listModels();
         expect(models).toEqual([
           { model: MODEL, providerType: 'api' },
+          { model: CLAUDE_MODEL, providerType: 'api' },
           // L01: the vllm entry (ADR-M71 §2.3).
           { model: SELF_HOSTED, providerType: 'self_hosted' },
         ]);
