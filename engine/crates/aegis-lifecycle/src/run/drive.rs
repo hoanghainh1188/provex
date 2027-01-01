@@ -514,10 +514,7 @@ where
         ledger.secrets_redacted(hidden).await?;
         match outcome.end {
             LoopEnd::ProviderFailed(ProviderError::BudgetExceeded) => {
-                Ok(Next::End(Box::new(Ending::stop(
-                    Outcome::StoppedBudget,
-                    "the run's budget at the model gateway is used up",
-                ))))
+                Ok(Next::End(Box::new(Ending::budget_block())))
             }
             LoopEnd::ProviderFailed(e) => Ok(Next::End(Box::new(Ending::stop(
                 Outcome::StoppedSteps,
