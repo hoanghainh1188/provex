@@ -28,10 +28,15 @@ required-features = ["bedrock"]
 
 [dev-dependencies]
 aegis-secrets = { path = "../aegis-secrets" }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 toml.workspace = true
 wiremock.workspace = true
 
 [[test]]
 name = "it"
 path = "tests/it.rs"
+
+# Spike 1 (#110): the driver of platform/spikes/litellm-cache. `test` runs its own tests too.
+[[example]]
+name = "litellm_cache"
+test = true

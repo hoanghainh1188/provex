@@ -37,6 +37,7 @@
     { "path": "platform/deploy/docker-authz" },
     { "path": "platform/deploy/alerts" },
     { "path": "platform/eval" },
-    { "path": "platform/deploy/github-app" }
+    { "path": "platform/deploy/github-app" },
+    { "path": "platform/spikes/litellm-cache" }
   ]
 }

@@ -1,0 +1,58 @@
+# Spike 1 (#110): LiteLLM between the engine's client and the Claude API. Its own Compose project,
+# no volume, loopback ports only. Started and removed by src/stack.ts; never the owner's dev stack.
+name: provex-spike-litellm-cache
+
+x-litellm: &litellm # The image of platform/deploy/docker-compose.yml, by digest.
+  image: ${SPIKE_LITELLM_IMAGE:-ghcr.io/berriai/litellm:v1.106.6@sha256:37e2dafb088a7723beb998590682957386dfc83ffea1848486f8e0e5cfac0b06}
+  command: [--config, /app/config.yaml, --port, '4000', --telemetry, 'False']
+  environment:
+    DATABASE_URL: postgresql://litellm:spike@postgres:5432/litellm
+    LITELLM_MASTER_KEY: ${SPIKE_MASTER_KEY:?set by src/stack.ts}
+    LITELLM_SALT_KEY: ${SPIKE_MASTER_KEY:?set by src/stack.ts}
+    SPIKE_PROVIDER_KEY: ${SPIKE_PROVIDER_KEY:?set by src/stack.ts}
+    SPIKE_UPSTREAM: ${SPIKE_UPSTREAM:?set by src/stack.ts}
+    STORE_MODEL_IN_DB: 'False'
+  extra_hosts: ['host.docker.internal:host-gateway']
+  healthcheck:
+    interval: 5s
+    timeout: 5s
+    retries: 30
+    start_period: 120s
+    test:
+      - CMD
+      - python3
+      - -c
+      - import urllib.request; urllib.request.urlopen('http://localhost:4000/health/readiness', timeout=4)
+
+services:
+  postgres:
+    image: postgres:17.11-trixie@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: spike
+      POSTGRES_DB: litellm
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      test: [CMD-SHELL, pg_isready -U litellm -d litellm]
+
+  # Branch B: the gateway alone.
+  litellm-b:
+    <<: *litellm
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports: ['127.0.0.1:4201:4000']
+    volumes: ['./litellm/config-b.yaml:/app/config.yaml:ro']
+
+  # Branch C: the gateway that calls a guardrail before every model call. A second instance,
+  # because a guardrail is switched on per instance, key or request, and the request must stay the
+  # engine's own. After B: both would migrate the same database.
+  litellm-c:
+    <<: *litellm
+    depends_on:
+      postgres: { condition: service_healthy }
+      litellm-b: { condition: service_healthy }
+    ports: ['127.0.0.1:4202:4000']
+    volumes: ['./litellm/${SPIKE_CONFIG_C:-config-c.yaml}:/app/config.yaml:ro']
