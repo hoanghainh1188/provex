@@ -445,7 +445,8 @@ where
 
     let limit = cfg.contract_limits.map(|l| l.max_duration);
     if limit.is_some() {
-        let first = checkpoint::first_start(&platform.store, &ledger.record().issue_id).await?;
+        let (id, now) = (&ledger.record().issue_id, ledger.started_at_ms());
+        let first = checkpoint::first_start(&platform.store, id, now).await?;
         ledger = ledger.started_at(first);
     }
     ledger.job_started().await?;

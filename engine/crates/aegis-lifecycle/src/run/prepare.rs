@@ -555,8 +555,10 @@ where
     }
     tools.shutdown().await;
     // What the gate's base copy refreshed goes up for the next host.
+    // Not for a stopped job: it would take the time of its cleanup.
     if let Some(store) = &remote {
-        store.push_parts(cfg, profiles, env.job_dir()).await;
+        let push = store.push_parts(cfg, profiles, env.job_dir());
+        let _ = interrupt.run_until_cancelled(push).await;
     }
     result
 }

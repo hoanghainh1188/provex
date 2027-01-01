@@ -325,14 +325,15 @@ async fn a_cancel_is_a_kill() {
 /// Longer than a stop may take, shorter than any wait it must cut off.
 const SOON: Duration = Duration::from_secs(60);
 
-/// What a job with `model` ends as when its time is up after 3 s. `change` sets up its tree.
+/// What a job with `model` ends as when its time is up after `seconds`. `change` sets up its tree.
 async fn out_of_time(
+    seconds: u64,
     model: Scripted,
     change: impl FnOnce(&Scratch, &mut RunConfig),
 ) -> (Scratch, Vec<Value>, IssueReport) {
     let scratch = repo_with_bug();
     let limits = JobLimits {
-        max_duration: Duration::from_secs(3),
+        max_duration: Duration::from_secs(seconds),
         ..WIDE
     };
     let mut config = config(&scratch, limits);
@@ -350,7 +351,7 @@ async fn out_of_time(
 async fn the_time_limit_cuts_off_a_model_call() {
     let model = scripted(vec![]);
     model.hang_when_done.store(true, SeqCst);
-    let (_scratch, told, report) = out_of_time(model, |_, _| {}).await;
+    let (_scratch, told, report) = out_of_time(3, model, |_, _| {}).await;
     assert_eq!(reason(&told), ("agent_stopped", "duration"));
     assert_eq!(
         report.reason.as_deref(),
@@ -363,7 +364,7 @@ async fn the_time_limit_cuts_off_a_model_call() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_time_limit_cuts_off_a_tool_call_and_leaves_no_process() {
     let model = scripted(vec![call("t1", "run_tests", json!({"test": "slow"}))]);
-    let (scratch, told, _) = out_of_time(model, |scratch, config| {
+    let (scratch, told, _) = out_of_time(10, model, |scratch, config| {
         let pid = scratch.0.join("pid");
         let step = format!("echo $$ > '{}'; sleep 600; true", pid.display());
         let gate = config.repo.overrides["gate"].as_table_mut().unwrap();
@@ -454,6 +455,63 @@ async fn cut_short(scratch: &Scratch, limits: JobLimits, ago: Option<Duration>) 
     kept.state["started_at_ms"] = json!(started);
     p.store.save_checkpoint(&id, &kept).await.unwrap();
     (p, started)
+}
+
+/// #115: also one that died before its first model call ended, which has no work to go on from.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_that_died_early_has_the_time_it_has_left() {
+    let scratch = repo_with_bug();
+    let model = scripted(vec![]);
+    *model.light_hangs.lock().unwrap() = Some(LightHangs::Always);
+    let p = platform(config(&scratch, WIDE), model);
+    let first = tokio::spawn({
+        let (p, events) = (Arc::clone(&p), events(&scratch));
+        async move { observed(&p, issue(), events, CancellationToken::new()).await }
+    });
+    while p.provider.requests_for("light").is_empty() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    first.abort();
+    let _ = first.await;
+    let id = aegis_ledger::IssueId::parse("fixture-7").unwrap();
+    let mut kept = p.store.checkpoint(&id).await.unwrap().expect("its start");
+    let started = kept.state["started_at_ms"].as_u64().expect("a start");
+    kept.state["started_at_ms"] = json!(started - 3_600_000);
+    p.store.save_checkpoint(&id, &kept).await.unwrap();
+
+    let events = events(&scratch);
+    observed(&p, issue(), events.clone(), CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(reason(&told(&events)[2..]), ("agent_stopped", "duration"));
+    assert_eq!(p.provider.requests_for("light").len(), 1, "asked no more");
+}
+
+/// #115: a call that nothing cuts off, here of a lane a governed run does not use, is given up with
+/// the job.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_job_that_does_not_end_is_given_up() {
+    let scratch = repo_with_bug();
+    let model = scripted(vec![]);
+    *model.light_hangs.lock().unwrap() = Some(LightHangs::Always);
+    let p = platform(config(&scratch, WIDE), model);
+    let spike = IssueInput {
+        kind: Some(aegis_ledger::IssueKind::Anomaly),
+        ..issue()
+    };
+    let events = events(&scratch);
+    let cancel = CancellationToken::new();
+    let job = observed(&p, spike, events.clone(), cancel.clone());
+    let stop = async {
+        while p.provider.requests_for("light").is_empty() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        cancel.cancel();
+    };
+    let both = async { tokio::join!(job, stop) };
+    let (report, ()) = tokio::time::timeout(SOON, both).await.expect("given up");
+    assert_eq!(report.unwrap().reason.as_deref(), Some("cancelled"));
+    assert_eq!(reason(&told(&events)[2..]), ("agent_stopped", "kill"));
 }
 
 /// #115: a resumed job has only the time it has left, here 5 s of an hour.
