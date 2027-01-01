@@ -23,8 +23,8 @@
     "@provex/messages": "workspace:*",
     "@provex/secrets": "workspace:*",
     "@provex/telemetry": "workspace:*",
-    "@temporalio/activity": "1.25.0",
-    "@temporalio/worker": "1.25.0"
+    "@temporalio/activity": "1.28.0",
+    "@temporalio/worker": "1.28.0"
   },
   "bin": {
     "sdlc-runner": "dist/main.js"

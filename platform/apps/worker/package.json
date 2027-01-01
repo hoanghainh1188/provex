@@ -26,11 +26,11 @@
     "@provex/secrets": "workspace:*",
     "@provex/telemetry": "workspace:*",
     "@provex/workflow-client": "workspace:*",
-    "@temporalio/activity": "1.25.0",
-    "@temporalio/client": "1.25.0",
-    "@temporalio/worker": "1.25.0",
-    "@temporalio/workflow": "1.25.0",
-    "zod": "4.6.6"
+    "@temporalio/activity": "1.28.0",
+    "@temporalio/client": "1.28.0",
+    "@temporalio/worker": "1.28.0",
+    "@temporalio/workflow": "1.28.0",
+    "zod": "4.6.7"
   },
   "bin": {
     "sdlc-worker": "dist/main.js"
