@@ -143,9 +143,10 @@ key. Platform không bao giờ tin key này.
 - Contract có tên model chứa `@` hoặc `+` bị từ chối lúc cấp, vì v6 không cho hai ký tự này.
 - Project đặt `run.contract_validity_minutes` trên 1440 không cấp được v6 (I12); lỗi nêu tên cấu hình này.
 - Sửa nội dung fixture đã ký phải chạy lại lệnh sinh; quên thì test TypeScript fail.
-- Code đọc lại contract đã lưu chưa hiểu v6: Cost Controller, snapshot, `tools/credentials.ts`,
-  `knowledge-read.ts` của runner, và `workflow/publish.ts` (dùng `autonomy_level`, v6 không có). #120 và
-  #121 xử lý, trước khi có run engine thật.
+- Code đọc lại contract đã lưu chưa hiểu v6, ở sáu chỗ: Cost Controller, snapshot,
+  `tools/credentials.ts`, `knowledge-read.ts` của runner, `workflow/publish.ts` của core (dùng
+  `autonomy_level`, v6 không có), và `workspace/publish.ts` của runner (dùng `agent_id`, v6 đặt trong
+  `agent`). #120 sửa cả sáu chỗ, #121 test phần chi phí, trước khi có run engine thật.
 
 ## 5. Việc đi kèm trong cùng PR
 
