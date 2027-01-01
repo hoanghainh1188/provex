@@ -54,7 +54,7 @@ pub(crate) struct Scripted {
     pub(crate) down: std::sync::atomic::AtomicBool,
     /// Run once, as Core gives its last scripted reply: what happens
     /// elsewhere while the job works (#678).
-    on_last: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    pub(crate) on_last: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Scripted {
@@ -115,6 +115,9 @@ impl ModelProvider for Scripted {
             return Err(ProviderError::BudgetExceeded);
         }
         if request.model != "light" && self.down.load(std::sync::atomic::Ordering::SeqCst) {
+            if let Some(on_last) = self.on_last.lock().unwrap().take() {
+                on_last();
+            }
             return Err(ProviderError::PolicyViolation {
                 model: request.model.clone(),
                 reason: "the gateway is down".into(),

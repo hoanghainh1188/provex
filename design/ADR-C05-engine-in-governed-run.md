@@ -7,7 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
-| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -237,6 +237,8 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
   bị cắt: cả engine lẫn runner đều bỏ qua nó.
 - Engine khởi động lại thì đọc file, rồi ghi tiếp từ `seq` cuối. File hỏng, `seq` hở hoặc ID của run khác
   thì engine không ghi tiếp, và run kết thúc `failed`. Không ghi được event thì job cũng dừng như vậy.
+- Các event của một lần chạy gate được ghi cùng lúc. Máy mất điện đúng lúc đó thì lần thử ấy có thể thiếu
+  các bước cuối. `seq` vẫn liền nhau, và gate chạy lại là lần thử mới với đủ 11 bước.
 
 **Engine gửi event nào, khi nào:**
 

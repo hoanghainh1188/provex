@@ -269,7 +269,8 @@ where
 /// the caller gives: a lane that ends with a diagnosis or a plan has no
 /// patch, so for the observer it failed, and the sessions of a batch tell
 /// it nothing. An event it does not record is an error here, and stops the
-/// job.
+/// job. An error before the job starts, such as a ledger that cannot be
+/// opened, tells it nothing either: its end is then the caller's to tell.
 pub async fn run_issue_observed<P, S>(
     platform: Arc<Platform<P, S>>,
     issue: IssueInput,
@@ -469,9 +470,12 @@ where
     if ending.outcome == Outcome::StoppedSteps {
         ending.reason = deadline.explain(ending.reason);
     }
-    // What a cancel breaks off has no cause of its own.
-    if ending.end == JobEnd::Failed(FailCause::Engine)
-        && let Some(cause) = deadline.cause()
+    // What a cancel breaks off has no cause of its own. Nor has a failed
+    // model call: a killed run's key is taken back (ADR-C05 D8).
+    if matches!(
+        ending.end,
+        JobEnd::Failed(FailCause::Engine | FailCause::ModelGateway)
+    ) && let Some(cause) = deadline.cause()
     {
         ending.end = JobEnd::Stopped(cause);
     }

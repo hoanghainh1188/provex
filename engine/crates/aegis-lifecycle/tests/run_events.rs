@@ -321,6 +321,40 @@ async fn a_cancel_is_a_kill() {
     assert_eq!(reason(&told), ("agent_stopped", "kill"));
 }
 
+/// The platform takes back the key of a killed run, so the call in flight fails (ADR-C05 D8).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_that_fails_after_a_cancel_is_a_kill() {
+    let cancel = CancellationToken::new();
+    let model = scripted(vec![]);
+    model.down.store(true, SeqCst);
+    let kill = cancel.clone();
+    *model.on_last.lock().unwrap() = Some(Box::new(move || kill.cancel()));
+    let told = ends(WIDE, model, cancel).await;
+    assert_eq!(reason(&told), ("agent_stopped", "kill"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_patch_the_gate_never_passes_fails() {
+    if !tools_ready() {
+        return;
+    }
+    let model = Scripted::new(
+        vec![create_repro("t1"), fixed_answer(), fixed_answer()],
+        vec![fixed_answer(), fixed_answer()],
+    );
+    let told = ends(WIDE, model, CancellationToken::new()).await;
+    let (end, gates) = told.split_last().unwrap();
+    for (steps, attempt) in gates.chunks(11).zip(1..) {
+        assert_gate_run(steps, attempt);
+        assert_eq!(result(steps, "repro_test"), "fail");
+    }
+    assert_eq!(gates.len(), 4 * 11);
+    assert_eq!(
+        reason(std::slice::from_ref(end)),
+        ("agent_failed", "gate_failed")
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_is_detected_then_stopped() {
     let limits = JobLimits {
