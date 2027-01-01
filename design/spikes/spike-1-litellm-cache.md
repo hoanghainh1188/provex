@@ -267,7 +267,7 @@ Nhánh C không đạt T1 với v1.106.6 đang ghim, nên kết quả này chỉ
 
 - D7 giữ nguyên: LiteLLM là Model Gateway duy nhất ở chế độ governed. Không cần phương án ở mục 8.
 - Điều kiện: nâng LiteLLM của platform lên v1.116.0 trở lên trước khi engine gọi model qua gateway có
-  guardrail. Việc này có một issue M1 riêng.
+  guardrail. Việc này là issue #149.
 
 Cả bốn giai đoạn chạy trong ngày 2027-01-01 và tốn 2,99 USD.
 
