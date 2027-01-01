@@ -215,6 +215,7 @@ describe.skipIf(!liveEnabled || !process.env.SDLC_TEST_DATABASE_URL)(
             id: agent.id,
             version: '1.0.0',
             instructionsSha256: 'c'.repeat(64),
+            rootInstructionsSha256: null,
             tools: ['editor'],
             adapter: 'openhands',
           },

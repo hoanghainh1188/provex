@@ -46,6 +46,8 @@ export class Secret implements RedactedSecret {
 export interface World {
   base: string;
   instructions: string | null;
+  /** #135: the content of single paths; every other path serves `instructions`. */
+  files: Readonly<Record<string, string>>;
   models: string[];
   gitDown: boolean;
   /** The tenant's monthly budget; null: none. */
@@ -83,6 +85,7 @@ export async function harness(db: TestDatabase): Promise<Harness> {
   const world: World = {
     base: BASE_1,
     instructions: AGENTS_MD,
+    files: {},
     models: [MODEL],
     gitDown: false,
     tenantBudget: null,
@@ -94,10 +97,12 @@ export async function harness(db: TestDatabase): Promise<Harness> {
         world.gitDown
           ? Promise.reject(new GitHostError('server_error'))
           : Promise.resolve(world.base),
-      getFileAtCommit: () =>
-        world.instructions === null
+      getFileAtCommit: (_ref, path) => {
+        const content = world.files[path] ?? world.instructions;
+        return content === null
           ? Promise.reject(new GitHostError('not_found'))
-          : Promise.resolve(world.instructions),
+          : Promise.resolve(content);
+      },
       listPaths: () =>
         world.paths === 'truncated'
           ? Promise.reject(new GitHostError('tree_truncated'))

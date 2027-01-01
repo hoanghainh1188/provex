@@ -215,6 +215,7 @@ export async function startAgentRun(input: StartAgentRun): Promise<AgentRunFixtu
         id: agent.id,
         version: '1.0.0',
         instructionsSha256: input.instructionsSha256 ?? 'c'.repeat(64),
+        rootInstructionsSha256: null,
         tools: ['file_editor', 'terminal'],
         adapter: ADAPTER,
       },

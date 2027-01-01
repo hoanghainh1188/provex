@@ -341,7 +341,7 @@ export async function evaluateG4(
     agentKey: agent.agent.key,
     agentVersion: agent.agent.version,
     instructionsSha256: agent.agent.instructionsSha256,
-    rootInstructionsSha256: agent.agent.rootInstructionsSha256 ?? null,
+    rootInstructionsSha256: agent.agent.rootInstructionsSha256,
     runtimeImageDigest:
       agent.agent.adapter === ENGINE_ADAPTER ? agent.agent.runtimeImageDigest : null,
     repoPath: facts.repoPath,

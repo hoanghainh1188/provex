@@ -144,6 +144,7 @@ describeDb('C02: Run Contracts on PostgreSQL', () => {
       id: s.agentId,
       version: '1.4.0',
       instructionsSha256: SHA('c'),
+      rootInstructionsSha256: null,
       tools: ['shell:test', 'git', 'editor', 'browser'],
       adapter: 'openhands',
     },
