@@ -17,6 +17,7 @@
 //   nothing is wrapped (`knowledge_unavailable`).
 // - X06 PR 2 (ADR-M108 §2.8): a `read_code` tool gets the code index and a login of the code read
 //   role, and no model key.
+// - #135: the contract of schema 4 or 5 has the hash of the agent's second pinned file.
 import crypto from 'node:crypto';
 
 import { TreeSitterExtractor } from '@provex/adapter-code-treesitter';
@@ -1070,6 +1071,62 @@ describeDb('C06 session 1: gate G4 on PostgreSQL', () => {
       const contract = (await t.f.scope.runContracts.getByRunId(result.run.runId))!.contract_json;
       expect(contract).toMatchObject({ schema_version: 3, tool_grants: [] });
     });
+
+    // #135 (ADR-M106 §2.4): the signed record names every file the agent pins.
+    it.each([
+      { name: 'a folder', folder: 'packages/web', pinned: true, memory: false, schema: 4 },
+      { name: 'the whole repository', folder: '', pinned: true, memory: false, schema: 4 },
+      {
+        name: 'a folder and memory',
+        folder: 'packages/web',
+        pinned: true,
+        memory: true,
+        schema: 5,
+      },
+      { name: 'a folder', folder: 'packages/web', pinned: false, memory: false, schema: 4 },
+      { name: 'memory', folder: '', pinned: false, memory: true, schema: 5 },
+      { name: 'the whole repository', folder: '', pinned: false, memory: false, schema: 3 },
+    ])(
+      '#135: $name, second file pinned: $pinned, memory: $memory → schema $schema with its hash or null',
+      async ({ folder, pinned, memory, schema }) => {
+        const first = folder === '' ? 'AGENTS.md' : `${folder}/AGENTS.md`;
+        const second = folder === '' ? 'CLAUDE.md' : 'AGENTS.md';
+        const intent = await atG4(t, 'medium');
+        await t.f.scope.projects.update(intent.project_id, { repo_path: folder });
+        const agent = await seedAgent(t.f.scope, t.f.users.a, {
+          model: MODEL,
+          instructionsRef: `${first}@v1`,
+          instructionsSha256: sha256(AGENTS_MD),
+          ...(pinned
+            ? { rootInstructions: { ref: `${second}@v1`, sha256: sha256(AGENTS_MD) } }
+            : {}),
+          tools: ['file_editor', 'terminal'],
+        });
+        await t.setConfig(
+          `run:\n  agent_key: ${agent.key}\n${memory ? 'memory:\n  mode: read\n' : ''}`,
+        );
+        t.world.paths = pinned ? [first, second] : [first];
+        expect(await t.settle(intent)).toEqual({ outcome: 'waiting', reason: 'run_pending' });
+        const result = await prepareRun(
+          t.f.scope,
+          { ...deps(), memory: { gitHost: { listFolder: () => Promise.resolve([]) } } },
+          intent.id,
+        );
+        expect(result).toMatchObject({ ok: true });
+        if (!result.ok) return;
+        const contract = (await t.f.scope.runContracts.getByRunId(result.run.runId))!.contract_json;
+        expect(contract).toMatchObject({ schema_version: schema });
+        if (schema === 3) {
+          expect(contract).not.toHaveProperty('repo_path');
+          expect(contract).not.toHaveProperty('root_instructions_sha256');
+          return;
+        }
+        expect(contract).toMatchObject({
+          repo_path: folder,
+          root_instructions_sha256: pinned ? sha256(AGENTS_MD) : null,
+        });
+      },
+    );
   });
   describe('U02: the recorded waiting reason (migration 0025)', () => {
     it('a move clears it; the next step records the new one', async () => {

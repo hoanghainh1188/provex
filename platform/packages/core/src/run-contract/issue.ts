@@ -42,8 +42,11 @@ export interface RunContractAgent {
    * only (`issueEngineRunContract`), and the schema check refuses it here (ADR-C07 D4).
    */
   readonly adapter: SandboxAdapterCode;
-  /** O06 (ADR-M31 §2.5 0.6): the SHA-256 of the agent's second pinned file; null or absent: none. */
-  readonly rootInstructionsSha256?: string | null;
+  /**
+   * O06 (ADR-M31 §2.5 0.6): the SHA-256 of the agent's second pinned file; null: none. Required, so
+   * that no caller leaves a pinned file out of the signed contract (#135).
+   */
+  readonly rootInstructionsSha256: string | null;
 }
 
 export interface IssueRunContract {
@@ -199,7 +202,7 @@ export async function issueRunContract(
   const expiresAt = new Date(issuedAt.getTime() + config.run.contract_validity_minutes * 60_000);
   // O06 (ADR-M106 §2.4): schema 4 only for a project with a folder or an agent with a second
   // pinned file; every other contract stays schema 3.
-  const rootSha256 = input.agent.rootInstructionsSha256 ?? null;
+  const rootSha256 = input.agent.rootInstructionsSha256;
   const folder = project.repo_path !== '' || rootSha256 !== null;
   // X13 (QUESTIONS #712): schema 5 = schema 4's fields plus `memory`, only with memory on.
   const memory = input.memory;
