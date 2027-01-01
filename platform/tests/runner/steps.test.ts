@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createStateVolume,
   DockerClient,
+  findRunObjects,
   RunnerError,
   stepName,
   StepRunner,
@@ -210,6 +211,13 @@ describe('the steps of an engine run (stub Docker)', () => {
       expect(deletes.slice(-2)).toEqual([
         `DELETE /volumes/${stepRun.names.volume}`,
         `DELETE /volumes/${state}`,
+      ]);
+    });
+
+    it('a runner that starts again finds a run of which only the state volume is left', async () => {
+      await createStateVolume(docker, s, RUN_ID, TENANT_ID);
+      expect(await findRunObjects(docker, 'sdlc')).toEqual([
+        { runId: RUN_ID, tenantId: TENANT_ID },
       ]);
     });
 
