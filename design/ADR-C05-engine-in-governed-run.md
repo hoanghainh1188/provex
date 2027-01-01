@@ -289,14 +289,16 @@ Nguyên tắc: bên nào áp dụng được thì áp dụng; không bên nào �
   | Core | `model_ref` trong fingerprint của contract |
   | Light, Expert | Bảng tier trong image engine. Model không có trong `allowed_models` thì tier đó dùng `model_ref` |
 
-  Fingerprint bao gồm cả `model_ref` lẫn digest của image, nên đổi model của tier nào cũng ra fingerprint
-  mới. Contract không cần thêm trường.
+  Fingerprint có `model_ref` và digest của image, nên đổi model Core hay bảng tier đều ra fingerprint mới.
+  `allowed_models` không nằm trong fingerprint: hai contract cùng fingerprint mà khác danh sách này có thể
+  dùng model Light, Expert khác nhau. Model thật của mỗi tier vẫn suy ra được từ contract đã ký và digest
+  của image, nên contract không cần thêm trường.
 - HTTP không mã hoá chỉ được dùng cho đúng địa chỉ `model_gateway` trong `start`, và địa chỉ đó phải có
   trong `egress_allowlist`. Client không đi theo redirect và không dùng proxy của môi trường, để virtual
   key không tới nơi khác. `standalone` vẫn bắt buộc HTTPS ngoài loopback.
 - Hết budget là 422 kèm `budget_exceeded` ở `error.type` hoặc `error.litellm_error_type` (ADR-M24 mục 2.2).
   Engine không thử lại, và job kết thúc với lý do hết budget. 429 và 529 được thử lại; engine tự chọn thời
-  gian chờ khi không có `retry-after`.
+  gian chờ khi không có `retry-after` (429: 20 giây rồi 40 giây, vì giới hạn tính theo phút).
 - Text lỗi của LiteLLM có thể chứa virtual key, nên engine bỏ nó và chỉ giữ mã.
 - Engine không tự gửi label chi phí. Platform đã gắn label vào virtual key, và LiteLLM chép chúng vào mọi
   lời gọi (ADR-M24 mục 2.2).
