@@ -106,7 +106,7 @@ pub(crate) async fn at_base(
             .collect(),
         ..s
     });
-    let (sandbox, services) = match with_sidecars(cfg, sandbox).await {
+    let (sandbox, services) = match with_sidecars(cfg, sandbox, gate_cancel.clone()).await {
         Ok(started) => started,
         Err(why) => {
             tracing::info!(issue = %issue.id, %why, "the data-contract check did not run");
@@ -156,6 +156,7 @@ pub(crate) async fn at_base(
 async fn with_sidecars(
     cfg: &RunConfig,
     sandbox: Option<Sandbox>,
+    cancel: CancelToken,
 ) -> Result<(Option<Sandbox>, Option<SidecarSession>), String> {
     if sandbox.is_none() && !cfg.repo.sidecars.is_empty() {
         return Err("the repo's sidecars run only in the sandbox".into());
@@ -164,7 +165,7 @@ async fn with_sidecars(
     else {
         return Ok((sandbox, None));
     };
-    let session = tokio::task::spawn_blocking(move || sidecars.start())
+    let session = tokio::task::spawn_blocking(move || sidecars.start_with(&cancel))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("the sidecars did not start: {e}"))?;

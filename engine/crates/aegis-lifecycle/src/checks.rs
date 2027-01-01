@@ -84,6 +84,8 @@ pub struct JobCheck {
     /// The router as the loop started.
     pub router: Router,
     pub cancel: CancellationToken,
+    /// Cuts off the call in flight.
+    interrupt: CancellationToken,
     impact_checks: usize,
     /// The Run Contract's loop threshold, and the job's calls before this
     /// loop.
@@ -97,6 +99,7 @@ impl JobCheck {
             budget,
             router,
             cancel,
+            interrupt: CancellationToken::new(),
             impact_checks: 0,
             loop_limit: None,
             halt: Mutex::new(None),
@@ -105,6 +108,13 @@ impl JobCheck {
 
     pub fn with_impact_checks(mut self, impact_checks: usize) -> Self {
         self.impact_checks = impact_checks;
+        self
+    }
+
+    /// Once `interrupt` is cancelled, with `cancel` or after it, the model
+    /// call or the tool call in flight is cut off too.
+    pub fn with_interrupt(mut self, interrupt: CancellationToken) -> Self {
+        self.interrupt = interrupt;
         self
     }
 
@@ -191,6 +201,10 @@ impl StopCheck for JobCheck {
             *slot = Some(halt);
         }
         Some(text)
+    }
+
+    fn interrupted(&self) -> impl Future<Output = ()> + Send {
+        self.interrupt.cancelled()
     }
 }
 

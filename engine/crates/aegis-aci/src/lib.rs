@@ -95,9 +95,9 @@ impl Aci {
             .any(|p| p.profile.gate.repro_test.command().is_some())
     }
 
-    /// Stops a `run_tests` call in progress, and refuses later ones; for a
-    /// server shutting down.
-    pub fn tests_cancel_token(&self) -> CancelToken {
+    /// Stops a test or a formatter in progress, and refuses later ones; for
+    /// a server shutting down.
+    pub fn cancel_token(&self) -> CancelToken {
         self.tests.cancel_token()
     }
 
@@ -251,7 +251,7 @@ impl Aci {
 
     /// A new file; refused when it already exists or does not parse.
     pub fn create_file(&mut self, file: &str, content: &str) -> Result<EditOutcome, AciError> {
-        let outcome = edit::create(&self.workspace, file, content)?;
+        let outcome = edit::create(&self.workspace, file, content, &self.cancel_token())?;
         if let EditOutcome::Applied(snippet) = &outcome {
             self.changed
                 .mark(&self.workspace.root().join(&snippet.path));
@@ -284,7 +284,7 @@ impl Aci {
     }
 
     pub fn edit(&mut self, request: EditRequest<'_>) -> Result<EditOutcome, AciError> {
-        let outcome = edit::edit(&self.workspace, request)?;
+        let outcome = edit::edit(&self.workspace, request, &self.cancel_token())?;
         if let EditOutcome::Applied(snippet) = &outcome {
             self.changed
                 .mark(&self.workspace.root().join(&snippet.path));

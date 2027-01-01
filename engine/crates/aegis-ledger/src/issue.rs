@@ -41,6 +41,14 @@ pub struct IssueLedger<'a, S> {
     /// Files the last patch changes, once it passed the gate; only known to
     /// an observed job.
     passed_files: Option<u64>,
+    started_at_ms: u64,
+}
+
+/// Milliseconds since the Unix epoch.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 impl<'a, S: LedgerStore> IssueLedger<'a, S> {
@@ -61,7 +69,29 @@ impl<'a, S: LedgerStore> IssueLedger<'a, S> {
             record: IssueRecord::from_events(issue, &events),
             observer: None,
             passed_files: None,
+            started_at_ms: now_ms(),
         })
+    }
+
+    /// Goes on with a job that started at `started_at_ms`, when given: an
+    /// earlier process began it (#115).
+    pub fn started_at(self, started_at_ms: Option<u64>) -> Self {
+        Self {
+            started_at_ms: started_at_ms.unwrap_or(self.started_at_ms),
+            ..self
+        }
+    }
+
+    /// When the job first started, in milliseconds since the Unix epoch;
+    /// without [`Self::started_at`], when the ledger was opened.
+    pub fn started_at_ms(&self) -> u64 {
+        self.started_at_ms
+    }
+
+    /// The time since the job first started, by the wall clock: the time no
+    /// process worked on it counts too.
+    pub fn age(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(now_ms().saturating_sub(self.started_at_ms))
     }
 
     /// Tells `observer` what the job does from here on (#117).

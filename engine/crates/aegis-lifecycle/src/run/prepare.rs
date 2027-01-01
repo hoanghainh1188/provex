@@ -3,6 +3,9 @@
 
 use super::*;
 
+/// How long a stopped job waits for its code graph to drop the job's index.
+const GRAPH_CLOSE: Duration = Duration::from_secs(2);
+
 pub(super) async fn prepare_and_work<P, S>(
     platform: &Platform<P, S>,
     ledger: &mut IssueLedger<'_, S>,
@@ -94,7 +97,14 @@ where
             },
             None,
         ),
-        None => light::classify(&platform.provider, &cfg.models.light, issue).await,
+        None => {
+            let classify = light::classify(&platform.provider, &cfg.models.light, issue);
+            let interrupt = deadline::interrupt(cfg, cancel);
+            match interrupt.run_until_cancelled(classify).await {
+                Some(classified) => classified,
+                None => return Ok(Ending::cancelled()),
+            }
+        }
     };
     if let Some(r) = &response {
         ledger
@@ -487,13 +497,23 @@ where
         },
     };
     let first_message = first_message + &crate::language::directive(cfg.repo.locale);
-    let tools = McpTools::connect(&env.tool_servers(cfg, profiles)?).await?;
+    let interrupt = deadline::interrupt(cfg, cancel);
+    let servers = env.tool_servers(cfg, profiles)?;
+    let connecting = interrupt.run_until_cancelled(McpTools::connect(&servers));
+    let Some(tools) = connecting.await.transpose()? else {
+        return Ok(Ending::cancelled());
+    };
     let queries = cfg.codebase_memory.as_ref().map(|c| c.tools.as_slice());
-    let graph = match CodeGraph::open(&tools, queries, env.root()).await {
-        Ok(graph) => graph,
-        Err(e) => {
+    let opening = interrupt.run_until_cancelled(CodeGraph::open(&tools, queries, env.root()));
+    let graph = match opening.await {
+        Some(Ok(graph)) => graph,
+        Some(Err(e)) => {
             tools.shutdown().await;
             return Err(e);
+        }
+        None => {
+            tools.shutdown().await;
+            return Ok(Ending::cancelled());
         }
     };
     let session = Session::new(
@@ -510,6 +530,7 @@ where
         issue: &issue_id,
         base,
         start,
+        started_at_ms: ledger.started_at_ms(),
     });
     let context = DriveContext {
         profiles,
@@ -526,11 +547,18 @@ where
         resume: resumed,
     };
     let result = drive(platform, ledger, &graph, start, context, cancel).await;
-    graph.close().await;
+    if interrupt.is_cancelled() {
+        // Its index only takes room: the time left is for the servers.
+        let _ = tokio::time::timeout(GRAPH_CLOSE, graph.close()).await;
+    } else {
+        graph.close().await;
+    }
     tools.shutdown().await;
     // What the gate's base copy refreshed goes up for the next host.
+    // Not for a stopped job: it would take the time of its cleanup.
     if let Some(store) = &remote {
-        store.push_parts(cfg, profiles, env.job_dir()).await;
+        let push = store.push_parts(cfg, profiles, env.job_dir());
+        let _ = interrupt.run_until_cancelled(push).await;
     }
     result
 }

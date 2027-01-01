@@ -63,6 +63,8 @@ struct Kept<'a> {
     state: &'a DriveState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pod: Option<&'a str>,
+    /// When the job first started (#115), see [`first_start`].
+    started_at_ms: u64,
 }
 
 /// [`Kept`], read back.
@@ -182,6 +184,35 @@ pub(crate) struct Saving<'a> {
     pub issue: &'a IssueId,
     pub base: &'a str,
     pub start: &'a str,
+    /// When the job first started, in milliseconds since the Unix epoch.
+    pub started_at_ms: u64,
+}
+
+/// When the job of `issue` first started, as its checkpoint says: also one
+/// that [`load`] refuses, as the job that starts over is the same. `None`
+/// for one written before #115. Without a checkpoint the job starts `now_ms`,
+/// and that is kept at once: a job can die before its first model call ends.
+pub(crate) async fn first_start<S: LedgerStore>(
+    store: &S,
+    issue: &IssueId,
+    now_ms: u64,
+) -> Result<Option<u64>, LifecycleError> {
+    if let Some(checkpoint) = store.checkpoint(issue).await? {
+        return Ok(checkpoint
+            .state
+            .get("started_at_ms")
+            .and_then(serde_json::Value::as_u64));
+    }
+    let only_the_start = Checkpoint {
+        version: CHECKPOINT_VERSION,
+        turn: 0,
+        base: String::new(),
+        start: String::new(),
+        diff: String::new(),
+        state: serde_json::json!({ "started_at_ms": now_ms }),
+    };
+    store.save_checkpoint(issue, &only_the_start).await?;
+    Ok(Some(now_ms))
 }
 
 /// Keeps `state` and the tree's changes as the job's checkpoint at its
@@ -197,6 +228,7 @@ pub(crate) async fn save<S: LedgerStore, E: ExecutionEnv>(
     let kept = Kept {
         state,
         pod: env.pod(),
+        started_at_ms: at.started_at_ms,
     };
     let state = match serde_json::to_value(&kept) {
         Ok(state) => state,
@@ -242,6 +274,10 @@ pub(crate) async fn load<S: LedgerStore>(
             return None;
         }
     };
+    if checkpoint.start.is_empty() {
+        // Only when the job started, see `first_start`.
+        return None;
+    }
     let refuse = |why: String| {
         tracing::warn!(%issue, why, "the checkpoint is not resumed; starting over");
         None
@@ -379,6 +415,11 @@ mod tests {
             .unwrap();
         rt.block_on(async {
             assert!(load(&store, &issue, &a, 9).await.is_none(), "none kept");
+            for now in [41, 50] {
+                let first = first_start(&store, &issue, now).await.unwrap();
+                assert_eq!(first, Some(41), "kept from the first call");
+                assert!(load(&store, &issue, &a, 9).await.is_none());
+            }
             for bad in [
                 keep(&"f".repeat(40), CHECKPOINT_VERSION, 3),
                 keep(start, CHECKPOINT_VERSION + 1, 3),
@@ -400,12 +441,15 @@ mod tests {
             let kept = Kept {
                 state: &state,
                 pod: Some("pod-7"),
+                started_at_ms: 42,
             };
             let with_pod = Checkpoint {
                 state: serde_json::to_value(&kept).unwrap(),
                 ..keep(start, CHECKPOINT_VERSION, 3)
             };
+            assert_eq!(first_start(&store, &issue, 50).await.unwrap(), None);
             store.save_checkpoint(&issue, &with_pod).await.unwrap();
+            assert_eq!(first_start(&store, &issue, 50).await.unwrap(), Some(42));
             let resume = load(&store, &issue, &a, 9).await.expect("resumable");
             assert_eq!(
                 (resume.state, resume.pod.as_deref()),

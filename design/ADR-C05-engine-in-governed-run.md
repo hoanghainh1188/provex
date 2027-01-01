@@ -7,7 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
-| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -280,6 +280,10 @@ Heartbeat không phải bằng chứng, nên không đưa vào Run Event. Có ba
 Bộ đếm tiến độ đếm lần gọi model, tool call và bước gate đã xong. Khi một bước đang chạy, runner không
 tính thời gian đó là đứng yên, vì bước đã có thời gian tối đa riêng.
 
+Engine đếm 2 phút từ lúc nhận `start`, rồi từ mỗi lần `poll`. Chỉ `poll` mới tính; lời gọi khác thì không.
+Hết 2 phút thì engine dừng theo D8 với lý do `kill`, rồi thoát mà không chờ xác nhận. Event cuối vẫn nằm
+trong hàng đợi. Luật này vẫn đúng khi engine đang dừng hoặc đã xong việc.
+
 ### D8 – Dừng
 
 Kill, hết budget, hết giờ và phát hiện lặp đều đi cùng một đường. Runner đọc trạng thái run mỗi giây,
@@ -293,6 +297,21 @@ Kill, hết budget, hết giờ và phát hiện lặp đều đi cùng một đ
    2.6: chỉ sau khi mọi process đã dừng và virtual key đã bị từ chối. Lưu lỗi thì vẫn dọn.
 5. Runner dọn mọi container bước theo label, rồi mạng và cả hai volume. Worker thu hồi virtual key
    ngay khi có lệnh kill, không chờ bước nào ở trên.
+
+**Trong engine** (#115):
+
+- `stop`, giới hạn của contract và mất `poll` đều báo vào một chỗ duy nhất. Lý do tới trước được ghi vào
+  `agent_stopped`; lý do tới sau bị bỏ qua. `stop` mang lý do nào thì event ghi lý do đó.
+- Engine cắt ngang việc đang chạy, không chờ nó xong: lần gọi model, khoảng chờ trước lần thử lại, tool
+  call, bước gate, và việc khởi động ACI. Token của lần gọi bị cắt không có trong số liệu của engine;
+  LiteLLM vẫn tính, và số của LiteLLM là số chính thức.
+- Sau đó engine đóng các process con. ACI tự kill container của `run_tests` và của formatter trước khi
+  thoát. Việc dọn này có thời hạn 10 giây; quá hạn thì engine kill process và vẫn ghi event cuối, để event
+  tới được runner trong thời gian chờ.
+- Engine không có số riêng cho thời gian chờ ở bước 3, và `start` không gửi số đó. Runner là bên đếm và
+  kill. Engine giữ API tới khi event cuối được xác nhận và `result` đã được lấy, hoặc tới khi mất `poll` 2
+  phút (D7).
+- `standalone` không đổi: lệnh huỷ vẫn có tác dụng ở bước gate và trước lần gọi model kế tiếp.
 
 Mục tiêu: không còn code nào của run chạy sau **60 giây** kể từ lúc lệnh được ghi vào database, khi
 runner còn sống. Trần cứng vẫn là 5 phút của FR-34, kể cả khi runner đã mất.

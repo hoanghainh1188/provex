@@ -51,7 +51,7 @@ use crate::{IssueInput, LifecycleError, RunConfig};
 
 mod checkpoint;
 mod data_contract;
-mod deadline;
+pub(crate) mod deadline;
 mod deprecations;
 mod drive;
 mod env;
@@ -196,6 +196,11 @@ impl Ending {
         )
     }
 
+    /// A stop from outside, or the time limit: `Deadline` tells which.
+    pub(crate) fn cancelled() -> Self {
+        Self::stop(Outcome::StoppedSteps, "cancelled")
+    }
+
     /// [`Self::because`] names the cause the outcome alone does not tell.
     pub(crate) fn stop(outcome: Outcome, reason: impl Into<String>) -> Self {
         let end = match outcome {
@@ -251,7 +256,8 @@ pub(crate) enum Finish {
 }
 
 /// Runs one issue. `cancel` is checked before every model call and stops a
-/// running gate.
+/// running gate; under a Run Contract it also cuts off the model call and
+/// the tool calls in flight (ADR-C04 D6).
 pub async fn run_issue<P, S>(
     platform: Arc<Platform<P, S>>,
     issue: IssueInput,
@@ -416,7 +422,7 @@ where
     };
     let mut ledger = IssueLedger::open(&platform.store, &platform.prices, regional, issue_id)
         .await?
-        .observed_by(observer);
+        .observed_by(observer.clone());
     // A plan waiting for approval goes on when it is revised (#677), or
     // when its feature's one PR is opened (#678).
     let revising = matches!(stage, Stage::Revision(_) | Stage::Delivery(_));
@@ -437,35 +443,50 @@ where
         )));
     }
 
+    let limit = cfg.contract_limits.map(|l| l.max_duration);
+    if limit.is_some() {
+        let (id, now) = (&ledger.record().issue_id, ledger.started_at_ms());
+        let first = checkpoint::first_start(&platform.store, id, now).await?;
+        ledger = ledger.started_at(first);
+    }
     ledger.job_started().await?;
-    let deadline = Deadline::start(&cancel, cfg.contract_limits.map(|l| l.max_duration));
+    let deadline = Deadline::start(&cancel, limit, ledger.age(), observer);
     let cancel = deadline.token();
-    let prepared = match stage {
-        Stage::Review(round) => {
-            review_and_work(&platform, &mut ledger, &issue, round, cancel).await
+    // On the heap: a whole job is large, and each future around it would hold it once more.
+    let work = Box::pin(async {
+        match stage {
+            Stage::Review(round) => {
+                review_and_work(&platform, &mut ledger, &issue, round, cancel).await
+            }
+            Stage::Revision(revision) => {
+                crate::feature::revise(&platform, &mut ledger, &issue, &revision).await
+            }
+            Stage::Delivery(delivery) => {
+                crate::feature_integrate::deliver(&platform, &mut ledger, &issue, &delivery, cancel)
+                    .await
+            }
+            Stage::Restack(restack) => {
+                crate::feature_restack::restack(&platform, &mut ledger, &issue, &restack, cancel)
+                    .await
+            }
+            Stage::Shadow(shadow) => {
+                crate::shadow_publish::open(&platform, &mut ledger, &issue, &shadow, cancel).await
+            }
+            Stage::SubJob(task) => {
+                sub_job_and_work(&platform, &mut ledger, &issue, *task, cancel).await
+            }
+            Stage::Issue(_) => prepare_and_work(&platform, &mut ledger, &issue, cancel).await,
         }
-        Stage::Revision(revision) => {
-            crate::feature::revise(&platform, &mut ledger, &issue, &revision).await
-        }
-        Stage::Delivery(delivery) => {
-            crate::feature_integrate::deliver(&platform, &mut ledger, &issue, &delivery, cancel)
-                .await
-        }
-        Stage::Restack(restack) => {
-            crate::feature_restack::restack(&platform, &mut ledger, &issue, &restack, cancel).await
-        }
-        Stage::Shadow(shadow) => {
-            crate::shadow_publish::open(&platform, &mut ledger, &issue, &shadow, cancel).await
-        }
-        Stage::SubJob(task) => {
-            sub_job_and_work(&platform, &mut ledger, &issue, *task, cancel).await
-        }
-        Stage::Issue(_) => prepare_and_work(&platform, &mut ledger, &issue, cancel).await,
-    };
-    let mut ending = match prepared {
-        Ok(ending) => ending,
+    });
+    let interrupt = deadline::interrupt(cfg, cancel);
+    let mut ending = match deadline::bounded(&interrupt, work).await {
+        Some(Ok(ending)) => ending,
         // The ledger still gets an outcome, so the run is not left open.
-        Err(e) => Ending::failed(&e),
+        Some(Err(e)) => Ending::failed(&e),
+        None => {
+            tracing::warn!(issue = %issue.id, "the stopped job did not end in time; given up");
+            Ending::cancelled()
+        }
     };
     if ending.outcome == Outcome::StoppedSteps {
         ending.reason = deadline.explain(ending.reason);

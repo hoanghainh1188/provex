@@ -115,7 +115,8 @@ pub const MAX_QUEUE_WAIT: Duration = Duration::from_secs(120);
 #[derive(Debug, Clone)]
 pub struct AciServer {
     aci: Arc<Mutex<Aci>>,
-    tests: CancelToken,
+    /// Stops a test or a formatter in progress.
+    running: CancelToken,
     tool_router: ToolRouter<Self>,
 }
 
@@ -134,17 +135,22 @@ impl AciServer {
             tool_router.remove_route("run_tests");
         }
         Self {
-            tests: aci.tests_cancel_token(),
+            running: aci.cancel_token(),
             aci: Arc::new(Mutex::new(aci)),
             tool_router,
         }
     }
 
-    /// Stops a `run_tests` call in progress and waits up to `grace` for it
-    /// to kill its container and remove the sidecars, so none outlives the
+    /// Stops a test or a formatter in progress, and refuses later ones.
+    pub fn cancel(&self) {
+        self.running.cancel();
+    }
+
+    /// [`Self::cancel`], and waits up to `grace` for
+    /// it to remove its container, and the sidecars, so none outlives the
     /// session.
-    pub fn stop_tests(&self, grace: Duration) {
-        self.tests.cancel();
+    pub fn stop(&self, grace: Duration) {
+        self.cancel();
         let (done, finished) = std::sync::mpsc::channel();
         let aci = Arc::clone(&self.aci);
         std::thread::spawn(move || {

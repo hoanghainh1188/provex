@@ -224,6 +224,7 @@ dependencies = [
  "sha2 0.11.3",
  "thiserror 2.0.28",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]
@@ -3622,6 +3623,7 @@ dependencies = [
  "serde_json_canonicalizer",
  "thiserror 2.0.28",
  "tokio",
+ "tokio-util",
  "wiremock",
 ]
 

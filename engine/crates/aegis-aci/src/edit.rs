@@ -9,6 +9,8 @@ use std::path::Path;
 
 use aegis_lang::{SyntaxError, has_grammar, syntax_errors_in};
 
+use aegis_gate::CancelToken;
+
 use crate::formatter::{self, Failure};
 use crate::secrets::MARKER;
 use crate::viewer::write_numbered;
@@ -197,6 +199,7 @@ fn write_formatted(
     path: &Path,
     text: &str,
     original: Option<&str>,
+    cancel: &CancelToken,
 ) -> Result<Result<String, Rejection>, AciError> {
     // The formatter of the file's part, run in the part's directory (#71).
     let part = ws.part_of(path);
@@ -219,6 +222,7 @@ fn write_formatted(
         part.relative(&shown).unwrap_or(&shown),
         ws.format_container_of(part).as_ref(),
         input,
+        cancel,
     );
     let rejection = match result {
         Ok(Ok(None)) => return ws.read_named_text(path).map(Ok),
@@ -231,6 +235,10 @@ fn write_formatted(
             code: None,
             message: format!("timed out after {}s", formatter::TIMEOUT.as_secs()),
         },
+        Ok(Err(Failure::Cancelled)) => Rejection::Formatter {
+            code: None,
+            message: "stopped: the session is ending".to_owned(),
+        },
         Err(e) => {
             restore(path, original)?;
             return Err(e);
@@ -242,7 +250,12 @@ fn write_formatted(
 
 /// `create_file`: a new file with `content`, checked like an edit. A
 /// refused file is not left behind.
-pub fn create(ws: &Workspace, file: &str, content: &str) -> Result<EditOutcome, AciError> {
+pub fn create(
+    ws: &Workspace,
+    file: &str,
+    content: &str,
+    cancel: &CancelToken,
+) -> Result<EditOutcome, AciError> {
     refuse_hidden_values(content)?;
     let path = ws.resolve_new(file)?;
     let shown = ws.display(&path);
@@ -262,7 +275,7 @@ pub fn create(ws: &Workspace, file: &str, content: &str) -> Result<EditOutcome, 
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| AciError::io(parent, &e))?;
     }
-    match write_formatted(ws, &path, &text, None)? {
+    match write_formatted(ws, &path, &text, None, cancel)? {
         Ok(formatted) => {
             let lines: Vec<String> = formatted.lines().map(str::to_owned).collect();
             Ok(EditOutcome::Applied(snippet(
@@ -279,7 +292,11 @@ pub fn create(ws: &Workspace, file: &str, content: &str) -> Result<EditOutcome, 
     }
 }
 
-pub fn edit(ws: &Workspace, request: EditRequest<'_>) -> Result<EditOutcome, AciError> {
+pub fn edit(
+    ws: &Workspace,
+    request: EditRequest<'_>,
+    cancel: &CancelToken,
+) -> Result<EditOutcome, AciError> {
     let EditRequest {
         file,
         from,
@@ -315,7 +332,7 @@ pub fn edit(ws: &Workspace, request: EditRequest<'_>) -> Result<EditOutcome, Aci
                 proposed: proposed(),
             });
         }
-        match write_formatted(ws, &path, &candidate, Some(&before))? {
+        match write_formatted(ws, &path, &candidate, Some(&before), cancel)? {
             Ok(formatted) => formatted,
             Err(reason) => {
                 return Ok(EditOutcome::Rejected {

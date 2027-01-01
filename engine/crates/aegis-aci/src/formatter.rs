@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use aegis_gate::SpawnRetry;
+use aegis_gate::{CancelToken, SpawnRetry};
 
 use aegis_lang::{CommandTemplate, MAX_SOURCE_BYTES, Placeholder};
 
@@ -69,8 +69,13 @@ const MAX_MESSAGE_LINES: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Failure {
-    Exit { code: Option<i32>, message: String },
+    Exit {
+        code: Option<i32>,
+        message: String,
+    },
     TimedOut,
+    /// The server is shutting down.
+    Cancelled,
 }
 
 /// How long to wait for the output pipes to close once the formatter has
@@ -101,22 +106,56 @@ fn capture(stream: Option<impl Read + Send + 'static>, limit: u64) -> mpsc::Rece
     receiver
 }
 
-fn wait(child: &mut Child, program: &str) -> Result<Option<std::process::ExitStatus>, AciError> {
+/// How the formatter ended: by itself, or killed for the [`Failure`].
+fn wait(
+    child: &mut Child,
+    program: &str,
+    cancel: &CancelToken,
+) -> Result<Result<std::process::ExitStatus, Failure>, AciError> {
     let started = Instant::now();
     loop {
         let status = child.try_wait().map_err(|e| AciError::Formatter {
             program: program.to_owned(),
             message: e.to_string(),
         })?;
-        if status.is_some() {
-            return Ok(status);
+        if let Some(status) = status {
+            return Ok(Ok(status));
         }
-        if started.elapsed() >= TIMEOUT {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Ok(None);
-        }
-        thread::sleep(Duration::from_millis(20));
+        let failure = if cancel.is_cancelled() {
+            Failure::Cancelled
+        } else if started.elapsed() >= TIMEOUT {
+            Failure::TimedOut
+        } else {
+            thread::sleep(Duration::from_millis(20));
+            continue;
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        return Ok(Err(failure));
+    }
+}
+
+/// A `docker` client in a process group of its own. The client of the MCP
+/// session signals this server's whole group when it closes: it must not
+/// end the one that removes a container, nor a run whose container would
+/// then go on without it. Other formatters stay in the group, and go with it.
+fn docker_client(docker: &str) -> Command {
+    let mut command = Command::new(docker);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    command
+}
+
+/// Removes the container, also one created but not started yet.
+fn remove(docker: &str, name: &str) {
+    let removed = docker_client(docker)
+        .args(["rm", "--force", "--volumes", name])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status_retrying();
+    if !removed.as_ref().is_ok_and(|status| status.success()) {
+        eprintln!("aegis-aci: removing the container {name} failed: {removed:?}");
     }
 }
 
@@ -137,7 +176,11 @@ pub(crate) fn run(
     relative: &str,
     container: Option<&FormatContainer>,
     input: Option<&str>,
+    cancel: &CancelToken,
 ) -> Result<Result<Option<String>, Failure>, AciError> {
+    if cancel.is_cancelled() {
+        return Ok(Err(Failure::Cancelled));
+    }
     let argument = format!("./{relative}");
     let argv = command.render(&[(Placeholder::File, &argument)])?;
     let (argv, name) = match container {
@@ -148,7 +191,12 @@ pub(crate) fn run(
         None => (argv, None),
     };
     let program = argv[0].clone();
-    let mut child = Command::new(&program)
+    let mut client = if name.is_some() {
+        docker_client(&program)
+    } else {
+        Command::new(&program)
+    };
+    let mut child = client
         .args(&argv[1..])
         .current_dir(root)
         .stdin(if input.is_some() {
@@ -178,16 +226,15 @@ pub(crate) fn run(
     };
     let stdout = capture(child.stdout.take(), out_limit);
     let stderr = capture(child.stderr.take(), MAX_OUTPUT_BYTES);
-    let Some(status) = wait(&mut child, &program)? else {
-        // Killing the client leaves the container running.
-        if let Some((docker, name)) = &name {
-            let _ = Command::new(docker)
-                .args(["kill", name])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status_retrying();
+    let status = match wait(&mut child, &program, cancel)? {
+        Ok(status) => status,
+        Err(failure) => {
+            // Killing the client leaves the container running.
+            if let Some((docker, name)) = &name {
+                remove(docker, name);
+            }
+            return Ok(Err(failure));
         }
-        return Ok(Err(Failure::TimedOut));
     };
     if status.success() {
         let Some(text) = input else {
