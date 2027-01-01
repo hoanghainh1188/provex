@@ -80,6 +80,8 @@ export function parseStepImages(label: string | undefined): StepImages {
 
 /** `registry:5000/sdlc/provex-engine@…` and `step-rust` → `registry:5000/sdlc/step-rust@<digest>`. */
 export function stepImageRef(engineImage: string, digest: string, name: string): string {
-  const repository = engineImage.slice(0, engineImage.indexOf('@'));
+  const at = engineImage.indexOf('@');
+  if (at < 0) throw new RunnerError('runner.docker.image_not_pinned');
+  const repository = engineImage.slice(0, at);
   return `${repository.slice(0, repository.lastIndexOf('/') + 1)}${name}@${digest}`;
 }

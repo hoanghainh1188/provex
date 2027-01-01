@@ -255,6 +255,31 @@ describe('a step container', () => {
     refusedWith('mounts', () => check(changed(change)));
   });
 
+  // JSON drops a key whose value is undefined, so Docker would get the spec without the field.
+  it.each<[string, string, (raw: Raw) => void]>([
+    [
+      'the folder of a mount',
+      'mounts',
+      (r) => (r.HostConfig.Mounts[0]!.VolumeOptions = { NoCopy: true, fake: undefined }),
+    ],
+    [
+      'the read-only flag of .git',
+      'mounts',
+      (r) => {
+        delete r.HostConfig.Mounts[1]!.ReadOnly;
+        r.HostConfig.Mounts[1]!.fake = undefined;
+      },
+    ],
+    ['the restart policy', 'lifecycle', (r) => (r.HostConfig.RestartPolicy = { fake: undefined })],
+    [
+      'the log size',
+      'log_config',
+      (r) => (r.HostConfig.LogConfig = { Type: 'local', fake: undefined }),
+    ],
+  ])('refuses an undefined key in the place of %s', (_name, code, change) => {
+    refusedWith(code, () => check(changed(change)));
+  });
+
   it('refuses a bind mount', () => {
     const spec = changed((r) =>
       r.HostConfig.Mounts.push({ Type: 'bind', Source: '/', Target: '/h' }),

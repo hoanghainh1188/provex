@@ -100,8 +100,9 @@ describe('the steps of an engine run (stub Docker)', () => {
     expect(result.output.startsWith('x')).toBe(true);
   });
 
-  it('says when the memory ran out', async () => {
-    stub.exitCodes.push(137);
+  // 0: a worker was killed, and its parent ended as if nothing had happened.
+  it.each([137, 0])('says when the memory ran out (exit code %i)', async (exitCode) => {
+    stub.exitCodes.push(exitCode);
     stub.oomKilled = true;
     expect(valid(await runner().run(request()))).toMatchObject({
       ended: 'out_of_memory',
@@ -263,6 +264,15 @@ describe('the steps of an engine run (stub Docker)', () => {
       stub.volumes.set(other, { ...stepRun.labels, 'sdlc.run-id': OTHER_RUN });
       await teardownSandbox(docker, RUN_ID);
       expect([...stub.volumes.keys()]).toEqual([other]);
+    });
+
+    it('tries every temporary volume, and reports the one it could not remove', async () => {
+      const [first, second] = ['a'.repeat(64), 'b'.repeat(64)];
+      stub.volumes.set(first, { ...stepRun.labels });
+      stub.volumes.set(second, { ...stepRun.labels });
+      stub.failures.set(/^DELETE \/volumes\/a+$/, 500);
+      await expect(teardownSandbox(docker, RUN_ID)).rejects.toBeInstanceOf(RunnerError);
+      expect([...stub.volumes.keys()]).toEqual([first]);
     });
 
     it('a runner that starts again finds a run of which only the state volume is left', async () => {

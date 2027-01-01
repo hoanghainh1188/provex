@@ -119,7 +119,10 @@ const WORK_FOLDER = /^\/work(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9_.@+-]+)*$/;
 
 type Raw = Readonly<Record<string, unknown>>;
 
-/** The same object, whatever the order of its keys. */
+/**
+ * The same object, whatever the order of its keys. The keys must be the same too: one with the value
+ * undefined never reaches Docker, so it must not stand in for a missing field.
+ */
 function sameObject(actual: unknown, expected: unknown): boolean {
   if (actual === null || typeof actual !== 'object') return actual === expected;
   if (expected === null || typeof expected !== 'object') return false;
@@ -127,7 +130,10 @@ function sameObject(actual: unknown, expected: unknown): boolean {
   return (
     Array.isArray(actual) === Array.isArray(expected) &&
     keys.length === Object.keys(expected).length &&
-    keys.every((key) => sameObject((actual as Raw)[key], (expected as Raw)[key]))
+    keys.every(
+      (key) =>
+        Object.hasOwn(expected, key) && sameObject((actual as Raw)[key], (expected as Raw)[key]),
+    )
   );
 }
 

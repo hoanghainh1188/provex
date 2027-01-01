@@ -202,7 +202,8 @@ export class StepRunner {
       await this.docker.containerKill(name);
       await within(wait, KILL_WAIT_MS);
     }
-    const info = exitCode ? await this.docker.containerInspect(name) : undefined;
+    // Also after exit code 0: a command can hide that one of its processes was killed.
+    const info = exitCode !== undefined ? await this.docker.containerInspect(name) : undefined;
     const ended: Ended =
       exitCode === undefined
         ? 'timed_out'

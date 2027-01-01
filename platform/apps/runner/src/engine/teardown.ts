@@ -30,11 +30,21 @@ const TEMPORARY_VOLUME = /^[0-9a-f]{64}$/;
 /**
  * Removes the temporary volumes of a run that outlived their containers: Docker reports a container
  * as removed even when its volume could not be. Call it after every container of the run is gone.
+ * Every volume is tried; the first error is thrown at the end.
  */
 export async function teardownTemporaryVolumes(docker: DockerClient, runId: string): Promise<void> {
   const volumes = await docker.volumeList({
     [LABELS.managed]: MANAGED_BY,
     [LABELS.runId]: runId,
   });
-  for (const { Name } of volumes) if (TEMPORARY_VOLUME.test(Name)) await docker.volumeRemove(Name);
+  let firstError: Error | undefined;
+  for (const { Name } of volumes) {
+    if (!TEMPORARY_VOLUME.test(Name)) continue;
+    try {
+      await docker.volumeRemove(Name);
+    } catch (error) {
+      firstError ??= error instanceof Error ? error : new Error('volume teardown failed');
+    }
+  }
+  if (firstError !== undefined) throw firstError;
 }

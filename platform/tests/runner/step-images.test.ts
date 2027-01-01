@@ -66,4 +66,10 @@ describe('the name of a step image', () => {
   ])('takes the registry and the namespace of %s', (engine, expected) => {
     expect(stepImageRef(engine, RUST, 'step-rust')).toBe(expected);
   });
+
+  it('needs an engine image pinned by digest', () => {
+    expect(() => stepImageRef('registry:5000/sdlc/provex-engine', RUST, 'step-rust')).toThrow(
+      RunnerError,
+    );
+  });
 });
