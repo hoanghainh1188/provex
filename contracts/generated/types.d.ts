@@ -58,11 +58,11 @@ export type RunEvent =
   | KnowledgeSearched
   | BudgetWarning
   | LoopDetected
+  | GateStepFinished
   | GateEvaluated
   | ActionRequested
   | ApprovalDecided
   | ActionExecuted
-  | PrOpened
   | AgentFinished
   | AgentStopped
   | AgentFailed
@@ -353,7 +353,8 @@ export interface ContractRejectedPayload {
     | "run_not_startable"
     | "tool_not_enforceable"
     | "folder_not_enforceable"
-    | "interceptor_not_enforceable";
+    | "interceptor_not_enforceable"
+    | "egress_not_enforceable";
 }
 /**
  * The engine began driving the agent.
@@ -594,7 +595,42 @@ export interface LoopDetectedPayload {
   idle_minutes: Count;
 }
 /**
- * A gate ran.
+ * One step of the engine's own gate ended. Each gate run gives one event per step; attempt counts the gate runs of the run, from 1. not_run: the step was skipped, whatever the cause.
+ */
+export interface GateStepFinished {
+  event_schema: 1;
+  event_id: Uuid;
+  run_id: Uuid;
+  tenant_id: Uuid;
+  correlation_id: Uuid;
+  /**
+   * Per run and per source, from 1, no gap. (run_id, source, seq) is unique; a resend with the same event_id is a no-op.
+   */
+  seq: PositiveInt;
+  type: "gate_step_finished";
+  source: EventSource;
+  occurred_at: Timestamp;
+  payload: GateStepFinishedPayload;
+}
+export interface GateStepFinishedPayload {
+  step:
+    | "scope"
+    | "secrets"
+    | "dependencies"
+    | "format"
+    | "lint"
+    | "typecheck"
+    | "repro_test"
+    | "test"
+    | "coverage"
+    | "sonar"
+    | "integrity";
+  result: "pass" | "fail" | "not_run";
+  attempt: PositiveInt;
+  duration_ms: Count;
+}
+/**
+ * A process gate (G1 to G8) ran. The steps of the engine's own gate are gate_step_finished.
  */
 export interface GateEvaluated {
   event_schema: 1;
@@ -688,28 +724,6 @@ export interface ActionExecutedPayload {
   reason?: Code;
 }
 /**
- * The run opened a pull request.
- */
-export interface PrOpened {
-  event_schema: 1;
-  event_id: Uuid;
-  run_id: Uuid;
-  tenant_id: Uuid;
-  correlation_id: Uuid;
-  /**
-   * Per run and per source, from 1, no gap. (run_id, source, seq) is unique; a resend with the same event_id is a no-op.
-   */
-  seq: PositiveInt;
-  type: "pr_opened";
-  source: EventSource;
-  occurred_at: Timestamp;
-  payload: PrOpenedPayload;
-}
-export interface PrOpenedPayload {
-  pr_number: PositiveInt;
-  head_sha: GitSha;
-}
-/**
  * The agent stopped on its own with a result.
  */
 export interface AgentFinished {
@@ -778,7 +792,7 @@ export interface AgentFailedPayload {
   reason: Code;
 }
 /**
- * The last event of every run.
+ * The last event of every run, written by the platform.
  */
 export interface RunEnded {
   event_schema: 1;
@@ -804,6 +818,12 @@ export interface RunEndedPayload {
  */
 export interface StartRequest {
   api_version: 1;
+  /**
+   * The run this engine works for, with its tenant and correlation ID. They stand in every Run Event, also when the envelope cannot be read; a contract with other IDs is refused as mismatch.
+   */
+  run_id: Uuid;
+  tenant_id: Uuid;
+  correlation_id: Uuid;
   /**
    * The canonical JSON of the signed envelope, as text: the signature covers these exact bytes. The parse functions do not look inside; read it with the envelope parser.
    */

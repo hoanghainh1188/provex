@@ -821,6 +821,8 @@ pub enum ContractRejectedPayloadReason {
     FolderNotEnforceable,
     #[serde(rename = "interceptor_not_enforceable")]
     InterceptorNotEnforceable,
+    #[serde(rename = "egress_not_enforceable")]
+    EgressNotEnforceable,
 }
 impl ::std::convert::TryFrom<&str> for ContractRejectedPayloadReason {
     type Error = self::error::ConversionError;
@@ -854,6 +856,7 @@ impl ::std::fmt::Display for ContractRejectedPayloadReason {
             Self::ToolNotEnforceable => f.write_str("tool_not_enforceable"),
             Self::FolderNotEnforceable => f.write_str("folder_not_enforceable"),
             Self::InterceptorNotEnforceable => f.write_str("interceptor_not_enforceable"),
+            Self::EgressNotEnforceable => f.write_str("egress_not_enforceable"),
         }
     }
 }
@@ -876,6 +879,7 @@ impl ::std::str::FromStr for ContractRejectedPayloadReason {
             "tool_not_enforceable" => Ok(Self::ToolNotEnforceable),
             "folder_not_enforceable" => Ok(Self::FolderNotEnforceable),
             "interceptor_not_enforceable" => Ok(Self::InterceptorNotEnforceable),
+            "egress_not_enforceable" => Ok(Self::EgressNotEnforceable),
             _ => Err("invalid value".into()),
         }
     }
@@ -1580,6 +1584,176 @@ impl ::std::str::FromStr for GateEvaluatedPayloadResult {
             "pass" => Ok(Self::Pass),
             "fail" => Ok(Self::Fail),
             "escalate" => Ok(Self::Escalate),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`GateStepFinishedPayload`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+#[serde(deny_unknown_fields)]
+pub struct GateStepFinishedPayload {
+    pub attempt: PositiveInt,
+    pub duration_ms: Count,
+    pub result: GateStepFinishedPayloadResult,
+    pub step: GateStepFinishedPayloadStep,
+}
+///`GateStepFinishedPayloadResult`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum GateStepFinishedPayloadResult {
+    #[serde(rename = "pass")]
+    Pass,
+    #[serde(rename = "fail")]
+    Fail,
+    #[serde(rename = "not_run")]
+    NotRun,
+}
+impl ::std::convert::TryFrom<&str> for GateStepFinishedPayloadResult {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GateStepFinishedPayloadResult {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for GateStepFinishedPayloadResult {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pass => f.write_str("pass"),
+            Self::Fail => f.write_str("fail"),
+            Self::NotRun => f.write_str("not_run"),
+        }
+    }
+}
+impl ::std::str::FromStr for GateStepFinishedPayloadResult {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pass" => Ok(Self::Pass),
+            "fail" => Ok(Self::Fail),
+            "not_run" => Ok(Self::NotRun),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+///`GateStepFinishedPayloadStep`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum GateStepFinishedPayloadStep {
+    #[serde(rename = "scope")]
+    Scope,
+    #[serde(rename = "secrets")]
+    Secrets,
+    #[serde(rename = "dependencies")]
+    Dependencies,
+    #[serde(rename = "format")]
+    Format,
+    #[serde(rename = "lint")]
+    Lint,
+    #[serde(rename = "typecheck")]
+    Typecheck,
+    #[serde(rename = "repro_test")]
+    ReproTest,
+    #[serde(rename = "test")]
+    Test,
+    #[serde(rename = "coverage")]
+    Coverage,
+    #[serde(rename = "sonar")]
+    Sonar,
+    #[serde(rename = "integrity")]
+    Integrity,
+}
+impl ::std::convert::TryFrom<&str> for GateStepFinishedPayloadStep {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GateStepFinishedPayloadStep {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::fmt::Display for GateStepFinishedPayloadStep {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Scope => f.write_str("scope"),
+            Self::Secrets => f.write_str("secrets"),
+            Self::Dependencies => f.write_str("dependencies"),
+            Self::Format => f.write_str("format"),
+            Self::Lint => f.write_str("lint"),
+            Self::Typecheck => f.write_str("typecheck"),
+            Self::ReproTest => f.write_str("repro_test"),
+            Self::Test => f.write_str("test"),
+            Self::Coverage => f.write_str("coverage"),
+            Self::Sonar => f.write_str("sonar"),
+            Self::Integrity => f.write_str("integrity"),
+        }
+    }
+}
+impl ::std::str::FromStr for GateStepFinishedPayloadStep {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "scope" => Ok(Self::Scope),
+            "secrets" => Ok(Self::Secrets),
+            "dependencies" => Ok(Self::Dependencies),
+            "format" => Ok(Self::Format),
+            "lint" => Ok(Self::Lint),
+            "typecheck" => Ok(Self::Typecheck),
+            "repro_test" => Ok(Self::ReproTest),
+            "test" => Ok(Self::Test),
+            "coverage" => Ok(Self::Coverage),
+            "sonar" => Ok(Self::Sonar),
+            "integrity" => Ok(Self::Integrity),
             _ => Err("invalid value".into()),
         }
     }
@@ -2947,23 +3121,6 @@ impl<'de> ::serde::Deserialize<'de> for PositiveUsd {
             })
     }
 }
-///`PrOpenedPayload`
-#[derive(
-    ::serde::Deserialize,
-    ::serde::Serialize,
-    Clone,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd
-)]
-#[serde(deny_unknown_fields)]
-pub struct PrOpenedPayload {
-    pub head_sha: GitSha,
-    pub pr_number: PositiveInt,
-}
 ///Totals of finished work. When none of them grows, the run is stalled (ADR-C05 D7).
 #[derive(
     ::serde::Deserialize,
@@ -3872,9 +4029,25 @@ Identical consecutive tool calls reached loop_threshold.*/
         source: EventSource,
         tenant_id: Uuid,
     },
+    /**GateStepFinished
+
+One step of the engine's own gate ended. Each gate run gives one event per step; attempt counts the gate runs of the run, from 1. not_run: the step was skipped, whatever the cause.*/
+    #[serde(rename = "gate_step_finished")]
+    GateStepFinished {
+        correlation_id: Uuid,
+        event_id: Uuid,
+        event_schema: RunEventEventSchema,
+        occurred_at: Timestamp,
+        payload: GateStepFinishedPayload,
+        run_id: Uuid,
+        ///Per run and per source, from 1, no gap. (run_id, source, seq) is unique; a resend with the same event_id is a no-op.
+        seq: PositiveInt,
+        source: EventSource,
+        tenant_id: Uuid,
+    },
     /**GateEvaluated
 
-A gate ran.*/
+A process gate (G1 to G8) ran. The steps of the engine's own gate are gate_step_finished.*/
     #[serde(rename = "gate_evaluated")]
     GateEvaluated {
         correlation_id: Uuid,
@@ -3936,22 +4109,6 @@ The action ran, or failed.*/
         source: EventSource,
         tenant_id: Uuid,
     },
-    /**PrOpened
-
-The run opened a pull request.*/
-    #[serde(rename = "pr_opened")]
-    PrOpened {
-        correlation_id: Uuid,
-        event_id: Uuid,
-        event_schema: RunEventEventSchema,
-        occurred_at: Timestamp,
-        payload: PrOpenedPayload,
-        run_id: Uuid,
-        ///Per run and per source, from 1, no gap. (run_id, source, seq) is unique; a resend with the same event_id is a no-op.
-        seq: PositiveInt,
-        source: EventSource,
-        tenant_id: Uuid,
-    },
     /**AgentFinished
 
 The agent stopped on its own with a result.*/
@@ -4002,7 +4159,7 @@ The agent or engine failed.*/
     },
     /**RunEnded
 
-The last event of every run.*/
+The last event of every run, written by the platform.*/
     #[serde(rename = "run_ended")]
     RunEnded {
         correlation_id: Uuid,
@@ -4293,13 +4450,17 @@ pub struct SkillLoadedPayload {
 #[serde(deny_unknown_fields)]
 pub struct StartRequest {
     pub api_version: StartRequestApiVersion,
+    pub correlation_id: Uuid,
     ///The canonical JSON of the signed envelope, as text: the signature covers these exact bytes. The parse functions do not look inside; read it with the envelope parser.
     pub envelope: StartRequestEnvelope,
     ///LiteLLM as host:port, over HTTP, spelled as in the contract's egress_allowlist.
     pub model_gateway: StartRequestModelGateway,
     ///The control plane's signing keys, sorted by version.
     pub public_keys: ::std::vec::Vec<PublicKey>,
+    ///The run this engine works for, with its tenant and correlation ID. They stand in every Run Event, also when the envelope cannot be read; a contract with other IDs is refused as mismatch.
+    pub run_id: Uuid,
     pub task: Task,
+    pub tenant_id: Uuid,
     pub virtual_key: crate::VirtualKey,
 }
 ///`StartRequestApiVersion`

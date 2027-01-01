@@ -130,12 +130,26 @@ const ev = (seq, type, source, payload) => ({
 w('valid/event-contract-accepted.json', ev(1, 'contract_accepted', 'engine', { contract_sha256: h('c'), key_version: 3 }));
 w('valid/event-model-called.json', ev(1, 'model_called', 'model_gateway', { model: 'jp.anthropic.claude-sonnet-5-5', input_tokens: 12000, cached_input_tokens: 9000, output_tokens: 800, cost_usd: '0.0213', duration_ms: 4100 }));
 w('valid/event-interceptor-decided.json', ev(1, 'interceptor_decided', 'interceptor', { interceptor_key: 'tool-authz', interceptor_version: '1.0.0', hook: 'pre_tool', decision: 'deny', duration_ms: 3, reason: 'path_outside_repo_path' }));
-w('valid/event-run-ended.json', ev(9, 'run_ended', 'engine', { status: 'succeeded' }));
+w('valid/event-run-ended.json', ev(9, 'run_ended', 'runner', { status: 'succeeded' }));
+const gateStep = { step: 'repro_test', result: 'not_run', attempt: 2, duration_ms: 0 };
+w('valid/event-gate-step-finished.json', ev(4, 'gate_step_finished', 'engine', gateStep));
+w('valid/event-contract-rejected-egress.json', ev(1, 'contract_rejected', 'engine', { reason: 'egress_not_enforceable' }));
 const badEv = (name, e) => { e._expect = 'schema'; w(`invalid/${name}`, e); };
 badEv('event-free-text.json', ev(2, 'agent_failed', 'engine', { reason: 'panic at src/main.rs line 42' }));
 badEv('event-prompt-leak.json', ev(2, 'model_called', 'model_gateway', { model: 'x', input_tokens: 1, cached_input_tokens: 0, output_tokens: 1, cost_usd: '0.01', duration_ms: 1, prompt: 'secret' }));
 badEv('event-wrong-source.json', ev(2, 'approval_decided', 'engine', { approval_id: base.plan_id, action: 'merge', decision: 'approved', approvals: 1 }));
 badEv('event-unknown-type.json', ev(2, 'shell_output', 'engine', {}));
+badEv('event-gate-step-wrong-source.json', ev(2, 'gate_step_finished', 'control', gateStep));
+badEv('event-gate-step-unknown-step.json', ev(2, 'gate_step_finished', 'engine', { ...gateStep, step: 'deploy' }));
+badEv('event-gate-step-unknown-result.json', ev(2, 'gate_step_finished', 'engine', { ...gateStep, result: 'skipped' }));
+badEv('event-gate-step-attempt-zero.json', ev(2, 'gate_step_finished', 'engine', { ...gateStep, attempt: 0 }));
+badEv('event-gate-step-detail.json', ev(2, 'gate_step_finished', 'engine', { ...gateStep, detail: 'src/main.rs:42' }));
+// What the platform says and the engine may not (ADR-C05 D6).
+badEv('event-engine-gate-evaluated.json', ev(2, 'gate_evaluated', 'engine', { gate: 'G5', result: 'pass', policy_sha256: h('policy'), findings: 0 }));
+badEv('event-engine-action-requested.json', ev(2, 'action_requested', 'engine', { action: 'open_pr', mode: 'auto' }));
+badEv('event-engine-action-executed.json', ev(2, 'action_executed', 'engine', { action: 'open_pr', outcome: 'done' }));
+badEv('event-engine-run-ended.json', ev(2, 'run_ended', 'engine', { status: 'succeeded' }));
+badEv('event-pr-opened.json', ev(2, 'pr_opened', 'runner', { pr_number: 7, head_sha: 'b'.repeat(40) }));
 
 // Engine API v1: one invalid case per rule, named after the $def it is checked with.
 const event = (seq) => ({
@@ -153,7 +167,7 @@ const key = (version) => ({ version, key: `${String(version).repeat(42)}A=` });
 const block = (text) => ({ text, truncated: false });
 const api = {
   start_request: {
-    api_version: 1, envelope: canonicalize({ contract: base, signature: 'vault:v3:QUJDREVGR0hJSktMTU5PUA==' }),
+    api_version: 1, run_id: base.run_id, tenant_id: base.tenant_id, correlation_id: base.correlation_id, envelope: canonicalize({ contract: base, signature: 'vault:v3:QUJDREVGR0hJSktMTU5PUA==' }),
     public_keys: [key(2), key(3)], virtual_key: 'sk-fixture-not-a-key', model_gateway: 'litellm:4000',
     task: { spec: block('The total is wrong when the cart is empty.'), plan: block('Task T1\nsummary: check the empty cart'), feedback: null },
   },
@@ -186,6 +200,7 @@ for (const [kind, prefix, at, field] of OBJECTS) {
   refused(kind, `${prefix}missing-field`, 'schema', (d) => { delete at(d)[field]; });
   refused(kind, `${prefix}unknown-field`, 'schema', (d) => { at(d).note = 'x'; });
 }
+for (const id of ['run_id', 'tenant_id', 'correlation_id']) refused('start_request', `bad-${id}`, 'schema', (d) => { d[id] = 'INT-2026-0001'; });
 refused('start_request', 'empty-envelope', 'schema', (d) => { d.envelope = ''; });
 refused('start_request', 'too-many-keys', 'schema', (d) => { d.public_keys = Array.from({ length: 21 }, (_, i) => key(1 + i % 9)).map((k, i) => ({ ...k, version: i + 1 })); });
 refused('start_request', 'key-version-zero', 'schema', (d) => { d.public_keys[0].version = 0; });
