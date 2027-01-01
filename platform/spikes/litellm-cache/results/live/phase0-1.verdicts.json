@@ -1,0 +1,42 @@
+{
+  "variant": "step3-newest",
+  "guardrail_calls": 1,
+  "verdicts": [
+    {
+      "id": "call a",
+      "pass": false,
+      "detail": "Api 401"
+    },
+    {
+      "id": "call b",
+      "pass": false,
+      "detail": "Api 401"
+    },
+    {
+      "id": "call c",
+      "pass": false,
+      "detail": "Api 401"
+    },
+    {
+      "id": "overhead header",
+      "pass": false,
+      "detail": ""
+    },
+    {
+      "id": "stored cost",
+      "pass": false,
+      "detail": "0 of 0 calls"
+    },
+    {
+      "id": "guardrail sees every call",
+      "pass": true,
+      "detail": "1 guardrail calls, 1 calls on branch c"
+    }
+  ],
+  "latency": [
+    "a: p50 NaN ms, p95 NaN ms, 0 calls",
+    "b: p50 NaN ms, p95 NaN ms, 0 calls",
+    "c: p50 NaN ms, p95 NaN ms, 0 calls",
+    "c slower than b: p50 NaN ms, p95 NaN ms"
+  ]
+}

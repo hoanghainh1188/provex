@@ -1,0 +1,137 @@
+{
+  "variant": "step3-newest",
+  "guardrail_calls": 50,
+  "verdicts": [
+    {
+      "id": "provider errors",
+      "pass": true,
+      "detail": "0 of 320 calls"
+    },
+    {
+      "id": "usage seen by the engine",
+      "pass": true,
+      "detail": "0 of 320 calls differ from the recorder"
+    },
+    {
+      "id": "A S1",
+      "pass": true,
+      "detail": "cache read 86.53%, misses 0"
+    },
+    {
+      "id": "T3 S1 b",
+      "pass": true,
+      "detail": "cache read 86.53%, A 86.53%"
+    },
+    {
+      "id": "T4 S1 b",
+      "pass": true,
+      "detail": "misses 0, A 0"
+    },
+    {
+      "id": "T5 S1 b",
+      "pass": true,
+      "detail": "input cost 100.00% of A"
+    },
+    {
+      "id": "T3 S1 c",
+      "pass": true,
+      "detail": "cache read 86.53%, A 86.53%"
+    },
+    {
+      "id": "T4 S1 c",
+      "pass": true,
+      "detail": "misses 0, A 0"
+    },
+    {
+      "id": "T5 S1 c",
+      "pass": true,
+      "detail": "input cost 100.00% of A"
+    },
+    {
+      "id": "A S2",
+      "pass": true,
+      "detail": "cache read 86.53%, misses 0"
+    },
+    {
+      "id": "T3 S2 b",
+      "pass": true,
+      "detail": "cache read 86.53%, A 86.53%"
+    },
+    {
+      "id": "T4 S2 b",
+      "pass": true,
+      "detail": "misses 0, A 0"
+    },
+    {
+      "id": "T5 S2 b",
+      "pass": true,
+      "detail": "input cost 100.00% of A"
+    },
+    {
+      "id": "A S3",
+      "pass": true,
+      "detail": "cache read 86.53%, misses 0"
+    },
+    {
+      "id": "T3 S3 b",
+      "pass": true,
+      "detail": "cache read 86.53%, A 86.53%"
+    },
+    {
+      "id": "T4 S3 b",
+      "pass": true,
+      "detail": "misses 0, A 0"
+    },
+    {
+      "id": "T5 S3 b",
+      "pass": true,
+      "detail": "input cost 100.00% of A"
+    },
+    {
+      "id": "A S4",
+      "pass": true,
+      "detail": "cache read 86.14%, misses 0"
+    },
+    {
+      "id": "T3 S4 b",
+      "pass": true,
+      "detail": "cache read 86.53%, A 86.14%"
+    },
+    {
+      "id": "T4 S4 b",
+      "pass": true,
+      "detail": "misses 0, A 0"
+    },
+    {
+      "id": "T5 S4 b",
+      "pass": true,
+      "detail": "input cost 97.87% of A"
+    },
+    {
+      "id": "S5",
+      "pass": true,
+      "detail": "refused A 0, B 0; thinking blocks sent back A 4, B 4"
+    },
+    {
+      "id": "T6",
+      "pass": true,
+      "detail": "largest gap 0.000% over 19 conversations, 0 calls without a stored cost"
+    },
+    {
+      "id": "T7",
+      "pass": true,
+      "detail": "p95 43.5269 ms, p50 14.0908 ms, 135 of 135 calls report it"
+    },
+    {
+      "id": "guardrail sees every call",
+      "pass": true,
+      "detail": "50 guardrail calls, 50 calls on branch c"
+    }
+  ],
+  "latency": [
+    "a: p50 1567 ms, p95 2613 ms, 135 calls",
+    "b: p50 1739 ms, p95 2718 ms, 135 calls",
+    "c: p50 1821 ms, p95 2498 ms, 50 calls",
+    "c slower than b: p50 6 ms, p95 -220 ms"
+  ]
+}
