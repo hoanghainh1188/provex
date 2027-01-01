@@ -17,7 +17,7 @@ fn verdict(contract: &Value, root: &Path) -> Result<Enforced, RejectReason> {
     let signer = Signer::new();
     let accepted = accept(&signer.envelope(contract), &signer.keys(1), NOW_MS).expect("accepted");
     let profiles = Profiles::builtin().expect("profiles");
-    enforce(accepted.contract(), root, &profiles)
+    enforce(accepted.contract(), root, &profiles).expect("a workspace that can be read")
 }
 
 /// A workspace with these files; a name that ends in `/` is a folder.
@@ -180,5 +180,19 @@ fn a_folder_behind_a_symlink_is_refused() {
             Err(RejectReason::FolderNotEnforceable),
             "{path}"
         );
+    }
+}
+
+/// That is a fault of the engine's container, not of the contract.
+#[test]
+fn a_workspace_that_cannot_be_read_is_no_refusal() {
+    let gone = workspace(&[]).path().to_path_buf();
+    let signer = Signer::new();
+    let profiles = Profiles::builtin().expect("profiles");
+    for path in ["", "a"] {
+        let contract = with("repo_path", json!(path));
+        let accepted = accept(&signer.envelope(&contract), &signer.keys(1), NOW_MS);
+        let accepted = accepted.expect("accepted");
+        assert!(enforce(accepted.contract(), &gone, &profiles).is_err());
     }
 }

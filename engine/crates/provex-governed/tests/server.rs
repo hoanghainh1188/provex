@@ -5,6 +5,7 @@ use std::num::NonZeroU64;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use aegis_ledger::{JobEnd, JobEvent, JobObserver, JobTotals};
 use provex_contract::{
     EngineApiBody, StepId, StepRequest, StepResult, TextBlock, parse_poll_response,
     parse_run_result, timestamp_at,
@@ -330,6 +331,41 @@ async fn an_accepted_contract_ends_as_failed_until_there_is_a_job() {
     );
     engine.poll(2).await;
     assert_eq!(engine.exit().await, Served::Done);
+}
+
+/// What a job will do from #119 on.
+#[tokio::test]
+async fn a_job_that_finished_gives_its_report() {
+    let engine = engine(async |job: Job| {
+        let totals = JobTotals::default();
+        let end = JobEnd::Finished;
+        for event in [JobEvent::Started, JobEvent::Ended { end, totals }] {
+            job.control.observe(&event).expect("event");
+        }
+        serde_json::from_value(json!({"text": "the cause", "truncated": false})).ok()
+    })
+    .await;
+    assert_eq!(engine.post("/v1/start", &a_start()).await, 204);
+    let (types, _) = engine.finished().await;
+    assert_eq!(
+        types,
+        ["contract_accepted", "engine_started", "agent_finished"]
+    );
+    assert_eq!(
+        engine.result().await,
+        json!({"api_version": 1, "outcome": "succeeded", "reason": null,
+               "report": {"text": "the cause", "truncated": false}})
+    );
+}
+
+/// The workspace is not there: the run is not refused, the engine is broken.
+#[tokio::test]
+async fn without_its_workspace_the_engine_takes_no_run() {
+    let engine = engine(nothing).await;
+    std::fs::remove_dir_all(engine.folder.path().join("workspace")).expect("removed");
+    assert_eq!(engine.post("/v1/start", &a_start()).await, 500);
+    let served = timeout(SOON, engine.served).await.expect("it exits");
+    assert!(matches!(served, Ok(Err(ServeError::Workspace(_)))));
 }
 
 #[tokio::test]

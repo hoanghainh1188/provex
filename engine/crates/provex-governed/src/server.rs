@@ -105,6 +105,8 @@ pub enum ServeError {
     Profiles(#[from] LangError),
     #[error(transparent)]
     Events(#[from] EventsError),
+    #[error("the workspace: {0}")]
+    Workspace(#[source] std::io::Error),
     #[error("the clock is out of range")]
     Clock,
     #[error("a part of the engine broke")]
@@ -219,7 +221,7 @@ fn open(
     let verdict = if events.is_over()? {
         None
     } else {
-        match check(&start, now_ms()?, config, profiles) {
+        match check(&start, now_ms()?, config, profiles)? {
             Ok(verdict) => {
                 events.accepted(&verdict.0)?;
                 Some(verdict)
@@ -242,10 +244,14 @@ fn check(
     now_ms: i64,
     config: &ServeConfig,
     profiles: &Profiles,
-) -> Result<(AcceptedContract, Enforced), RejectReason> {
-    let accepted = accept_start(start, now_ms)?;
-    let enforced = enforce(accepted.contract(), &config.workspace, profiles)?;
-    Ok((accepted, enforced))
+) -> Result<Result<(AcceptedContract, Enforced), RejectReason>, ServeError> {
+    let accepted = match accept_start(start, now_ms) {
+        Ok(accepted) => accepted,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    let enforced =
+        enforce(accepted.contract(), &config.workspace, profiles).map_err(ServeError::Workspace)?;
+    Ok(enforced.map(|enforced| (accepted, enforced)))
 }
 
 fn now_ms() -> Result<i64, ServeError> {

@@ -37,20 +37,27 @@ pub struct Enforced {
     pub language: Language,
 }
 
-/// Checks what the contract grants and asks for. `workspace` is the clone of the repository.
+/// Checks what the contract grants and asks for. `workspace` is the clone of the repository. The
+/// outer error is a workspace that cannot be read, which says nothing of the contract.
 pub fn enforce(
     contract: &RunContract,
     workspace: &Path,
     profiles: &Profiles,
-) -> Result<Enforced, RejectReason> {
-    let tools = tools(contract)?;
+) -> io::Result<Result<Enforced, RejectReason>> {
+    let tools = match tools(contract) {
+        Ok(tools) => tools,
+        Err(reason) => return Ok(Err(reason)),
+    };
     if contract.interceptors.iter().any(|i| is_of_a_tool(i.hook)) {
-        return Err(RejectReason::InterceptorNotEnforceable);
+        return Ok(Err(RejectReason::InterceptorNotEnforceable));
     }
-    let language = folder(workspace, &contract.repo_path)
-        .and_then(|folder| language(&folder, profiles))
-        .ok_or(RejectReason::FolderNotEnforceable)?;
-    Ok(Enforced { tools, language })
+    let language = match folder(workspace, &contract.repo_path)? {
+        Some(folder) => language(&folder, profiles)?,
+        None => None,
+    };
+    Ok(language
+        .map(|language| Enforced { tools, language })
+        .ok_or(RejectReason::FolderNotEnforceable))
 }
 
 /// The engine's tools for the codes of the platform (`AGENT_TOOLS`).
@@ -90,27 +97,34 @@ fn is_of_a_tool(hook: Hook) -> bool {
 }
 
 /// The folder `repo_path` of the workspace, when it is one and no symlink is on the way.
-fn folder(workspace: &Path, repo_path: &str) -> Option<PathBuf> {
+fn folder(workspace: &Path, repo_path: &str) -> io::Result<Option<PathBuf>> {
+    // Without the workspace itself, no folder of it could be found missing.
+    fs::metadata(workspace)?;
     let mut folder = workspace.to_path_buf();
     for part in Path::new(repo_path).components() {
         let Component::Normal(name) = part else {
-            return None;
+            return Ok(None);
         };
         folder.push(name);
-        if !fs::symlink_metadata(&folder).ok()?.is_dir() {
-            return None;
+        match fs::symlink_metadata(&folder) {
+            Ok(found) if found.is_dir() => {}
+            Ok(_) => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
         }
     }
-    Some(folder)
+    Ok(Some(folder))
 }
 
 /// The one language whose marker files are in the folder. It reads names only, no content.
-fn language(folder: &Path, profiles: &Profiles) -> Option<Language> {
-    let names = file_names(folder).ok()?;
-    match profiles.detect(names.iter().map(String::as_str))[..] {
-        [language] => Some(language),
-        _ => None,
-    }
+fn language(folder: &Path, profiles: &Profiles) -> io::Result<Option<Language>> {
+    let names = file_names(folder)?;
+    Ok(
+        match profiles.detect(names.iter().map(String::as_str))[..] {
+            [language] => Some(language),
+            _ => None,
+        },
+    )
 }
 
 fn file_names(folder: &Path) -> io::Result<Vec<String>> {

@@ -231,8 +231,8 @@ Container bước `fetch` nằm cùng mạng với API này, nên API tự bảo
   128 ký tự `A-Z a-z 0-9 _ -`), thì engine thoát ngay. Process con, kể cả ACI, không nhận biến này.
 - Mỗi lời gọi được kiểm theo thứ tự: key, rồi kích thước, rồi schema, rồi thời điểm. Engine chỉ đọc body tới trần
   trong schema. Đường dẫn hay method lạ cũng cần đúng key trước, nên người không có key chỉ thấy 401.
-- Có đúng key mà gọi đường dẫn hay method lạ thì nhận 404. Lỗi của chính engine (ví dụ không ghi được hàng đợi event)
-  là 500, cũng không có body; nếu lỗi xảy ra ở `start` thì engine thoát.
+- Có đúng key mà gọi đường dẫn hay method lạ thì nhận 404. Lỗi của chính engine (ví dụ không ghi được hàng đợi event,
+  hay không đọc được workspace) là 500, cũng không có body; nếu lỗi xảy ra ở `start` thì engine thoát.
 - 60 giây chờ `start` tính từ lúc health check trả 204. `start` sai schema không làm đồng hồ chạy lại.
 - `poll`, `stop` và `step result` trước `start` là 409. `step result` cho bước chưa từng được yêu cầu cũng là 409.
 - Contract bị từ chối thì engine vẫn giữ API: runner lấy event `contract_rejected` và `result` (`refused`, lý do
