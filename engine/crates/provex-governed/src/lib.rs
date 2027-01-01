@@ -2,16 +2,20 @@
 //! envelope, checked before anything else happens.
 
 mod control;
+mod enforce;
 mod envelope;
 mod event_queue;
 mod events;
 mod gateway;
 mod keys;
 mod limits;
+mod server;
+mod steps;
 
 use aegis_router::JobLimits;
 use aws_lc_rs::digest::{SHA256, digest};
 pub use control::{Polled, Release, RunControl};
+pub use enforce::{Enforced, enforce};
 pub use events::{EventsError, RunEvents, RunIds};
 pub use gateway::{GatewayError, model_gateway, tier_models};
 pub use keys::{KeysError, VerifyingKeys};
@@ -22,6 +26,8 @@ use provex_contract::{
     Sha256, StartRequest, epoch_millis, parse_contract,
 };
 use serde::Deserialize;
+pub use server::{Job, ServeConfig, ServeError, Served, SessionKey, serve};
+pub use steps::{Steps, UnknownStep};
 
 /// A larger envelope is refused without reading it.
 pub const MAX_ENVELOPE_BYTES: usize = 1024 * 1024;

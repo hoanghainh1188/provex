@@ -3,7 +3,8 @@
 #![allow(dead_code, reason = "no test binary uses it all")]
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 use base64::Engine as _;
@@ -32,6 +33,42 @@ pub fn fixtures(dir: &str) -> Vec<(String, Value)> {
 
 pub fn a_contract() -> Value {
     fixtures("valid").remove(0).1
+}
+
+/// A contract the engine can hold a run to, in a workspace of one language.
+pub fn an_enforceable_contract() -> Value {
+    let (_, mut contract) = fixtures("valid")
+        .into_iter()
+        .find(|(name, _)| name == "contract-prod-no-tools.json")
+        .expect("a contract without grants");
+    contract["allowed_tools"] = json!(["file_editor", "task_tracker", "terminal"]);
+    contract["repo_path"] = json!("");
+    let chain = contract["interceptors"].as_array_mut().expect("list");
+    chain.retain(|i| !i["hook"].as_str().is_some_and(|h| h.ends_with("_tool")));
+    contract
+}
+
+/// A new folder, gone with the value.
+pub struct Folder(PathBuf);
+
+impl Folder {
+    pub fn new(name: &str) -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("provex-{name}-{}-{n}", std::process::id()));
+        fs::create_dir_all(&dir).expect("folder");
+        Self(dir)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 pub struct Signer(Ed25519KeyPair);

@@ -177,6 +177,11 @@ impl RunEvents {
         Ok(self.lock()?.queue.events().len() as u64)
     }
 
+    /// The last event so far.
+    pub fn last(&self) -> Result<Option<RunEvent>, EventsError> {
+        Ok(self.lock()?.queue.events().last().cloned())
+    }
+
     /// Whether the last event of the engine is written: the job must not run (again).
     pub fn is_over(&self) -> Result<bool, EventsError> {
         Ok(self.lock()?.so_far.over)
