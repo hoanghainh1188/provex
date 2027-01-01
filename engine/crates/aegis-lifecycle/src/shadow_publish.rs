@@ -6,14 +6,14 @@ use std::io::Write as _;
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
-use aegis_ledger::{IssueLedger, LedgerStore, Outcome, ShadowKept};
+use aegis_ledger::{IssueLedger, JobEnd, LedgerStore, Outcome, ShadowKept};
 use aegis_provider::ModelProvider;
 use tokio_util::sync::CancellationToken;
 
 use crate::answer::{Status, parse_answer};
 use crate::job::{self, Worktree};
 use crate::publish::{PublishContext, publish};
-use crate::run::{Ending, GatePolicy, JobTree, gate, gate_run};
+use crate::run::{Ending, GatePolicy, GateRecord, JobTree, gate};
 use crate::{IssueInput, LifecycleError, Platform};
 
 /// What a shadow job left to open its PR from: what its ledger kept, and
@@ -116,8 +116,8 @@ where
         job_dir: &job_dir,
     };
     let report = gate(cfg, &profiles, job, &answer, &GatePolicy::locked(), cancel).await?;
-    ledger
-        .gate_run(gate_run(&report, started.elapsed()))
+    GateRecord::new(&report, started.elapsed())
+        .save(ledger, &cfg.repo.path)
         .await?;
     if !report.passed() {
         let failed = report
@@ -147,6 +147,7 @@ where
     let published = publish(platform, ledger, fix).await?;
     Ok(Ending {
         outcome: Outcome::PrOpened,
+        end: JobEnd::Finished,
         reason: published.note,
         pr_url: Some(published.url),
         kept: None,

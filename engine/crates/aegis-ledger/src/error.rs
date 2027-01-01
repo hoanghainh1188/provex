@@ -36,6 +36,10 @@ pub enum LedgerError {
     /// A database-backed store failed (`aegis-store`, #22).
     #[error("ledger store: {0}")]
     Store(String),
+
+    /// The job's observer did not record an event (#117).
+    #[error("job event not recorded: {0}")]
+    Observer(String),
 }
 
 impl LedgerError {

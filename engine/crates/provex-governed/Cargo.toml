@@ -8,6 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+aegis-ledger = { path = "../aegis-ledger" }
 aegis-provider = { path = "../aegis-provider" }
 aegis-router = { path = "../aegis-router" }
 provex-contract = { path = "../provex-contract" }

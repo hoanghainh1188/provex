@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use aegis_ledger::StopCause;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -51,6 +52,17 @@ impl Deadline {
         &self.cancel
     }
 
+    /// What cancelled the job, if anything did.
+    pub(super) fn cause(&self) -> Option<StopCause> {
+        self.cancel.is_cancelled().then(|| {
+            if self.expired.load(Ordering::SeqCst) {
+                StopCause::Duration
+            } else {
+                StopCause::Cancelled
+            }
+        })
+    }
+
     /// Why a stopped job ended, when `reason` came of the time limit.
     pub(super) fn explain(&self, reason: Option<String>) -> Option<String> {
         let Some(limit) = self.limit.filter(|_| self.expired.load(Ordering::SeqCst)) else {
@@ -86,6 +98,7 @@ mod tests {
         let deadline = Deadline::start(&outer, Some(Duration::from_millis(1)));
         deadline.token().cancelled().await;
         assert!(!outer.is_cancelled(), "other jobs go on");
+        assert_eq!(deadline.cause(), Some(StopCause::Duration));
         let limit = "reached the time limit of 0 s";
         assert_eq!(deadline.explain(cancelled()).as_deref(), Some(limit));
         assert_eq!(
@@ -100,7 +113,9 @@ mod tests {
             let outer = CancellationToken::new();
             let deadline = Deadline::start(&outer, limit);
             assert!(!deadline.token().is_cancelled());
+            assert_eq!(deadline.cause(), None);
             outer.cancel();
+            assert_eq!(deadline.cause(), Some(StopCause::Cancelled));
             assert!(deadline.token().is_cancelled());
             assert_eq!(deadline.explain(cancelled()), cancelled());
         }

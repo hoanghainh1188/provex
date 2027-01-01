@@ -22,7 +22,7 @@ pub use engine_api::{
 pub use generated::*;
 pub use invariants::Invariant;
 pub use parse::{ParseError, parse_contract, parse_envelope, parse_event};
-pub use timestamp::epoch_millis;
+pub use timestamp::{epoch_millis, timestamp_at};
 
 /// The Run Contract schema the engine accepts. The parser refuses any other value as
 /// [`ParseError::Schema`]; telling `schema_unsupported` apart is left to the governed mode (#8).

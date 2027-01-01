@@ -121,6 +121,19 @@ the person who decided.
 a lost event. A resend with the same `event_id` is a no-op. `run_ended` is the last event of every
 run, including refused ones.
 
+Each type says which sources may send it. These rules keep the engine from speaking for the platform
+(ADR-C05 D6); the schema checks them, and each has a fixture:
+
+| Rule | Fixture in `fixtures/` |
+|---|---|
+| `gate_evaluated` (G1 to G8) comes from `control` only | `invalid/event-engine-gate-evaluated` |
+| `action_requested` comes from `runner` only | `invalid/event-engine-action-requested` |
+| `action_executed` comes from `runner` or `control` | `invalid/event-engine-action-executed` |
+| `run_ended` comes from `runner` or `control` | `invalid/event-engine-run-ended` |
+| `gate_step_finished` comes from `engine` only, one per step of its own gate: a known step, `pass`, `fail` or `not_run`, the attempt from 1 and the duration | `valid/event-gate-step-finished`, `invalid/event-gate-step-*` |
+| There is no `pr_opened`: the pull request opens after G5, when the run is over | `invalid/event-pr-opened` |
+| `contract_rejected` has the reason `egress_not_enforceable` | `valid/event-contract-rejected-egress` |
+
 ## 6. Open points before merge
 
 - Port the remaining governed run event types that are internal to the control plane (memory,
@@ -155,6 +168,9 @@ the reasons, and the behaviour of both sides (D3, D4, D6 to D8).
 - **Envelope.** It is the canonical JSON as one string, because the signature covers those bytes.
   The parser of the start request does not look inside, so that a bad envelope ends as
   `contract_rejected` with its reason and not as a 400.
+- **IDs of the run.** `start_request` has `run_id`, `tenant_id` and `correlation_id` next to the
+  envelope, so that `contract_rejected` can name its run when the envelope cannot be read or
+  trusted. The engine refuses a good contract with other IDs as `mismatch`.
 
 These rules need code, on both sides, in this order:
 

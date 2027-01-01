@@ -1,5 +1,7 @@
 //! Contracts from the shared fixtures, signed with a key made for the test.
 
+#![allow(dead_code, reason = "no test binary uses it all")]
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -39,6 +41,11 @@ impl Signer {
         Self(Ed25519KeyPair::generate().expect("key"))
     }
 
+    /// The public key as `start` and the operator's file hold it.
+    pub fn public_key(&self) -> String {
+        STANDARD.encode(self.0.public_key().as_ref())
+    }
+
     pub fn keys(&self, version: u32) -> VerifyingKeys {
         let key = STANDARD.encode(self.0.public_key().as_ref());
         let file = json!({ version.to_string(): key }).to_string();
@@ -63,6 +70,11 @@ impl Signer {
     pub fn envelope(&self, contract: &Value) -> Vec<u8> {
         self.envelope_of(&canonical(contract))
     }
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes);
+    hash.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn canonical(value: &Value) -> Vec<u8> {

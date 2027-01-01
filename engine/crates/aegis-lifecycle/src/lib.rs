@@ -92,7 +92,8 @@ pub use replay::{Replay, ReplayProvider};
 pub use review::ReviewRound;
 pub use run::{
     IssueReport, Platform, job_dir, run_feature_delivery, run_feature_restack,
-    run_feature_revision, run_feature_sub_job, run_issue, run_review, run_shadow_publish,
+    run_feature_revision, run_feature_sub_job, run_issue, run_issue_observed, run_review,
+    run_shadow_publish,
 };
 pub use shadow_publish::ShadowPatch;
 pub use upgrade::{Bump as UpgradeBump, UpgradeRecipe};

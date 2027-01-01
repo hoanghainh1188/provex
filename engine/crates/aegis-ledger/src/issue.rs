@@ -1,11 +1,14 @@
 //! Ledger handle for one issue, used by the issue lifecycle (#16).
 
+use std::sync::Arc;
+
 use aegis_provider::Usage;
 
 use crate::{
-    AnswerChange, AnswerReply, AnswerSummary, AnswerSuspicious, GateRun, InputFlag, IssueId,
-    IssueKind, IssueRecord, LedgerError, LedgerEvent, LedgerStore, Outcome, PriceTable, Review,
-    TicketMeta, Tier, TokenCounts, ToolCall, Triage,
+    AnswerChange, AnswerReply, AnswerSummary, AnswerSuspicious, GateRun, GateStep, InputFlag,
+    IssueId, IssueKind, IssueRecord, JobEnd, JobEvent, JobObserver, JobTotals, LedgerError,
+    LedgerEvent, LedgerStore, Outcome, PriceTable, Review, TicketMeta, Tier, TokenCounts, ToolCall,
+    Triage,
 };
 
 /// Caps on what [`IssueLedger::issue_read`] and [`IssueLedger::answered`]
@@ -34,6 +37,10 @@ pub struct IssueLedger<'a, S> {
     prices: &'a PriceTable,
     regional: bool,
     record: IssueRecord,
+    observer: Option<Arc<dyn JobObserver>>,
+    /// Files the last patch changes, once it passed the gate; only known to
+    /// an observed job.
+    passed_files: Option<u64>,
 }
 
 impl<'a, S: LedgerStore> IssueLedger<'a, S> {
@@ -52,7 +59,18 @@ impl<'a, S: LedgerStore> IssueLedger<'a, S> {
             prices,
             regional,
             record: IssueRecord::from_events(issue, &events),
+            observer: None,
+            passed_files: None,
         })
+    }
+
+    /// Tells `observer` what the job does from here on (#117).
+    pub fn observed_by(self, observer: Option<Arc<dyn JobObserver>>) -> Self {
+        Self { observer, ..self }
+    }
+
+    pub fn is_observed(&self) -> bool {
+        self.observer.is_some()
     }
 
     pub fn record(&self) -> &IssueRecord {
@@ -310,6 +328,49 @@ impl<'a, S: LedgerStore> IssueLedger<'a, S> {
 
     pub async fn gate_run(&mut self, run: GateRun) -> Result<(), LedgerError> {
         self.push(LedgerEvent::GateRun(run)).await
+    }
+
+    /// Tells the observer that the job starts, or goes on from a checkpoint.
+    pub async fn job_started(&self) -> Result<(), LedgerError> {
+        self.tell(JobEvent::Started).await
+    }
+
+    /// Tells the observer the steps of a gate run. `passed_files`: the
+    /// files the patch changes, when the gate passed it.
+    pub async fn gate_steps(
+        &mut self,
+        steps: Vec<GateStep>,
+        passed_files: Option<u64>,
+    ) -> Result<(), LedgerError> {
+        self.passed_files = passed_files.or(self.passed_files);
+        self.tell(JobEvent::GateRan(steps)).await
+    }
+
+    /// Tells the observer how the job ended, with what it used in all.
+    pub async fn job_ended(&self, end: JobEnd) -> Result<(), LedgerError> {
+        let tokens = self.record.tokens.values();
+        let totals = JobTotals {
+            iterations: self.record.model_calls,
+            changed_files: self.passed_files.unwrap_or(0),
+            input_tokens: tokens
+                .clone()
+                .map(|t| t.input + t.cache_write_5m + t.cache_write_1h + t.cache_read)
+                .sum(),
+            output_tokens: tokens.map(|t| t.output).sum(),
+            cost_usd: self.record.cost_usd,
+        };
+        self.tell(JobEvent::Ended { end, totals }).await
+    }
+
+    /// Returns once the observer has the event; it may wait for the disk.
+    async fn tell(&self, event: JobEvent) -> Result<(), LedgerError> {
+        let Some(observer) = self.observer.clone() else {
+            return Ok(());
+        };
+        tokio::task::spawn_blocking(move || observer.observe(&event))
+            .await
+            .map_err(|e| LedgerError::Observer(e.to_string()))?
+            .map_err(|e| LedgerError::Observer(e.to_string()))
     }
 
     /// Adds the cost-bearing events of a run done for this issue under

@@ -7,7 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
-| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -186,9 +186,13 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
 | Workspace | Runner clone ở `base_sha`, đóng gói và upload vào volume trước khi container khởi động, như hiện nay. Engine không clone, không giữ token GitHub |
 | Envelope | Trong `start`, đúng các byte canonical đã ký. Engine kiểm theo ADR-C04 D2–D4 |
 | Public key | Trong `start`, lấy từ cấu hình của runner |
+| `run_id`, `tenant_id`, `correlation_id` | Trong `start`. Engine ghi chúng vào mọi Run Event |
 | Virtual key, URL của LiteLLM | Trong `start`; engine chỉ giữ trong bộ nhớ. Không qua biến môi trường, file hay volume |
 | Text của việc (spec, plan, feedback) | Trong `start`, thành các khối riêng có nhãn nguồn. Runner làm sạch và cắt độ dài (R066); engine đưa vào prompt như dữ liệu, không phải chỉ dẫn |
 
+- ID của run nằm riêng trong `start`, vì mọi Run Event cần chúng, kể cả `contract_rejected` khi envelope
+  hỏng hoặc sai chữ ký. Engine không đọc ID từ contract chưa kiểm được. Khi contract hợp lệ mà một trong
+  ba ID khác với `start`, engine từ chối bằng `mismatch`: đó là envelope của run khác.
 - Runner so plan và spec gốc với hash đã duyệt trước khi làm sạch, như hiện nay (`task_unavailable`
   nếu lệch). Engine không so lại được, vì `plan_sha256` tính trên file gốc còn engine nhận bản đã cắt.
 - Vì runner đưa cả envelope lẫn public key, chữ ký ở engine không chống được một runner đã bị chiếm.
@@ -224,6 +228,36 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
 - `run_ended` do platform ghi, đúng một lần: runner khi nó giữ run; Control plane khi run chưa tới runner
   hoặc runner đã mất. Bên nào đổi được trạng thái run trong database (cập nhật có điều kiện, ADR-M42 mục
   2.2) thì ghi event, trong cùng transaction. Engine bị kill thì không thể tự ghi event cuối cùng.
+
+**Hàng đợi** là file `/state/events.jsonl`, chỉ engine ghi và chỉ ghi thêm:
+
+- Mỗi dòng là JSON của một Run Event, kết thúc bằng xuống dòng, theo thứ tự `seq` từ 1. File giữ mọi event
+  tới hết run; xác nhận không xoá gì.
+- Event chỉ được đưa ra `poll` sau khi đã nằm trên đĩa (fsync). Dòng cuối không có xuống dòng là lần ghi
+  bị cắt: cả engine lẫn runner đều bỏ qua nó.
+- Engine khởi động lại thì đọc file, rồi ghi tiếp từ `seq` cuối. File hỏng, `seq` hở hoặc ID của run khác
+  thì engine không ghi tiếp, và run kết thúc `failed`. Không ghi được event thì job cũng dừng như vậy.
+- Các event của một lần chạy gate được ghi cùng lúc. Máy mất điện đúng lúc đó thì lần thử ấy có thể thiếu
+  các bước cuối. `seq` vẫn liền nhau, và gate chạy lại là lần thử mới với đủ 11 bước.
+
+**Engine gửi event nào, khi nào:**
+
+| Event | Khi nào |
+| --- | --- |
+| `contract_accepted` hoặc `contract_rejected` | Một lần, sau khi kiểm envelope. Bị từ chối thì không có event nào nữa |
+| `engine_started` | Một lần, trước lần gọi model đầu tiên. Chạy tiếp sau crash thì không gửi lại |
+| `gate_step_finished` | Sau mỗi lần chạy gate, đủ 11 bước theo thứ tự của gate. Lần thử tính từ 1 trong cả run; gate chạy lại sau crash là lần thử mới. Bước bị bỏ qua vì bất kỳ lý do gì là `not_run` |
+| `loop_detected` | Khi vượt `loop_threshold`, ngay trước `agent_stopped`. `idle_minutes` luôn là 0 |
+| `agent_finished`, `agent_stopped` hoặc `agent_failed` | Đúng một event, và là event cuối của engine |
+
+- `agent_finished` chỉ khi gate đã pass. `agent_stopped` khi bị dừng: `kill`, `budget`, `duration`,
+  `iterations`, `loop`.
+- Mã của `agent_failed` từ engine: `agent_gave_up` (agent trả lời là không sửa được), `no_usable_answer`,
+  `gate_failed` (hết lượt sửa mà gate vẫn fail), `model_gateway_failed`, `engine_error`. Text của lỗi
+  không bao giờ vào event.
+- `cost_usd` trong `agent_finished` là số engine tự tính, làm tròn lên 6 chữ số. Số chính thức vẫn là của
+  LiteLLM.
+- Engine chưa nạp skill nào, nên chưa gửi `skill_loaded`.
 
 | Tình huống | Event |
 | --- | --- |

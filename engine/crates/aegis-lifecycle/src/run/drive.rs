@@ -1,7 +1,7 @@
 //! The Core/Expert loop: model turns, the final answer checked, gate runs
 //! between attempts, escalation or stop.
 
-use aegis_router::{BudgetLimits, EscalationRules, ToolRepeats};
+use aegis_router::{BudgetLimits, BudgetStop, EscalationRules, ToolRepeats};
 
 use super::*;
 
@@ -287,8 +287,16 @@ impl LoopState {
 fn stopped(halt: Option<Halt>, reason: String) -> Result<Halt, Box<Ending>> {
     let ending = match halt {
         Some(Halt::Cancelled) => Ending::stop(Outcome::StoppedSteps, "cancelled"),
-        Some(Halt::Budget(stop)) => Ending::stop(stop.outcome(), stop.to_string()),
-        Some(Halt::Repeating { .. }) => Ending::stop(Outcome::StoppedSteps, reason),
+        Some(Halt::Budget(stop)) => {
+            let ending = Ending::stop(stop.outcome(), stop.to_string());
+            match stop {
+                BudgetStop::Calls { .. } => ending.stopped_by(StopCause::Iterations),
+                BudgetStop::Cost { .. } | BudgetStop::Unpriced { .. } => ending,
+            }
+        }
+        Some(Halt::Repeating { times, limit }) => {
+            Ending::stop(Outcome::StoppedSteps, reason).stopped_by(StopCause::Loop { times, limit })
+        }
         Some(halt) => return Ok(halt),
         None => Ending::stop(Outcome::StoppedSteps, reason),
     };
@@ -516,10 +524,10 @@ where
             LoopEnd::ProviderFailed(ProviderError::BudgetExceeded) => {
                 Ok(Next::End(Box::new(Ending::budget_block())))
             }
-            LoopEnd::ProviderFailed(e) => Ok(Next::End(Box::new(Ending::stop(
-                Outcome::StoppedSteps,
-                format!("model provider failed: {e}"),
-            )))),
+            LoopEnd::ProviderFailed(e) => Ok(Next::End(Box::new(
+                Ending::stop(Outcome::StoppedSteps, format!("model provider failed: {e}"))
+                    .because(FailCause::ModelGateway),
+            ))),
             LoopEnd::Stopped { reason } => self.on_halt(ledger, check.halt(), reason, tier).await,
             LoopEnd::Finished { .. } => Ok(Next::Go(last_reply(&self.state.session))),
         }
@@ -638,10 +646,13 @@ where
                 return Ok(Next::Again);
             }
             Err(why) => {
-                return Ok(Next::End(Box::new(Ending::stop(
-                    Outcome::StoppedSteps,
-                    format!("no usable final answer: {why}"),
-                ))));
+                return Ok(Next::End(Box::new(
+                    Ending::stop(
+                        Outcome::StoppedSteps,
+                        format!("no usable final answer: {why}"),
+                    )
+                    .because(FailCause::NoUsableAnswer),
+                )));
             }
         };
         record_answer(ledger, &answer).await?;
@@ -690,10 +701,13 @@ where
             return Ok(Next::Again);
         }
         if held {
-            return Ok(Next::End(Box::new(Ending::stop(
-                Outcome::StoppedSteps,
-                format!("the answer has no verifiable sources:\n{wrong}"),
-            ))));
+            return Ok(Next::End(Box::new(
+                Ending::stop(
+                    Outcome::StoppedSteps,
+                    format!("the answer has no verifiable sources:\n{wrong}"),
+                )
+                .because(FailCause::NoUsableAnswer),
+            )));
         }
         Ok(Next::Go(()))
     }
@@ -710,10 +724,10 @@ where
             let why = answer
                 .stop_reason
                 .unwrap_or_else(|| "the agent stopped".into());
-            return Ok(Some(Ending::stop(
-                Outcome::StoppedSteps,
-                format!("agent stopped: {why}"),
-            )));
+            return Ok(Some(
+                Ending::stop(Outcome::StoppedSteps, format!("agent stopped: {why}"))
+                    .because(FailCause::GaveUp),
+            ));
         }
         let (cfg, context) = (&self.job.platform.config, &self.job.context);
         let gate_started = Instant::now();
@@ -728,8 +742,8 @@ where
                 self.job.cancel,
             )
             .await?;
-        ledger
-            .gate_run(gate_run(&report, gate_started.elapsed()))
+        GateRecord::new(&report, gate_started.elapsed())
+            .save(ledger, &cfg.repo.path)
             .await?;
         // The patch does not reach a PR; the agent is told where (#509).
         ledger
@@ -812,6 +826,7 @@ where
             )?;
             return Ok(Ending {
                 outcome: Outcome::PrOpened,
+                end: JobEnd::Finished,
                 reason: None,
                 pr_url: None,
                 kept: Some(Kept { commit, answer }),
@@ -846,6 +861,7 @@ where
             .await?;
             return Ok(Ending {
                 outcome: Outcome::PrOpened,
+                end: JobEnd::Finished,
                 reason: published.note,
                 pr_url: Some(published.url),
                 kept: None,
@@ -913,6 +929,7 @@ where
         };
         Ok(Ending {
             outcome: Outcome::PrOpened,
+            end: JobEnd::Finished,
             reason: None,
             pr_url: Some(pr_url),
             kept: None,
@@ -986,7 +1003,7 @@ where
 mod tests {
     use super::*;
     use aegis_gate::{StepReport, UpdatedReferences};
-    use aegis_router::{BudgetStop, EscalationReason, StopReason};
+    use aegis_router::{EscalationReason, StopReason};
 
     fn session() -> Session {
         Session::new(

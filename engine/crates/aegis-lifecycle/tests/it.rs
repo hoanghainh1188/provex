@@ -19,5 +19,6 @@ mod monorepo;
 mod open_issues;
 mod presets;
 mod remote_execution;
+mod run_events;
 mod sonar_batch;
 mod upgrade_job;

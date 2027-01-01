@@ -20,8 +20,9 @@ use aegis_gate::{
 };
 use aegis_lang::{AllowList, ProfilePart, Profiles, RepoProfiles, ResolvedProfile};
 use aegis_ledger::{
-    AnswerChange, AnswerReply, AnswerSummary, AnswerSuspicious, GateRun, InputFlag, IssueId,
-    IssueKind, IssueLedger, LedgerStore, Outcome, PriceTable, Tier, ToolCall,
+    AnswerChange, AnswerReply, AnswerSummary, AnswerSuspicious, FailCause, GateRun, GateStep,
+    GateStepResult, InputFlag, IssueId, IssueKind, IssueLedger, JobEnd, JobObserver, LedgerStore,
+    Outcome, PriceTable, StopCause, Tier, ToolCall,
 };
 use aegis_orchestrator::{
     INHERITED_ENV, LoopConfig, LoopEnd, McpServerSpec, McpTools, ModelSpec, RepoPrompt, Session,
@@ -141,6 +142,8 @@ pub(crate) struct Ending {
     pub diagnosis: Option<String>,
     /// A feature's plan (#677).
     pub plan: Option<crate::FeaturePlan>,
+    /// The same as a code, for the job's observer (#117).
+    pub end: JobEnd,
 }
 
 impl Ending {
@@ -164,6 +167,7 @@ impl Ending {
             patch,
             diagnosis: None,
             plan: None,
+            end: JobEnd::Finished,
         }
     }
 
@@ -171,10 +175,16 @@ impl Ending {
     fn failed(error: &LifecycleError) -> Self {
         match error {
             LifecycleError::Provider(ProviderError::BudgetExceeded) => Self::budget_block(),
-            e => Self::stop(
-                Outcome::StoppedSteps,
-                format!("{}{e}", crate::PLATFORM_ERROR),
-            ),
+            e => {
+                let ending = Self::stop(
+                    Outcome::StoppedSteps,
+                    format!("{}{e}", crate::PLATFORM_ERROR),
+                );
+                match e {
+                    LifecycleError::Provider(_) => ending.because(FailCause::ModelGateway),
+                    _ => ending,
+                }
+            }
         }
     }
 
@@ -186,7 +196,13 @@ impl Ending {
         )
     }
 
+    /// [`Self::because`] names the cause the outcome alone does not tell.
     pub(crate) fn stop(outcome: Outcome, reason: impl Into<String>) -> Self {
+        let end = match outcome {
+            Outcome::StoppedBudget => JobEnd::Stopped(StopCause::Budget),
+            Outcome::StoppedExpertFail => JobEnd::Failed(FailCause::GateFailed),
+            _ => JobEnd::Failed(FailCause::Engine),
+        };
         Self {
             outcome,
             reason: Some(reason.into()),
@@ -195,6 +211,21 @@ impl Ending {
             patch: None,
             diagnosis: None,
             plan: None,
+            end,
+        }
+    }
+
+    pub(crate) fn because(self, cause: FailCause) -> Self {
+        Self {
+            end: JobEnd::Failed(cause),
+            ..self
+        }
+    }
+
+    pub(crate) fn stopped_by(self, cause: StopCause) -> Self {
+        Self {
+            end: JobEnd::Stopped(cause),
+            ..self
         }
     }
 }
@@ -230,7 +261,27 @@ where
     P: ModelProvider + Send + Sync + 'static,
     S: LedgerStore + Send + Sync + 'static,
 {
-    run(platform, issue, Stage::Issue, cancel).await
+    run_issue_observed(platform, issue, None, cancel).await
+}
+
+/// [`run_issue`] that tells `observer` when the job starts, each gate run
+/// and how it ends (#117). It is for an issue the agent fixes, whose `kind`
+/// the caller gives: a lane that ends with a diagnosis or a plan has no
+/// patch, so for the observer it failed, and the sessions of a batch tell
+/// it nothing. An event it does not record is an error here, and stops the
+/// job. An error before the job starts, such as a ledger that cannot be
+/// opened, tells it nothing either: its end is then the caller's to tell.
+pub async fn run_issue_observed<P, S>(
+    platform: Arc<Platform<P, S>>,
+    issue: IssueInput,
+    observer: Option<Arc<dyn JobObserver>>,
+    cancel: CancellationToken,
+) -> Result<IssueReport, LifecycleError>
+where
+    P: ModelProvider + Send + Sync + 'static,
+    S: LedgerStore + Send + Sync + 'static,
+{
+    run(platform, issue, Stage::Issue(observer), cancel).await
 }
 
 /// Plans `issue`'s feature again (#677), as `revision` asks: the Architect
@@ -315,7 +366,7 @@ where
 
 /// What a run does.
 enum Stage {
-    Issue,
+    Issue(Option<Arc<dyn JobObserver>>),
     Review(ReviewRound),
     Revision(Box<crate::FeatureRevision>),
     SubJob(Box<crate::FeatureTask>),
@@ -351,6 +402,10 @@ where
     S: LedgerStore + Send + Sync + 'static,
 {
     let started = Instant::now();
+    let observer = match &stage {
+        Stage::Issue(observer) => observer.clone(),
+        _ => None,
+    };
     let cfg = &platform.config;
     let regional = matches!(cfg.provider, ProviderConfig::Bedrock { .. });
     let issue_id = IssueId::parse(issue.id.clone())?;
@@ -359,8 +414,9 @@ where
         id: issue_id.as_str().to_ascii_lowercase(),
         ..issue
     };
-    let mut ledger =
-        IssueLedger::open(&platform.store, &platform.prices, regional, issue_id).await?;
+    let mut ledger = IssueLedger::open(&platform.store, &platform.prices, regional, issue_id)
+        .await?
+        .observed_by(observer);
     // A plan waiting for approval goes on when it is revised (#677), or
     // when its feature's one PR is opened (#678).
     let revising = matches!(stage, Stage::Revision(_) | Stage::Delivery(_));
@@ -381,6 +437,7 @@ where
         )));
     }
 
+    ledger.job_started().await?;
     let deadline = Deadline::start(&cancel, cfg.contract_limits.map(|l| l.max_duration));
     let cancel = deadline.token();
     let prepared = match stage {
@@ -403,7 +460,7 @@ where
         Stage::SubJob(task) => {
             sub_job_and_work(&platform, &mut ledger, &issue, *task, cancel).await
         }
-        Stage::Issue => prepare_and_work(&platform, &mut ledger, &issue, cancel).await,
+        Stage::Issue(_) => prepare_and_work(&platform, &mut ledger, &issue, cancel).await,
     };
     let mut ending = match prepared {
         Ok(ending) => ending,
@@ -413,10 +470,23 @@ where
     if ending.outcome == Outcome::StoppedSteps {
         ending.reason = deadline.explain(ending.reason);
     }
+    // What a cancel breaks off has no cause of its own. Nor has a failed
+    // model call: a killed run's key is taken back (ADR-C05 D8).
+    if matches!(
+        ending.end,
+        JobEnd::Failed(FailCause::Engine | FailCause::ModelGateway)
+    ) && let Some(cause) = deadline.cause()
+    {
+        ending.end = JobEnd::Stopped(cause);
+    }
 
+    // Told first: after a crash in between, the queue says that the job
+    // ended. The ledger closes the job also when it could not be told.
+    let told = ledger.job_ended(ending.end).await;
     ledger
         .finished(ending.outcome, started.elapsed().as_secs_f64())
         .await?;
+    told?;
     // The job ended: nothing to go on from (#662).
     if let Err(e) = platform
         .store
@@ -542,8 +612,10 @@ mod tests {
     fn a_budget_block_is_no_platform_error() {
         let blocked = Ending::failed(&ProviderError::BudgetExceeded.into());
         assert_eq!(blocked.outcome, Outcome::StoppedBudget);
+        assert_eq!(blocked.end, JobEnd::Stopped(StopCause::Budget));
         let other = Ending::failed(&ProviderError::Overloaded.into());
         assert_eq!(other.outcome, Outcome::StoppedSteps);
+        assert_eq!(other.end, JobEnd::Failed(FailCause::ModelGateway));
         assert!(other.reason.unwrap().starts_with(crate::PLATFORM_ERROR));
     }
 

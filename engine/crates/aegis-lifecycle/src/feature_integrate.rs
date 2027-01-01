@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use aegis_gate::{DependencyPolicy, GateReport, TestMode};
-use aegis_ledger::{IssueLedger, LedgerStore, Outcome, PriceTable, Tier, TokenCounts};
+use aegis_ledger::{IssueLedger, JobEnd, LedgerStore, Outcome, PriceTable, Tier, TokenCounts};
 use aegis_orchestrator::{
     LoopConfig, LoopEnd, McpTools, Session, StopCheck, ToolExecutor, ToolOutcome, TurnRecord,
     run_loop,
@@ -37,8 +37,8 @@ use crate::answer::{FinalAnswer, Status};
 use crate::job::{self, Worktree};
 use crate::publish::{PublishContext, fork_remote, publish};
 use crate::run::{
-    Ending, GatePolicy, JobTree, fetch_branch, gate, gate_run, hidden_in_tool_results, last_reply,
-    model_spec, tool_calls, tool_specs,
+    Ending, GatePolicy, GateRecord, JobTree, fetch_branch, gate, hidden_in_tool_results,
+    last_reply, model_spec, tool_calls, tool_specs,
 };
 use crate::untrusted::defang;
 use crate::{FeaturePlan, FeatureTask, IssueInput, LifecycleError, Platform};
@@ -326,8 +326,8 @@ where
                     job_dir,
                 };
                 let checked = gate(cfg, profiles, job, answer, policy, cancel).await?;
-                ledger
-                    .gate_run(gate_run(&checked, started.elapsed()))
+                GateRecord::new(&checked, started.elapsed())
+                    .save(ledger, &cfg.repo.path)
                     .await?;
                 if !checked.passed() {
                     let failed = checked
@@ -366,6 +366,7 @@ where
             }
             return Ok(Ending {
                 outcome: Outcome::Integrated,
+                end: JobEnd::Finished,
                 reason: Some("no branch pushed".into()),
                 pr_url: None,
                 kept: None,
@@ -390,6 +391,7 @@ where
                 }
                 return Ok(Ending {
                     outcome: Outcome::Integrated,
+                    end: JobEnd::Finished,
                     reason: Some(format!(
                         "merged into `{branch}`; the feature's PR opens once every part is in"
                     )),
@@ -466,8 +468,8 @@ where
         job_dir: &job_dir,
     };
     let report = gate(cfg, &profiles, job, &answer, &delivery.policy(), cancel).await?;
-    ledger
-        .gate_run(gate_run(&report, started.elapsed()))
+    GateRecord::new(&report, started.elapsed())
+        .save(ledger, &cfg.repo.path)
         .await?;
     if !report.passed() {
         let failed = report
@@ -499,6 +501,7 @@ where
     let published = publish(platform, ledger, fix).await?;
     Ok(Ending {
         outcome: Outcome::PrOpened,
+        end: JobEnd::Finished,
         reason: published.note,
         pr_url: Some(published.url),
         kept: None,

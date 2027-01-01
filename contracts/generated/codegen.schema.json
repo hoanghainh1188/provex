@@ -791,7 +791,8 @@
             "run_not_startable",
             "tool_not_enforceable",
             "folder_not_enforceable",
-            "interceptor_not_enforceable"
+            "interceptor_not_enforceable",
+            "egress_not_enforceable"
           ]
         }
       }
@@ -1040,6 +1041,46 @@
         }
       }
     },
+    "GateStepFinishedPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "result",
+        "attempt",
+        "duration_ms"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "scope",
+            "secrets",
+            "dependencies",
+            "format",
+            "lint",
+            "typecheck",
+            "repro_test",
+            "test",
+            "coverage",
+            "sonar",
+            "integrity"
+          ]
+        },
+        "result": {
+          "enum": [
+            "pass",
+            "fail",
+            "not_run"
+          ]
+        },
+        "attempt": {
+          "$ref": "#/definitions/PositiveInt"
+        },
+        "duration_ms": {
+          "$ref": "#/definitions/Count"
+        }
+      }
+    },
     "GateEvaluatedPayload": {
       "type": "object",
       "additionalProperties": false,
@@ -1136,22 +1177,6 @@
         },
         "reason": {
           "$ref": "#/definitions/Code"
-        }
-      }
-    },
-    "PrOpenedPayload": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "pr_number",
-        "head_sha"
-      ],
-      "properties": {
-        "pr_number": {
-          "$ref": "#/definitions/PositiveInt"
-        },
-        "head_sha": {
-          "$ref": "#/definitions/GitSha"
         }
       }
     },
@@ -1869,8 +1894,60 @@
           }
         },
         {
+          "title": "GateStepFinished",
+          "description": "One step of the engine's own gate ended. Each gate run gives one event per step; attempt counts the gate runs of the run, from 1. not_run: the step was skipped, whatever the cause.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "event_schema",
+            "event_id",
+            "run_id",
+            "tenant_id",
+            "correlation_id",
+            "seq",
+            "type",
+            "source",
+            "occurred_at",
+            "payload"
+          ],
+          "properties": {
+            "event_schema": {
+              "type": "integer",
+              "const": 1
+            },
+            "event_id": {
+              "$ref": "#/definitions/Uuid"
+            },
+            "run_id": {
+              "$ref": "#/definitions/Uuid"
+            },
+            "tenant_id": {
+              "$ref": "#/definitions/Uuid"
+            },
+            "correlation_id": {
+              "$ref": "#/definitions/Uuid"
+            },
+            "seq": {
+              "description": "Per run and per source, from 1, no gap. (run_id, source, seq) is unique; a resend with the same event_id is a no-op.",
+              "$ref": "#/definitions/PositiveInt"
+            },
+            "type": {
+              "const": "gate_step_finished"
+            },
+            "source": {
+              "$ref": "#/definitions/EventSource"
+            },
+            "occurred_at": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "payload": {
+              "$ref": "#/definitions/GateStepFinishedPayload"
+            }
+          }
+        },
+        {
           "title": "GateEvaluated",
-          "description": "A gate ran.",
+          "description": "A process gate (G1 to G8) ran. The steps of the engine's own gate are gate_step_finished.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -2077,58 +2154,6 @@
           }
         },
         {
-          "title": "PrOpened",
-          "description": "The run opened a pull request.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "event_schema",
-            "event_id",
-            "run_id",
-            "tenant_id",
-            "correlation_id",
-            "seq",
-            "type",
-            "source",
-            "occurred_at",
-            "payload"
-          ],
-          "properties": {
-            "event_schema": {
-              "type": "integer",
-              "const": 1
-            },
-            "event_id": {
-              "$ref": "#/definitions/Uuid"
-            },
-            "run_id": {
-              "$ref": "#/definitions/Uuid"
-            },
-            "tenant_id": {
-              "$ref": "#/definitions/Uuid"
-            },
-            "correlation_id": {
-              "$ref": "#/definitions/Uuid"
-            },
-            "seq": {
-              "description": "Per run and per source, from 1, no gap. (run_id, source, seq) is unique; a resend with the same event_id is a no-op.",
-              "$ref": "#/definitions/PositiveInt"
-            },
-            "type": {
-              "const": "pr_opened"
-            },
-            "source": {
-              "$ref": "#/definitions/EventSource"
-            },
-            "occurred_at": {
-              "$ref": "#/definitions/Timestamp"
-            },
-            "payload": {
-              "$ref": "#/definitions/PrOpenedPayload"
-            }
-          }
-        },
-        {
           "title": "AgentFinished",
           "description": "The agent stopped on its own with a result.",
           "type": "object",
@@ -2286,7 +2311,7 @@
         },
         {
           "title": "RunEnded",
-          "description": "The last event of every run.",
+          "description": "The last event of every run, written by the platform.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -2344,6 +2369,9 @@
       "additionalProperties": false,
       "required": [
         "api_version",
+        "run_id",
+        "tenant_id",
+        "correlation_id",
         "envelope",
         "public_keys",
         "virtual_key",
@@ -2354,6 +2382,16 @@
         "api_version": {
           "type": "integer",
           "const": 1
+        },
+        "run_id": {
+          "description": "The run this engine works for, with its tenant and correlation ID. They stand in every Run Event, also when the envelope cannot be read; a contract with other IDs is refused as mismatch.",
+          "$ref": "#/definitions/Uuid"
+        },
+        "tenant_id": {
+          "$ref": "#/definitions/Uuid"
+        },
+        "correlation_id": {
+          "$ref": "#/definitions/Uuid"
         },
         "envelope": {
           "description": "The canonical JSON of the signed envelope, as text: the signature covers these exact bytes. The parse functions do not look inside; read it with the envelope parser.",

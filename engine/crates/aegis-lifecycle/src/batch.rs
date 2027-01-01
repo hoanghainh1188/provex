@@ -18,7 +18,7 @@ use std::time::Instant;
 
 use aegis_gate::{GateReport, SonarIssue, open_issues};
 use aegis_lang::RepoProfiles;
-use aegis_ledger::{GateRun, IssueId, IssueKind, IssueLedger, LedgerStore, Outcome};
+use aegis_ledger::{IssueId, IssueKind, IssueLedger, JobEnd, LedgerStore, Outcome};
 use aegis_provider::{ModelProvider, ProviderConfig};
 use aegis_sonar_batch::{
     Author, Checked, Group, Integrated, IntegrationTree, Steps, group, integrate,
@@ -30,7 +30,7 @@ use tokio_util::sync::CancellationToken;
 use crate::answer::{FinalAnswer, Status};
 use crate::job::{self, Worktree};
 use crate::publish::{PublishContext, publish};
-use crate::run::{Ending, Finish, JobTree, Kept, gate, gate_run, module_map, sonar_step, work};
+use crate::run::{Ending, Finish, GateRecord, JobTree, Kept, gate, module_map, sonar_step, work};
 use crate::untrusted::defang;
 use crate::{IssueInput, LifecycleError, Platform, RunConfig};
 
@@ -179,7 +179,7 @@ struct BatchSteps<'a, P, S> {
     cancel: &'a CancellationToken,
     /// The latest passing answer of each group.
     answers: Mutex<BTreeMap<String, FinalAnswer>>,
-    gate_runs: Mutex<Vec<GateRun>>,
+    gate_runs: Mutex<Vec<GateRecord>>,
     reruns: Mutex<Vec<IssueId>>,
 }
 
@@ -263,7 +263,7 @@ where
                 self.cancel,
             )
             .await?;
-            locked(&self.gate_runs, "gate runs").push(gate_run(&report, started.elapsed()));
+            locked(&self.gate_runs, "gate runs").push(GateRecord::new(&report, started.elapsed()));
             Ok(Checked {
                 passed: report.passed() && !self.cancel.is_cancelled(),
                 report,
@@ -497,7 +497,7 @@ where
     absorb(&platform.store, ledger, &reruns).await?;
     let runs = std::mem::take(&mut *locked(&steps.gate_runs, "gate runs"));
     for run in runs {
-        ledger.gate_run(run).await?;
+        run.save(ledger, &cfg.repo.path).await?;
     }
     let done = done?;
     if cancel.is_cancelled() {
@@ -546,6 +546,7 @@ where
     drop(checkout);
     Ok(Ending {
         outcome: Outcome::PrOpened,
+        end: JobEnd::Finished,
         reason: None,
         pr_url: Some(published.url),
         kept: None,

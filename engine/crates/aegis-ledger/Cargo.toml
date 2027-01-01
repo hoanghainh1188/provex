@@ -13,7 +13,7 @@ serde = { workspace = true, features = ["derive"] }
 # events, and a ledger copied between stores must not drift (#22).
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util"] }
+tokio = { workspace = true, features = ["fs", "io-util", "rt"] }
 toml.workspace = true
 
 [dev-dependencies]

@@ -2,18 +2,22 @@
 //! envelope, checked before anything else happens.
 
 mod envelope;
+mod event_queue;
+mod events;
 mod gateway;
 mod keys;
 mod limits;
 
 use aegis_router::JobLimits;
+use aws_lc_rs::digest::{SHA256, digest};
+pub use events::{EventsError, RunEvents, RunIds};
 pub use gateway::{GatewayError, model_gateway, tier_models};
 pub use keys::{KeysError, VerifyingKeys};
 /// Why a contract is refused: the codes of the `contract_rejected` Run Event.
 pub use provex_contract::ContractRejectedPayloadReason as RejectReason;
 use provex_contract::{
-    AgentAdapter, Invariant, ParseError, RUN_CONTRACT_SCHEMA_VERSION, RunContract, epoch_millis,
-    parse_contract,
+    AgentAdapter, Invariant, ParseError, PositiveInt, RUN_CONTRACT_SCHEMA_VERSION, RunContract,
+    Sha256, StartRequest, epoch_millis, parse_contract,
 };
 use serde::Deserialize;
 
@@ -25,6 +29,8 @@ pub const MAX_ENVELOPE_BYTES: usize = 1024 * 1024;
 pub struct AcceptedContract {
     contract: RunContract,
     limits: JobLimits,
+    sha256: Sha256,
+    key_version: PositiveInt,
 }
 
 impl AcceptedContract {
@@ -34,6 +40,16 @@ impl AcceptedContract {
 
     pub fn limits(&self) -> JobLimits {
         self.limits
+    }
+
+    /// The hash of the signed bytes, which the control plane keeps as `contract_sha256`.
+    pub fn sha256(&self) -> &Sha256 {
+        &self.sha256
+    }
+
+    /// The version of the key that signed it.
+    pub fn key_version(&self) -> PositiveInt {
+        self.key_version
     }
 }
 
@@ -48,7 +64,7 @@ pub fn accept(
     now_ms: i64,
 ) -> Result<AcceptedContract, RejectReason> {
     let signed = envelope::signed_contract(envelope, keys)?;
-    let contract = read_contract(signed)?;
+    let contract = read_contract(signed.contract)?;
     if contract.agent.adapter != AgentAdapter::ProvexEngine {
         return Err(RejectReason::Mismatch);
     }
@@ -61,13 +77,42 @@ pub fn accept(
         return Err(RejectReason::Expired);
     }
     let limits = limits::of(&contract)?;
-    Ok(AcceptedContract { contract, limits })
+    Ok(AcceptedContract {
+        contract,
+        limits,
+        sha256: sha256(signed.contract).ok_or(RejectReason::Malformed)?,
+        key_version: PositiveInt(signed.key_version.into()),
+    })
+}
+
+/// [`accept`] for the input of a run (ADR-C05 D4): the envelope and the keys are those of `start`,
+/// the contract must be of the run `start` names, and allow the model gateway `start` gives (D9).
+pub fn accept_start(start: &StartRequest, now_ms: i64) -> Result<AcceptedContract, RejectReason> {
+    let keys = VerifyingKeys::of_start(&start.public_keys).ok_or(RejectReason::BadSignature)?;
+    let accepted = accept(start.envelope.as_bytes(), &keys, now_ms)?;
+    let contract = accepted.contract();
+    let of_this_run = contract.run_id == start.run_id
+        && contract.tenant_id == start.tenant_id
+        && contract.correlation_id == start.correlation_id;
+    if !of_this_run {
+        return Err(RejectReason::Mismatch);
+    }
+    if !gateway::is_allowed(contract, start.model_gateway.as_str()) {
+        return Err(RejectReason::EgressNotEnforceable);
+    }
+    Ok(accepted)
 }
 
 /// The only field read before the schema, which allows one version alone.
 #[derive(Deserialize)]
 struct Version {
     schema_version: u64,
+}
+
+fn sha256(bytes: &[u8]) -> Option<Sha256> {
+    let hash = digest(&SHA256, bytes);
+    let hex: String = hash.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+    hex.parse().ok()
 }
 
 fn read_contract(signed: &[u8]) -> Result<RunContract, RejectReason> {

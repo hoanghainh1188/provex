@@ -9,6 +9,7 @@ mod checkpoint;
 mod error;
 mod issue;
 mod kpi;
+mod observer;
 mod pricing;
 mod record;
 pub mod report;
@@ -25,6 +26,10 @@ pub use issue::{IssueLedger, MAX_CHANGES, MAX_NOTE_CHARS, MAX_TEXT_CHARS, MAX_TI
 pub use kpi::{
     ACCEPT_RATE_MIN, CACHE_READ_MIN, COST_PER_ISSUE_MAX, Kpi, LANGUAGE_ACCEPT_RATE_MIN,
     REVIEW_MINUTES_MAX, accepted,
+};
+pub use observer::{
+    FailCause, GateStep, GateStepResult, JobEnd, JobEvent, JobObserver, JobTotals, ObserverError,
+    StopCause,
 };
 pub use pricing::{LongPrompt, ModelPrice, PriceTable};
 pub use record::{

@@ -2,7 +2,7 @@
 
 use aegis_provider::{ModelGateway, ProviderError};
 use aegis_router::{ModelsConfig, TierModel};
-use provex_contract::StartRequest;
+use provex_contract::{RunContract, StartRequest};
 
 use crate::AcceptedContract;
 
@@ -24,11 +24,7 @@ pub fn model_gateway(
 ) -> Result<ModelGateway, GatewayError> {
     let contract = accepted.contract();
     let address = start.model_gateway.as_str();
-    if !contract
-        .egress_allowlist
-        .iter()
-        .any(|host| host.as_str() == address)
-    {
+    if !is_allowed(contract, address) {
         return Err(GatewayError::NotInEgressList);
     }
     let models = contract.allowed_models.iter().map(|m| m.to_string());
@@ -37,6 +33,13 @@ pub fn model_gateway(
         start.virtual_key.expose(),
         models.collect(),
     )?)
+}
+
+pub(crate) fn is_allowed(contract: &RunContract, address: &str) -> bool {
+    contract
+        .egress_allowlist
+        .iter()
+        .any(|host| host.as_str() == address)
 }
 
 /// The model of each tier: Core is the one of the contract's fingerprint; Light and Expert are

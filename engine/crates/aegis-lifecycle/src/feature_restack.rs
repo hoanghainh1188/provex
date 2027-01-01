@@ -19,7 +19,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use aegis_gate::{DependencyPolicy, TestMode};
-use aegis_ledger::{IssueLedger, LedgerStore, Outcome};
+use aegis_ledger::{IssueLedger, JobEnd, LedgerStore, Outcome};
 use aegis_pr::ChangeNote;
 use aegis_provider::ModelProvider;
 use serde::{Deserialize, Serialize};
@@ -29,7 +29,7 @@ use crate::answer::{FinalAnswer, Status};
 use crate::error::blocking;
 use crate::job::{self, Worktree};
 use crate::publish::{fork_forge, fork_remote};
-use crate::run::{Ending, GatePolicy, JobTree, fetch_branch, gate, gate_run};
+use crate::run::{Ending, GatePolicy, GateRecord, JobTree, fetch_branch, gate};
 use crate::{FeaturePlan, IssueInput, LifecycleError, Platform};
 
 /// What a restack moves, and onto what.
@@ -201,6 +201,7 @@ where
     };
     Ok(Ending {
         outcome: Outcome::Integrated,
+        end: JobEnd::Finished,
         reason: Some(format!(
             "{moved} of {} parts rebased onto `{onto}` and the parts below them{pushed}",
             restack.parts.len()
@@ -352,8 +353,8 @@ where
         cancel,
     )
     .await?;
-    ledger
-        .gate_run(gate_run(&checked, started.elapsed()))
+    GateRecord::new(&checked, started.elapsed())
+        .save(ledger, &cfg.repo.path)
         .await?;
     if cancel.is_cancelled() {
         return Ok(Moved::Cancelled);

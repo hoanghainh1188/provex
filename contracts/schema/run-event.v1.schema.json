@@ -126,7 +126,8 @@
                 "run_not_startable",
                 "tool_not_enforceable",
                 "folder_not_enforceable",
-                "interceptor_not_enforceable"
+                "interceptor_not_enforceable",
+                "egress_not_enforceable"
               ]
             }
           }
@@ -526,15 +527,68 @@
       }
     },
     {
+      "title": "gate_step_finished",
+      "description": "One step of the engine's own gate ended. Each gate run gives one event per step; attempt counts the gate runs of the run, from 1. not_run: the step was skipped, whatever the cause.",
+      "properties": {
+        "type": {
+          "const": "gate_step_finished"
+        },
+        "source": {
+          "enum": [
+            "engine"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step",
+            "result",
+            "attempt",
+            "duration_ms"
+          ],
+          "properties": {
+            "step": {
+              "enum": [
+                "scope",
+                "secrets",
+                "dependencies",
+                "format",
+                "lint",
+                "typecheck",
+                "repro_test",
+                "test",
+                "coverage",
+                "sonar",
+                "integrity"
+              ]
+            },
+            "result": {
+              "enum": [
+                "pass",
+                "fail",
+                "not_run"
+              ]
+            },
+            "attempt": {
+              "$ref": "common.schema.json#/$defs/positive_int"
+            },
+            "duration_ms": {
+              "$ref": "common.schema.json#/$defs/count"
+            }
+          }
+        }
+      }
+    },
+    {
       "title": "gate_evaluated",
-      "description": "A gate ran.",
+      "description": "A process gate (G1 to G8) ran. The steps of the engine's own gate are gate_step_finished.",
       "properties": {
         "type": {
           "const": "gate_evaluated"
         },
         "source": {
           "enum": [
-            "engine",
             "control"
           ]
         },
@@ -577,7 +631,6 @@
         },
         "source": {
           "enum": [
-            "engine",
             "runner"
           ]
         },
@@ -655,7 +708,6 @@
         },
         "source": {
           "enum": [
-            "engine",
             "runner",
             "control"
           ]
@@ -679,37 +731,6 @@
             },
             "reason": {
               "$ref": "common.schema.json#/$defs/code"
-            }
-          }
-        }
-      }
-    },
-    {
-      "title": "pr_opened",
-      "description": "The run opened a pull request.",
-      "properties": {
-        "type": {
-          "const": "pr_opened"
-        },
-        "source": {
-          "enum": [
-            "engine",
-            "runner"
-          ]
-        },
-        "payload": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "pr_number",
-            "head_sha"
-          ],
-          "properties": {
-            "pr_number": {
-              "$ref": "common.schema.json#/$defs/positive_int"
-            },
-            "head_sha": {
-              "$ref": "common.schema.json#/$defs/git_sha"
             }
           }
         }
@@ -829,14 +850,13 @@
     },
     {
       "title": "run_ended",
-      "description": "The last event of every run.",
+      "description": "The last event of every run, written by the platform.",
       "properties": {
         "type": {
           "const": "run_ended"
         },
         "source": {
           "enum": [
-            "engine",
             "runner",
             "control"
           ]
