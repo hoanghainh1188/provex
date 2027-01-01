@@ -19,6 +19,10 @@ export const RUNNER_ENV = {
   cpus: 'SDLC_RUNNER_SANDBOX_CPUS',
   pids: 'SDLC_RUNNER_SANDBOX_PIDS',
   tmpMb: 'SDLC_RUNNER_SANDBOX_TMP_MB',
+  stepMemoryMb: 'SDLC_RUNNER_STEP_MEMORY_MB',
+  stepCpus: 'SDLC_RUNNER_STEP_CPUS',
+  stepPids: 'SDLC_RUNNER_STEP_PIDS',
+  stepTmpMb: 'SDLC_RUNNER_STEP_TMP_MB',
   sandboxRuntime: 'SDLC_RUNNER_SANDBOX_RUNTIME',
   egressServices: 'SDLC_RUNNER_EGRESS_SERVICES',
   toolServices: 'SDLC_RUNNER_TOOL_SERVICES',
@@ -136,6 +140,11 @@ export interface RunnerSettings {
   readonly maxEvalSandboxes: number;
   readonly limits: SandboxLimits;
   /**
+   * Limits of a step container of a ProvEx Engine run (#128, ADR-C05 D2). It runs next to the engine
+   * container, so a run needs the memory of both; a build needs more than a sandbox.
+   */
+  readonly stepLimits: SandboxLimits;
+  /**
    * The runtime of the sandbox and scoring containers (task H06), or undefined for the Engine's
    * default (`runc`). Tool and gateway containers always use the default: they run platform images
    * and join more than one network (ADR-M25 §2.12, QUESTIONS #704).
@@ -189,6 +198,10 @@ export const DEFAULTS = {
   cpus: '1.5',
   pids: 512,
   tmpMb: 512,
+  stepMemoryMb: 4096,
+  stepCpus: '2',
+  stepPids: 4096,
+  stepTmpMb: 1024,
   gitBaseUrl: 'https://github.com',
   gitTimeoutSeconds: 300,
   workspaceMaxMb: 1024,
@@ -232,6 +245,12 @@ function intSetting(
   const value = Number(raw);
   if (value < min || value > max) throw invalid(name);
   return value;
+}
+
+function nanoCpus(env: NodeJS.ProcessEnv, name: string, fallback: string): number {
+  const cpus = env[name] || fallback;
+  if (!CPUS.test(cpus) || Number(cpus) <= 0) throw invalid(name);
+  return Math.round(Number(cpus) * 1e9);
 }
 
 function workDir(raw: string | undefined): string {
@@ -393,8 +412,6 @@ export function runnerSettingsFromEnv(env: NodeJS.ProcessEnv = process.env): Run
   if (!dockerSocket.startsWith('/')) throw invalid(RUNNER_ENV.dockerSocket);
   const instance = env[RUNNER_ENV.instance] || DEFAULTS.instance;
   if (!NAME.test(instance)) throw invalid(RUNNER_ENV.instance);
-  const cpus = env[RUNNER_ENV.cpus] || DEFAULTS.cpus;
-  if (!CPUS.test(cpus) || Number(cpus) <= 0) throw invalid(RUNNER_ENV.cpus);
   const egressServices = parseEgressServices(env[RUNNER_ENV.egressServices]);
   const maxSandboxes = intSetting(
     env,
@@ -418,9 +435,16 @@ export function runnerSettingsFromEnv(env: NodeJS.ProcessEnv = process.env): Run
     maxEvalSandboxes,
     limits: {
       memoryBytes: intSetting(env, RUNNER_ENV.memoryMb, DEFAULTS.memoryMb, 256, 65_536) * MIB,
-      nanoCpus: Math.round(Number(cpus) * 1e9),
+      nanoCpus: nanoCpus(env, RUNNER_ENV.cpus, DEFAULTS.cpus),
       pids: intSetting(env, RUNNER_ENV.pids, DEFAULTS.pids, 64, 32_768),
       tmpBytes: intSetting(env, RUNNER_ENV.tmpMb, DEFAULTS.tmpMb, 64, 16_384) * MIB,
+    },
+    stepLimits: {
+      memoryBytes:
+        intSetting(env, RUNNER_ENV.stepMemoryMb, DEFAULTS.stepMemoryMb, 256, 65_536) * MIB,
+      nanoCpus: nanoCpus(env, RUNNER_ENV.stepCpus, DEFAULTS.stepCpus),
+      pids: intSetting(env, RUNNER_ENV.stepPids, DEFAULTS.stepPids, 64, 32_768),
+      tmpBytes: intSetting(env, RUNNER_ENV.stepTmpMb, DEFAULTS.stepTmpMb, 64, 16_384) * MIB,
     },
     sandboxRuntime: sandboxRuntime(env[RUNNER_ENV.sandboxRuntime]),
     egressServices,

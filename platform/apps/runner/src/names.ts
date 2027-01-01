@@ -19,6 +19,8 @@ export interface RunNames {
   readonly container: string;
   readonly network: string;
   readonly volume: string;
+  /** The second volume of a ProvEx Engine run (#128, ADR-C05 D2); other runs have none. */
+  readonly stateVolume: string;
 }
 
 export function isRunId(value: unknown): value is string {
@@ -33,7 +35,23 @@ export function runNames(runId: string): RunNames {
     container: `sdlc-sandbox-${runId}`,
     network: `sdlc-run-${runId}`,
     volume: `sdlc-ws-${runId}`,
+    stateVolume: `sdlc-ws-${runId}-state`,
   };
+}
+
+/** The container of one step of a ProvEx Engine run (#128, ADR-C05 D2): `sdlc-step-<run_id>-<n>`. */
+const STEP_NAME = /^sdlc-step-([0-9a-f-]{36})-[1-9][0-9]{0,5}$/;
+
+export function stepName(runId: string, stepId: number): string {
+  const name = `sdlc-step-${runId}-${String(stepId)}`;
+  if (runIdOfStep(name) !== runId) throw new RunnerError('runner.invalid_run_id');
+  return name;
+}
+
+/** The run of a step container's name, or undefined for any other name. */
+export function runIdOfStep(name: string): string | undefined {
+  const runId = STEP_NAME.exec(name)?.[1];
+  return isRunId(runId) ? runId : undefined;
 }
 
 /** Docker objects of one run's register tools (X04, ADR-M69 §2.4, ADR-M87 §5). */

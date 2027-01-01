@@ -110,7 +110,7 @@ describe('Docker access (ADR-M25 §2.5)', () => {
       .map((m) => [m[1]!, new RegExp(`^${m[2]!}$`)]),
   );
   const proxyAllows = (method: string, apiPath: string) =>
-    allow.get(method)?.test(`/v1.44${apiPath}`) ?? false;
+    allow.get(method)?.test(`/v1.45${apiPath}`) ?? false;
 
   const RUN = '11111111-1111-4111-8111-111111111111';
   const IMAGE = `localhost:5050/sdlc/sandbox-node24@sha256:${'a'.repeat(64)}`;
@@ -146,6 +146,13 @@ describe('Docker access (ADR-M25 §2.5)', () => {
     ['POST', `/containers/sdlc-sandbox-${RUN}/attach`],
     ['POST', `/containers/sdlc-sandbox-${RUN}/update`],
     ['POST', `/containers/sdlc-sandbox-${RUN}/kill`],
+    // #128: the processes of a step container too, and of no other container.
+    ['POST', `/containers/sdlc-step-${RUN}-1/kill`],
+    ['POST', `/containers/sdlc-step-${RUN}-999999/kill`],
+    ['POST', `/containers/sdlc-step-${RUN}-0/kill`],
+    ['POST', `/containers/sdlc-step-${RUN}-1000000/kill`],
+    ['POST', `/containers/sdlc-step-${RUN}/kill`],
+    ['POST', '/containers/postgres/kill'],
     ['POST', `/containers/sdlc-sandbox-${RUN}/pause`],
     // C06 2b: only a run sandbox's files are ever read.
     ['GET', '/containers/postgres/archive'],

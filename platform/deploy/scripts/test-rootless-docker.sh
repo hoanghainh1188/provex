@@ -69,7 +69,7 @@ if [ "${SDLC_DOCKER_AUTHZ:-1}" != "0" ]; then
     curl -sS -o /tmp/sdlc-authz-boot.out -w '%{http_code}' --unix-socket "$socket" \
       -H 'Content-Type: application/json' \
       -d '{"Image":"busybox:1.37.0","HostConfig":{"Privileged":true}}' \
-      "http://localhost/v1.44/containers/create?name=$probe_name" || echo '000'
+      "http://localhost/v1.45/containers/create?name=$probe_name" || echo '000'
   )
   if [ "$probe_status" != "403" ]; then
     echo "test-rootless-docker: AuthZ boot probe expected HTTP 403, got $probe_status" >&2

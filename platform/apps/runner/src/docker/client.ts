@@ -21,9 +21,19 @@ import {
   type ScoringPhase,
   type ToolContainerSpec,
 } from './guard.js';
+import {
+  assertSafeEngineSpec,
+  assertSafeStepSpec,
+  type EngineContainerSpec,
+  type StepContainerSpec,
+  type StepContext,
+} from './guard-step.js';
 
-/** Docker Engine 25 or later (API 1.44). The server answers older versions for newer clients. */
-export const DOCKER_API_VERSION = 'v1.44';
+/**
+ * Docker Engine 26 or later (API 1.45), for `VolumeOptions.Subpath` (ADR-C05 D2). The server answers
+ * older versions for newer clients; `assertEngineApi` refuses an older Engine at start.
+ */
+export const DOCKER_API_VERSION = 'v1.45';
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
@@ -32,6 +42,8 @@ type Method = 'GET' | 'POST' | 'DELETE' | 'PUT' | 'HEAD';
 const NAME = '[a-zA-Z0-9][a-zA-Z0-9_.-]*';
 /** A run sandbox's container name (`names.ts`): the only container whose files are read. */
 const SANDBOX = 'sdlc-sandbox-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** A step container of a ProvEx Engine run (#128, ADR-C05 D2), as `stepName` builds it. */
+const STEP = `${SANDBOX.replace('sandbox', 'step')}-[1-9][0-9]{0,5}`;
 /** Every endpoint the runner may call. Anything else is refused before it reaches the socket. */
 export const ALLOWED_ENDPOINTS: readonly (readonly [Method, RegExp])[] = [
   ['GET', /^\/_ping$/],
@@ -55,7 +67,8 @@ export const ALLOWED_ENDPOINTS: readonly (readonly [Method, RegExp])[] = [
   // `exportWorkspace` also checks the container's name and this runner's labels first.
   ['GET', new RegExp(`^/containers/${SANDBOX}/archive$`)],
   // C11 (ADR-M42 §2.6): kill a run sandbox's processes before its workspace is read after a kill.
-  ['POST', new RegExp(`^/containers/${SANDBOX}/kill$`)],
+  // #128: and those of a step at its time limit, before its output is read.
+  ['POST', new RegExp(`^/containers/(?:${SANDBOX}|${STEP})/kill$`)],
   ['DELETE', new RegExp(`^/containers/${NAME}$`)],
   ['GET', /^\/networks$/],
   ['POST', /^\/networks\/create$/],
@@ -93,6 +106,7 @@ export interface ContainerInfo {
     readonly Status: string;
     readonly Running: boolean;
     readonly ExitCode: number;
+    readonly OOMKilled?: boolean;
     readonly Health?: { readonly Status: string };
   };
   readonly Config: {
@@ -215,6 +229,15 @@ export class DockerClient {
     return /^Docker\/([0-9A-Za-z][0-9A-Za-z._+-]{0,31})/.exec(text ?? '')?.[1] ?? 'unknown';
   }
 
+  /**
+   * The newest API version the Engine speaks, from the ping answer's `Api-Version` header (#128). An
+   * Engine older than `DOCKER_API_VERSION` refuses the call (400) but still sends the header.
+   */
+  async engineApiVersion(): Promise<string | undefined> {
+    const header = (await this.request('GET', '/_ping')).headers?.['api-version'];
+    return Array.isArray(header) ? header[0] : header;
+  }
+
   /** Image details, or undefined when the image is not on this host. */
   async imageInspect(ref: string): Promise<ImageInfo | undefined> {
     const res = await this.request('GET', `/images/${ref}/json`);
@@ -278,6 +301,24 @@ export class DockerClient {
     return (JSON.parse(res.body.toString('utf8')) as { Id: string }).Id;
   }
 
+  /** Creates the engine container of a run (#128, ADR-C05 D1) from a spec its guard accepts. */
+  async engineContainerCreate(name: string, spec: EngineContainerSpec): Promise<string> {
+    assertSafeEngineSpec(name, spec, this.#sandboxRuntime);
+    const res = await this.#expect('POST', '/containers/create', [201], spec, { name });
+    return (JSON.parse(res.body.toString('utf8')) as { Id: string }).Id;
+  }
+
+  /** Creates the container of one step (#128, ADR-C05 D2) from a spec its guard accepts. */
+  async stepContainerCreate(
+    name: string,
+    spec: StepContainerSpec,
+    context: StepContext,
+  ): Promise<string> {
+    assertSafeStepSpec(name, spec, context, this.#sandboxRuntime);
+    const res = await this.#expect('POST', '/containers/create', [201], spec, { name });
+    return (JSON.parse(res.body.toString('utf8')) as { Id: string }).Id;
+  }
+
   /**
    * Extracts a tar archive into a created container before it starts (S2: the workspace). Docker
    * writes into the container's volumes, so the archive lands in the run's workspace volume.
@@ -298,11 +339,15 @@ export class DockerClient {
    * and destroys the stream when it stops reading early.
    */
   getArchive(name: string, path: string): Promise<http.IncomingMessage> {
-    const apiPath = `/containers/${name}/archive`;
+    return this.#stream(`/containers/${name}/archive`, { path });
+  }
+
+  /** An answer to a GET as a stream: for a body that may be larger than memory. */
+  #stream(apiPath: string, query: Readonly<Record<string, string>>): Promise<http.IncomingMessage> {
     if (!isAllowedEndpoint('GET', apiPath)) {
       return Promise.reject(new RunnerError('runner.docker.endpoint_refused', { method: 'GET' }));
     }
-    const search = new URLSearchParams({ path }).toString();
+    const search = new URLSearchParams(query).toString();
     return new Promise((resolve, reject) => {
       const req = http.request(
         {
@@ -351,8 +396,8 @@ export class DockerClient {
   }
 
   /**
-   * Kills every process of a run sandbox (SIGKILL); the container and its volume stay, so the
-   * workspace can still be read (C11). A container that is gone or not running is not an error.
+   * Kills every process of a run sandbox or a step (SIGKILL); the container and its volumes stay, so
+   * the workspace (C11) or the output (#128) can still be read. A container that is gone or not running is not an error.
    */
   async containerKill(name: string): Promise<void> {
     const res = await this.request('POST', `/containers/${name}/kill`);
@@ -377,6 +422,22 @@ export class DockerClient {
       stderr: options.stderr === true ? 'true' : 'false',
     });
     return demultiplex(res.body, options);
+  }
+
+  /**
+   * Gives both output streams of a container to `onChunk` as Docker sends them, frame headers
+   * included (#128): the log of a step can be larger than any other answer.
+   */
+  async containerLogStream(name: string, onChunk: (chunk: Buffer) => void): Promise<void> {
+    const stream = await this.#stream(`/containers/${name}/logs`, {
+      stdout: 'true',
+      stderr: 'true',
+    });
+    try {
+      for await (const chunk of stream) onChunk(chunk as Buffer);
+    } catch (error) {
+      throw error instanceof RunnerError ? error : unreachable('response');
+    }
   }
 
   /** Removes a container and its anonymous volumes. Returns false when it did not exist. */

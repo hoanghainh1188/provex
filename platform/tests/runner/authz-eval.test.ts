@@ -34,9 +34,9 @@ const safeNetwork = () => runNetworkSpec(names, labels);
 
 describe('evaluateAuthz denylist (H07 AC1)', () => {
   it('allows a minimal safe sandbox create and an internal run network', () => {
-    expect(evaluateAuthz('POST', '/v1.44/containers/create', safeSpec()).allow).toBe(true);
+    expect(evaluateAuthz('POST', '/v1.45/containers/create', safeSpec()).allow).toBe(true);
     expect(evaluateAuthz('POST', '/containers/create?name=x', safeSpec()).allow).toBe(true);
-    expect(evaluateAuthz('POST', '/v1.44/networks/create', safeNetwork()).allow).toBe(true);
+    expect(evaluateAuthz('POST', '/v1.45/networks/create', safeNetwork()).allow).toBe(true);
   });
 
   it('allows non-create methods and paths the runner needs', () => {
@@ -73,7 +73,7 @@ describe('evaluateAuthz denylist (H07 AC1)', () => {
       },
     ];
     for (const { body, reason } of cases) {
-      const decision = evaluateAuthz('POST', '/v1.44/containers/create', body);
+      const decision = evaluateAuthz('POST', '/v1.45/containers/create', body);
       expect(decision, reason).toEqual({ allow: false, reason });
     }
   });

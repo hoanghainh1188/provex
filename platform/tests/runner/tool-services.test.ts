@@ -14,6 +14,7 @@ import {
   knowledgeReadOf,
   parseEgressServices,
   runLabels,
+  runNames,
   runnerSettingsFromEnv,
   startTools,
   teardownTools,
@@ -246,7 +247,7 @@ const runtime: ToolRuntime = {
 
 function startInput(extra: Partial<Parameters<typeof startTools>[1]> = {}) {
   return {
-    run: { runId: RUN_ID, container: '', network: `sdlc-run-${RUN_ID}`, volume: '' },
+    run: runNames(RUN_ID),
     labels,
     grants: [grant()],
     images: new Map([['project-docs', IMAGE]]),

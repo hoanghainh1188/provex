@@ -15,6 +15,7 @@ import {
 
 import type { DockerClient, ImageInfo } from '../docker/client.js';
 import { assertSafeNetworkConnect } from '../docker/guard.js';
+import { teardownSteps } from '../engine/teardown.js';
 import { RunnerError } from '../errors.js';
 import { LABELS, runLabels, runNames, type RunNames } from '../names.js';
 import type { RunnerSettings } from '../settings.js';
@@ -236,7 +237,8 @@ export interface TeardownResult {
 }
 
 /**
- * Removes the sandbox, its network and its workspace volume (D-08 C04 AC5). Idempotent: objects
+ * Removes the sandbox, its network and its volumes (D-08 C04 AC5); of a ProvEx Engine run first the
+ * step containers, and the state volume too (#128, ADR-C05 D8). Idempotent: objects
  * that are already gone are skipped, so it is safe after a success, a failure, a kill or a crash.
  * Every step runs even when an earlier one fails; the first error is thrown at the end.
  *
@@ -250,13 +252,7 @@ export async function teardownSandbox(
   const started = Date.now();
   const names = runNames(runId);
   let firstError: Error | undefined;
-  // X04 (ADR-M69 §2.8): the gateway first, so every tool of the run is cut at once.
-  try {
-    await teardownTools(docker, runId, { [LABELS.runId]: runId });
-  } catch (error) {
-    firstError = error instanceof Error ? error : new ProvisioningError('docker_error');
-  }
-  const attempt = async (step: () => Promise<boolean>): Promise<boolean> => {
+  const attempt = async <T>(step: () => Promise<T>): Promise<T | false> => {
     try {
       return await step();
     } catch (error) {
@@ -264,6 +260,9 @@ export async function teardownSandbox(
       return false;
     }
   };
+  await attempt(() => teardownSteps(docker, runId));
+  // X04 (ADR-M69 §2.8): the gateway before the sandbox, so every tool of the run is cut at once.
+  await attempt(() => teardownTools(docker, runId, { [LABELS.runId]: runId }));
 
   const container = await attempt(() => docker.containerRemove(names.container));
   // Detach every container still attached (services, the runner) before the network can be
@@ -277,6 +276,7 @@ export async function teardownSandbox(
   }
   const removedNetwork = await attempt(() => docker.networkRemove(names.network));
   const volume = await attempt(() => docker.volumeRemove(names.volume));
+  await attempt(() => docker.volumeRemove(names.stateVolume));
   if (firstError !== undefined) throw firstError;
   return { container, network: removedNetwork, volume, durationMs: Date.now() - started };
 }

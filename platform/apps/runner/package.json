@@ -16,6 +16,7 @@
     "@provex/adapter-git-github": "workspace:*",
     "@provex/adapter-model-litellm": "workspace:*",
     "@provex/adapter-policy-simple": "workspace:*",
+    "@provex/contracts": "workspace:*",
     "@provex/platform-contracts": "workspace:*",
     "@provex/core": "workspace:*",
     "@provex/docker-authz": "workspace:*",
