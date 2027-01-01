@@ -200,7 +200,7 @@ describe('sandbox lifecycle (stub Docker)', () => {
       ['POST', '/plugins/pull'],
       ['GET', '/containers/../info/json'],
     ] as const) {
-      await expect(docker.request(method as 'POST', path)).rejects.toThrow(/allowlist/);
+      await expect(docker.request(method, path)).rejects.toThrow(/allowlist/);
     }
     expect(stub.calls).toEqual([]);
   });

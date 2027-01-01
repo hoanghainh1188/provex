@@ -87,7 +87,7 @@ export class GateMetricsRepository extends TenantRepository {
               'p.slug as project',
               'd.gate as gate',
               'd.waited_seconds as waited',
-              this.afterChanges(eb as unknown as DecisionEb).as('after_changes'),
+              this.afterChanges(eb).as('after_changes'),
             ]),
         )
         .selectFrom('w')

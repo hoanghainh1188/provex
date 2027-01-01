@@ -110,7 +110,7 @@ export class RetentionRepository extends TenantRepository {
         .where('i.status', 'in', [...FINISHED_FOR_RETENTION])
         .where('e.created_at', '<=', selection.cutoff)
         .where('i.updated_at', '<=', selection.cutoff)
-        .where((eb) => eb.not(this.held(eb as never, 'e')))
+        .where((eb) => eb.not(this.held(eb, 'e')))
         .orderBy('e.created_at')
         .orderBy('e.id')
         .limit(selection.limit) as Q;
@@ -129,7 +129,7 @@ export class RetentionRepository extends TenantRepository {
           .where('i.status', 'in', [...FINISHED_FOR_RETENTION])
           .where('e.created_at', '<=', selection.cutoff)
           .where('i.updated_at', '<=', selection.cutoff)
-          .where((eb) => eb.not(this.held(eb as never, 'e')))
+          .where((eb) => eb.not(this.held(eb, 'e')))
           .executeTakeFirstOrThrow(),
       );
       return Number(row.n);
@@ -167,7 +167,7 @@ export class RetentionRepository extends TenantRepository {
     const select = <Q extends Selectable>(qb: Q): Q =>
       qb
         .where('i.project_id', '=', selection.projectId)
-        .where((eb) => due(eb as never))
+        .where((eb) => due(eb))
         .orderBy('e.created_at')
         .orderBy('e.id')
         .limit(selection.limit) as Q;
@@ -216,7 +216,7 @@ export class RetentionRepository extends TenantRepository {
         .innerJoin('intents as i', (join) =>
           join.onRef('i.id', '=', 'e.intent_id').on('i.tenant_id', '=', this.tenantId),
         )
-        .select((eb) => ['e.purged_at', 'i.status', this.held(eb as never, 'e').as('held')])
+        .select((eb) => ['e.purged_at', 'i.status', this.held(eb, 'e').as('held')])
         .where('e.tenant_id', '=', this.tenantId)
         .where('i.project_id', '=', projectId)
         .execute(),
@@ -289,7 +289,7 @@ export class RetentionRepository extends TenantRepository {
       qb
         .where('i.project_id', '=', projectId)
         .where('i.status', 'in', [...FINISHED_FOR_RETENTION])
-        .where((eb) => eb.not(this.held(eb as never, 'e')))
+        .where((eb) => eb.not(this.held(eb, 'e')))
         .orderBy('e.created_at')
         .orderBy('e.id')
         .limit(limit) as Q;
@@ -307,7 +307,7 @@ export class RetentionRepository extends TenantRepository {
           .clearSelect()
           .select((eb) => eb.fn.countAll<string>().as('n'))
           .where('i.status', 'in', [...FINISHED_FOR_RETENTION])
-          .where((eb) => eb.not(this.held(eb as never, 'e')))
+          .where((eb) => eb.not(this.held(eb, 'e')))
           .executeTakeFirstOrThrow(),
       );
       return Number(row.n);

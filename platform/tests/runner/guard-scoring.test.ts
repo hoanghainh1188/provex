@@ -13,7 +13,6 @@ import {
   runNames,
   SCORING_COMMANDS,
   SCORING_ENV_ALLOWLIST,
-  type ContainerSpec,
   type ScoringContainerSpec,
   type ScoringPhase,
 } from '../../apps/runner/src/index.js';
@@ -198,9 +197,7 @@ describe('the scoring guard refuses', () => {
   });
 
   it('the plain sandbox guard still refuses a command (a sandbox has none)', () => {
-    expect(() =>
-      assertSafeContainerSpec(names.container, spec('install') as unknown as ContainerSpec),
-    ).toThrow();
+    expect(() => assertSafeContainerSpec(names.container, spec('install'))).toThrow();
   });
 });
 

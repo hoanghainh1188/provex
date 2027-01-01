@@ -291,7 +291,7 @@ export class CostRecordRepository extends TenantRepository {
   async reportTotals(query: Omit<CostReportQuery, 'groupBy' | 'limit'>): Promise<CostSums> {
     const row = await this.run(
       this.reportBase(query)
-        .select((eb) => this.sums(eb as unknown as ReportEb, query.wastedStatuses))
+        .select((eb) => this.sums(eb, query.wastedStatuses))
         .executeTakeFirstOrThrow(),
     );
     return normaliseSums(row);
@@ -302,10 +302,7 @@ export class CostRecordRepository extends TenantRepository {
     const column = GROUP_COLUMN[query.groupBy];
     const rows = await this.run(
       this.reportBase(query)
-        .select((eb) => [
-          eb.ref(column).as('key'),
-          ...this.sums(eb as unknown as ReportEb, query.wastedStatuses),
-        ])
+        .select((eb) => [eb.ref(column).as('key'), ...this.sums(eb, query.wastedStatuses)])
         .groupBy(column)
         .orderBy('cost_usd', 'desc')
         .orderBy('key', (ob) => ob.asc().nullsLast())
