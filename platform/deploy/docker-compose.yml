@@ -584,6 +584,10 @@ services:
       # One S3 admin identity, read by SeaweedFS from these variables.
       AWS_ACCESS_KEY_ID: ${SEAWEEDFS_S3_ACCESS_KEY:?set SEAWEEDFS_S3_ACCESS_KEY in .env}
       AWS_SECRET_ACCESS_KEY: ${SEAWEEDFS_S3_SECRET_KEY:?set SEAWEEDFS_S3_SECRET_KEY in .env}
+      # Create one volume at a time per bucket (default 7). -volume.max=0 derives the volume slots
+      # from the free disk; with few slots the first writer (often the filer's own log) took them
+      # all, and Langfuse then lost traces: its upload failed with 500.
+      WEED_MASTER_VOLUME_GROWTH_COPY_1: '1'
     # A12 (design/ADR-M52): start.sh writes four JWT signing keys made at this start (filer and
     # volume, write and read) to /etc/seaweedfs/security.toml, then runs the image's entrypoint.
     # It fails closed: no keys, no SeaweedFS.
