@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | **Accepted** (repository owner, 2026-10-22, in the X03 plan: D1–D5 as recommended) |
+| Status | **Accepted** (repository owner, 2026-10-22, in the X03 plan: D1–D5 as recommended). Partly superseded by ADR-C07 (2027-01-01), for the adapter `provex-engine` only: §2.2, the §3 row "The register pins the image per agent version", and the new-adapter list of §4 |
 | Date | 2026-10-22 |
 | Decided by | The repository owner (X03 plan approved 2026-10-22) |
 | Related | D-08 task X03; D-02 NFR-05, FR-31, FR-32, FR-35, FR-36; D-03 §7.2, §8 (version 1.45); D-05 §6.1, §6.9 (version 1.55); ADR-M22 (Run Contract), ADR-M25 (sandbox), ADR-M29 (agent adapter), ADR-M31 (agent register), ADR-M68 (the spike, OpenCode), ADR-M81 (evaluations on the server), ADR-M86 §2.1 (fingerprint); QUESTIONS #522–#528 |
@@ -26,6 +26,8 @@ ADR-M68 chose OpenCode as the second adapter (QUESTIONS #521). Before X03 the pl
 - The runner keeps its adapters by code (`AgentAdapters`). Provisioning refuses a contract whose adapter the runner does not have, before the clone (`adapter_unavailable`); `runAgent` drives the run with the contract's adapter only.
 
 ### 2.2. One image per adapter (QUESTIONS #522, #528)
+
+> Superseded by ADR-C07 D2 for `provex-engine`: its image is pinned in the agent register, not in the project configuration.
 
 - `sandbox.image` stays the OpenHands image, so existing and trial configurations keep working. `sandbox.images.openhands` and `sandbox.images.opencode` are optional, each pinned by digest; an `images.openhands` entry must equal `image` (`config.schema.sandbox_images_conflict`). `sandboxImageFor(sandbox, adapter)` is the one place that picks the image.
 - A project without an image for the run's adapter fails provisioning with `image_not_configured`.
@@ -51,14 +53,14 @@ ADR-M68 chose OpenCode as the second adapter (QUESTIONS #521). Before X03 the pl
 | Option | Why not |
 |---|---|
 | The runner reads the adapter from the `agents` row | A second read outside the signed contract: the agent's row could change between the G4 check and the run; the contract already pins the version |
-| The register pins the image per agent version (QUESTIONS #522 b) | The image carries the project's toolchain, which belongs to the project, not to the agent |
+| The register pins the image per agent version (QUESTIONS #522 b) | The image carries the project's toolchain, which belongs to the project, not to the agent. (ADR-C07 D2 chooses this option for `provex-engine`, whose image has no toolchain) |
 | A copy of the helpers in each adapter | Two copies of the task message and the git commands drift apart; the git commands are part of the platform's hardening (R064) |
 | A contract of schema 1 read as `openhands` | Two shapes of a signed object to keep; the 15-minute validity makes the refusal cheap |
 
 ## 4. Consequences
 
 - Every place that builds a Run Contract or an evaluation contract names the adapter; tests use `openhands`.
-- A new adapter later needs: a code in `AGENT_ADAPTERS`, the CHECK of the three columns (a migration), an image with the labels, and an `AgentAdapter` in the runner.
+- A new adapter later needs: a code in `AGENT_ADAPTERS`, the CHECK of the three columns (a migration), an image with the labels, and an `AgentAdapter` in the runner. (ADR-C07 D1: `provex-engine` is opened in the agent register only.)
 - The X02 proposal's `tool_grants` (D-03 version 1.44, proposed) moves to Run Contract schema 3.
 
 ## Version history
@@ -66,3 +68,4 @@ ADR-M68 chose OpenCode as the second adapter (QUESTIONS #521). Before X03 the pl
 | Version | Date | Author | Notes |
 |---|---|---|---|
 | 0.1 | 2026-10-22 | Claude (task X03, PR 1) | First version, as approved in the X03 plan |
+| 0.2 | 2027-01-01 | Claude Code (#114), approved by Harry with ADR-C07 | §2.2, §3 and §4 marked as superseded for `provex-engine` (ADR-C07 D1, D2) |

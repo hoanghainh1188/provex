@@ -14,9 +14,9 @@ import { OpenHandsAdapter } from '@provex/adapter-agent-openhands';
 import { createSimplePolicyEngine } from '@provex/adapter-policy-simple';
 import { loadProjectConfig } from '@provex/config';
 import {
-  isAgentAdapterCode,
+  isSandboxAdapterCode,
   type AgentAdapter,
-  type AgentAdapterCode,
+  type SandboxAdapterCode,
   type DataClass,
   type EvidenceStore,
   RedactedSecret,
@@ -51,9 +51,9 @@ export const SPEC_PATH = 'docs/specs/T01-labels.md';
  * X03 (ADR-M88): the adapter the live tests drive. `SDLC_AGENT_ADAPTER=opencode` runs the same
  * tests with OpenCode in the node24-opencode image; the default is OpenHands in node24.
  */
-export const ADAPTER: AgentAdapterCode = (() => {
+export const ADAPTER: SandboxAdapterCode = (() => {
   const value = process.env.SDLC_AGENT_ADAPTER ?? 'openhands';
-  if (!isAgentAdapterCode(value)) throw new Error(`SDLC_AGENT_ADAPTER: unknown adapter ${value}`);
+  if (!isSandboxAdapterCode(value)) throw new Error(`SDLC_AGENT_ADAPTER: unknown adapter ${value}`);
   return value;
 })();
 

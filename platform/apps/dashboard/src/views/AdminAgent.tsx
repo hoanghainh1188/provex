@@ -175,6 +175,19 @@ function Facts({ agent, owner }: { readonly agent: AgentDetailView; readonly own
         <dd class="code">
           <Txt value={agent.adapter} />
         </dd>
+        {agent.runtime_image_ref ? (
+          <>
+            <dt>{t('dashboard.admin.field.runtime_image')}</dt>
+            <dd class="code">
+              <Txt value={agent.runtime_image_ref} />
+              <span class="sub hash-value">{agent.runtime_image_digest}</span>
+            </dd>
+          </>
+        ) : null}
+        <dt>{t('dashboard.admin.field.trust_tier')}</dt>
+        <dd class="code">
+          <Txt value={agent.trust_tier} />
+        </dd>
         <dt>{t('dashboard.admin.col.recertification')}</dt>
         <dd>
           {agent.overdue ? (

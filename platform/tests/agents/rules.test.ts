@@ -1,6 +1,6 @@
 // D-08 C10: the agent register's formats, status moves and recertification clock (handbook Ch.20,
 // design/ADR-M31). Pure functions; the database part is in tests/integration/db/agents.test.ts.
-import { AGENT_STATUSES } from '@provex/platform-contracts';
+import { AGENT_ADAPTERS, AGENT_STATUSES } from '@provex/platform-contracts';
 import { catalogFor, placeholdersOf, t } from '@provex/messages';
 import { describe, expect, it } from 'vitest';
 
@@ -17,12 +17,14 @@ import {
   checkEnvironments,
   checkMaxAutonomy,
   checkModelRef,
+  checkRuntimeImage,
   checkTools,
   instructionsSha256,
   isCalendarDay,
   parseInstructionsRef,
   recertificationStatus,
 } from '../../packages/core/src/agents/rules.js';
+import { trustTierOf } from '../../packages/core/src/agents/trust-tier.js';
 
 const field = (fn: () => unknown): string | undefined => {
   try {
@@ -171,6 +173,44 @@ describe('recertification clock (AC4, handbook Ch.20 §20.8)', () => {
 
   it('a never certified agent is overdue', () => {
     expect(recertificationStatus(null, 3, new Date())).toEqual({ dueOn: null, overdue: true });
+  });
+});
+
+describe('the engine image and the trust tier (#114, ADR-C07 D2, D3)', () => {
+  const digest = `sha256:${'e'.repeat(64)}`;
+
+  it.each(['provex/engine', 'localhost:5000/engine', 'ghcr.io/acme/provex-engine', 'engine'])(
+    'accepts the image name %s with a digest',
+    (ref) => {
+      expect(checkRuntimeImage('provex-engine', { ref, digest })).toEqual({ ref, digest });
+    },
+  );
+
+  it.each([
+    ['a tag', { ref: 'provex/engine:1.0', digest }],
+    ['a digest in the name', { ref: `provex/engine@${digest}`, digest }],
+    ['upper case', { ref: 'Provex/engine', digest }],
+    ['an empty name', { ref: '', digest }],
+    ['a name over 255 characters', { ref: 'a'.repeat(256), digest }],
+    ['a digest without sha256:', { ref: 'provex/engine', digest: 'e'.repeat(64) }],
+    ['no image', null],
+  ])('refuses %s', (_name, image) => {
+    expect(() => checkRuntimeImage('provex-engine', image)).toThrow(AgentRegisterError);
+  });
+
+  it('refuses an image for an agent of another adapter', () => {
+    expect(checkRuntimeImage('openhands', null)).toBeNull();
+    expect(() => checkRuntimeImage('openhands', { ref: 'provex/engine', digest })).toThrow(
+      AgentRegisterError,
+    );
+  });
+
+  it('only the engine is first party; the other adapters have no tier yet', () => {
+    expect(AGENT_ADAPTERS.map((a) => [a, trustTierOf(a)])).toEqual([
+      ['openhands', null],
+      ['opencode', null],
+      ['provex-engine', 'first_party'],
+    ]);
   });
 });
 

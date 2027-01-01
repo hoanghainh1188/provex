@@ -223,6 +223,8 @@ export interface RunProposal {
   readonly repoPath: string;
   /** O06: the SHA-256 of the agent's second pinned file, or null. */
   readonly rootInstructionsSha256: string | null;
+  /** #114 (ADR-C07 D2): the digest of the engine image the register pins, or null. */
+  readonly runtimeImageDigest: string | null;
 }
 
 /** The G4 input hash: SHA-256 of the canonical JSON of the proposal (the agent key is its ID's). */
@@ -255,6 +257,10 @@ export function runProposalSha256(proposal: RunProposal): string {
         ...(proposal.rootInstructionsSha256 === null
           ? {}
           : { root_instructions_sha256: proposal.rootInstructionsSha256 }),
+        // #114: the same way, only for an engine agent.
+        ...(proposal.runtimeImageDigest === null
+          ? {}
+          : { runtime_image_digest: proposal.runtimeImageDigest }),
       }),
       'utf8',
     )

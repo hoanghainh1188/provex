@@ -1,6 +1,6 @@
 // The fields of an agent version (task U09 PR 3, ADR-M31): its version, model, pinned instruction
-// file, tools, maximum autonomy (L0–L2), environments and, for a new agent, the adapter. The
-// instruction file is hashed here (SHA-256 in the browser, like the CLI) and never sent.
+// file, tools, maximum autonomy (L0–L2), environments, for a new agent the adapter, and for an engine
+// agent its image (#114). The instruction file is hashed here (SHA-256 in the browser, like the CLI) and never sent.
 import type { AgentView } from '@provex/api-schemas';
 import { useState } from 'preact/hooks';
 
@@ -10,6 +10,8 @@ import {
   AGENT_ADAPTERS,
   AGENT_AUTONOMY,
   AGENT_ENVIRONMENTS,
+  ENGINE_ADAPTER,
+  pinnedImage,
   type AgentForm,
 } from '../model/admin.js';
 
@@ -35,6 +37,7 @@ export function useAgentForm(agent: AgentView | null): AgentFormState {
     autonomy: agent?.max_autonomy ?? 'L1',
     environments: agent?.approved_environments ?? ['sandbox'],
     adapter: agent?.adapter ?? '',
+    runtimeImage: agent === null ? '' : pinnedImage(agent),
   });
   const [fileError, setFileError] = useState<string | null>(null);
   return {
@@ -173,6 +176,16 @@ export function AgentFields({
             ))}
           </select>
         </div>
+      )}
+      {values.adapter === ENGINE_ADAPTER && (
+        <TextField
+          id="agent-runtime-image"
+          label={t('dashboard.admin.field.runtime_image')}
+          value={values.runtimeImage}
+          onInput={(v) => set({ runtimeImage: v })}
+          hint={t('dashboard.admin.hint.runtime_image')}
+          maxLength={330}
+        />
       )}
     </>
   );

@@ -25,6 +25,7 @@ import {
   type EvaluationPlanDeps,
   type PlanContentInput,
 } from '../../../packages/core/src/evaluation/index.js';
+import { seedAgent } from '../agent-seed.js';
 import { EVAL_BASE_SHA } from '../evaluation-seed.js';
 import { seedPlanWorld, type PlanWorld } from '../plan-seed.js';
 import { createTestDatabase, describeDb, type TestDatabase } from './helpers.js';
@@ -213,6 +214,17 @@ describeDb('L05 PR 2: evaluation plans on PostgreSQL', () => {
           ],
         }),
       ).toBe('model_not_allowed');
+      // #114 (ADR-C07 D6): evaluations do not run the engine.
+      await seedAgent(w.scope, w.users.a, {
+        key: 'engine',
+        adapter: 'provex-engine',
+        runtimeImage: { ref: 'provex/engine', digest: `sha256:${'e'.repeat(64)}` },
+      });
+      expect(
+        await code({
+          configurations: [{ id: 'a', agentKey: 'engine', maxIterations: 30, maxDurationMin: 20 }],
+        }),
+      ).toBe('adapter_not_supported');
       expect(await code({ taskIds: ['nope'] })).toBe('task_not_found');
       expect(await code({ taskSetVersion: 9 })).toBe('task_set_not_found');
       expect(await code({ monthlyCapUsd: '1' })).toBe('invalid_input');

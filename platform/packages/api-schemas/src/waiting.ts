@@ -58,6 +58,8 @@ export const WAITING_CAUSE_KEYS: Readonly<Record<string, string>> = {
   intent_budget_exhausted: 'intent.waiting_cause.intent_budget_exhausted',
   tenant_budget_exhausted: 'intent.waiting_cause.tenant_budget_exhausted',
   plan_tools_not_registered: 'intent.waiting_cause.plan_tools_not_registered',
+  // #114 (ADR-C07 D4): schema 6 refuses a value of the run.
+  engine_contract_invalid: 'intent.waiting_cause.engine_contract_invalid',
   // X04 (ADR-M69 §2.3): a register tool the plan asks for cannot be given to the run.
   tool_not_found: 'intent.waiting_cause.tool_not_found',
   tool_not_allowed_for_agent: 'intent.waiting_cause.tool_not_allowed_for_agent',

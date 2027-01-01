@@ -5,8 +5,14 @@
 // Refusals throw `AgentRegisterError`. An overdue recertification is a warning, not a refusal
 // (FR-36): C06 writes the audit event `agent.recertification_overdue` and a notice to the owner.
 import { defaultProjectConfig } from '@provex/config';
-import { AUTONOMY_LEVELS, type AutonomyLevel } from '@provex/platform-contracts';
+import {
+  AUTONOMY_LEVELS,
+  ENGINE_ADAPTER,
+  type AutonomyLevel,
+  type SandboxAdapterCode,
+} from '@provex/platform-contracts';
 
+import type { Agent } from '../db/schema.js';
 import type { TenantScope } from '../db/tenant-scope.js';
 import { loadEffectiveConfig } from '../registry/effective-config.js';
 import type { RunContractAgent } from '../run-contract/issue.js';
@@ -36,18 +42,38 @@ export interface AgentRunCheck {
 
 export type AgentRunWarning = 'recertification_overdue';
 
+/** What drives the agent: an engine agent always comes with the image the register pins. */
+export type AgentRuntime =
+  | { readonly adapter: SandboxAdapterCode }
+  | {
+      readonly adapter: typeof ENGINE_ADAPTER;
+      /** `sha256:…` (ADR-C07 D2). */
+      readonly runtimeImageDigest: string;
+    };
+
 export interface CheckedAgent {
-  /** What `issueRunContract` needs, plus the model the adapter uses. */
-  readonly agent: RunContractAgent & {
-    readonly key: string;
-    /** The pinned gateway model name: the run's model (QUESTIONS #79). */
-    readonly modelRef: string;
-    /** Who gets the recertification notice. */
-    readonly ownerId: string;
-  };
+  /** What issuing a Run Contract needs, plus the model the adapter uses. */
+  readonly agent: Omit<RunContractAgent, 'adapter'> &
+    AgentRuntime & {
+      readonly key: string;
+      /** The pinned gateway model name: the run's model (QUESTIONS #79). */
+      readonly modelRef: string;
+      /** Who gets the recertification notice. */
+      readonly ownerId: string;
+    };
   readonly warnings: readonly AgentRunWarning[];
   /** Last day the certification holds; null when never certified. */
   readonly recertificationDueOn: string | null;
+}
+
+function runtimeOf(agent: Agent): AgentRuntime {
+  if (agent.adapter !== ENGINE_ADAPTER) return { adapter: agent.adapter };
+  const digest = agent.runtime_image_digest;
+  // The CHECK of migration 0068 makes this impossible.
+  if (digest === null) {
+    throw new AgentRegisterError('invalid_input', 'an engine agent has no image', 'runtime_image');
+  }
+  return { adapter: agent.adapter, runtimeImageDigest: digest };
 }
 
 /** The path of an agent's instructions file in the repository (`AGENTS.md` for `AGENTS.md@v5`). */
@@ -122,7 +148,7 @@ export async function checkAgentForRun(
       instructionsSha256: agent.instructions_sha256,
       rootInstructionsSha256: agent.root_instructions_sha256,
       tools: [...agent.allowed_tools],
-      adapter: agent.adapter,
+      ...runtimeOf(agent),
       modelRef,
       ownerId: agent.owner_id,
     },

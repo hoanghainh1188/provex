@@ -21,6 +21,14 @@ export interface NewAgent {
   readonly adapter?: AgentAdapterCode;
   /** O06 (ADR-M31 §2.5 0.6): the repository root's file, pinned too. Absent: none. */
   readonly rootInstructions?: RootInstructions | null;
+  /** #114 (ADR-C07 D2): the engine image. Absent: none. */
+  readonly runtimeImage?: RuntimeImage | null;
+}
+
+/** The image an engine agent runs in: its name without tag or digest, and `sha256:…`. */
+export interface RuntimeImage {
+  readonly ref: string;
+  readonly digest: string;
 }
 
 /** The second pinned file of an agent (O06): `ref` as `instructions_ref`, and its SHA-256. */
@@ -43,6 +51,8 @@ export interface AgentUpdate {
   readonly adapter?: AgentAdapterCode;
   /** O06: null removes the second pinned file. */
   readonly rootInstructions?: RootInstructions | null;
+  /** #114: null removes the engine image (with a change to another adapter). */
+  readonly runtimeImage?: RuntimeImage | null;
   /** `YYYY-MM-DD`. */
   readonly lastRecertifiedAt?: string;
 }
@@ -69,6 +79,7 @@ export class AgentRepository extends TenantRepository {
           approved_environments: [...input.approvedEnvironments],
           ...(input.adapter === undefined ? {} : { adapter: input.adapter }),
           ...rootColumns(input.rootInstructions),
+          ...imageColumns(input.runtimeImage),
         })
         .returningAll()
         .executeTakeFirstOrThrow(),
@@ -137,6 +148,7 @@ export class AgentRepository extends TenantRepository {
         : { approved_environments: [...update.approvedEnvironments] }),
       ...(update.adapter === undefined ? {} : { adapter: update.adapter }),
       ...rootColumns(update.rootInstructions),
+      ...imageColumns(update.runtimeImage),
       ...(update.lastRecertifiedAt === undefined
         ? {}
         : { last_recertified_at: update.lastRecertifiedAt }),
@@ -162,5 +174,17 @@ function rootColumns(root: RootInstructions | null | undefined): {
   return {
     root_instructions_ref: root?.ref ?? null,
     root_instructions_sha256: root?.sha256 ?? null,
+  };
+}
+
+/** The two columns of the engine image; nothing when `image` is undefined (unchanged). */
+function imageColumns(image: RuntimeImage | null | undefined): {
+  runtime_image_ref?: string | null;
+  runtime_image_digest?: string | null;
+} {
+  if (image === undefined) return {};
+  return {
+    runtime_image_ref: image?.ref ?? null,
+    runtime_image_digest: image?.digest ?? null,
   };
 }

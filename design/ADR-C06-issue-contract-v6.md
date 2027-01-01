@@ -4,6 +4,7 @@
 | --- | --- |
 | Trạng thái | **Accepted** (2027-01-01) |
 | Ngày | 2027-01-01 |
+| Sửa đổi | 2027-01-01 (#114): Cost Controller đọc được v6 ngay trong #114 thay vì #120. Lý do: #114 nối `prepareRun` với đường cấp v6; nếu Cost Controller chưa đọc được v6 thì mọi lần chuẩn bị run đều hỏng rồi cấp lại contract mới, không dừng (ADR-C07 D4). Sửa mục 4 |
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner nhận schema 3 đến 6 (D2); `environment` luôn là `prod` (D3); runner từ chối chuỗi interceptor rỗng theo mặc định (D4) |
 | Liên quan | Issue #113; ADR-C01 D10 và mục 5; ADR-C04 D2, D4; ADR-C05 D4, D9 và mục 4; ADR-M22 mục 2.3, 2.4; ADR-M34; `contracts/README.md` mục 1, 3, 4 |
 | Thay thế | Không thay ADR nào. ADR-C01 mục 5 và ADR-M22 được sửa tại chỗ (xem mục 5) |
@@ -143,10 +144,10 @@ key. Platform không bao giờ tin key này.
 - Contract có tên model chứa `@` hoặc `+` bị từ chối lúc cấp, vì v6 không cho hai ký tự này.
 - Project đặt `run.contract_validity_minutes` trên 1440 không cấp được v6 (I12); lỗi nêu tên cấu hình này.
 - Sửa nội dung fixture đã ký phải chạy lại lệnh sinh; quên thì test TypeScript fail.
-- Code đọc lại contract đã lưu chưa hiểu v6, ở sáu chỗ: Cost Controller, snapshot,
+- Code đọc lại contract đã lưu chưa hiểu v6, ở sáu chỗ: Cost Controller (#114 sửa, ADR-C07 D4), snapshot,
   `tools/credentials.ts`, `knowledge-read.ts` của runner, `workflow/publish.ts` của core (dùng
   `autonomy_level`, v6 không có), và `workspace/publish.ts` của runner (dùng `agent_id`, v6 đặt trong
-  `agent`). #120 sửa cả sáu chỗ, #121 test phần chi phí, trước khi có run engine thật.
+  `agent`). #120 sửa năm chỗ còn lại, #121 test phần chi phí, trước khi có run engine thật.
 
 ## 5. Việc đi kèm trong cùng PR
 

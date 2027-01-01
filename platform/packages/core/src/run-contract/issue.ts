@@ -14,7 +14,6 @@ import {
   RUN_CONTRACT_SCHEMA_MEMORY,
   RUN_CONTRACT_SCHEMA_VERSION,
   signatureKeyVersion,
-  type AgentAdapterCode,
   validateRunContract,
   type IntentStatus,
   type RunContract,
@@ -22,6 +21,7 @@ import {
   type RunContractEnvelope,
   type RunContractMemory,
   type RunContractSigner,
+  type SandboxAdapterCode,
   type ToolGrant,
 } from '@provex/platform-contracts';
 
@@ -37,8 +37,11 @@ export interface RunContractAgent {
   readonly instructionsSha256: string;
   /** The agent's allowed tools in the register (C10). */
   readonly tools: readonly string[];
-  /** The adapter that drives the agent (X03, QUESTIONS #526). */
-  readonly adapter: AgentAdapterCode;
+  /**
+   * The adapter that drives the agent (X03, QUESTIONS #526). Never the engine: it takes schema 6
+   * only (`issueEngineRunContract`), and the schema check refuses it here (ADR-C07 D4).
+   */
+  readonly adapter: SandboxAdapterCode;
   /** O06 (ADR-M31 §2.5 0.6): the SHA-256 of the agent's second pinned file; null or absent: none. */
   readonly rootInstructionsSha256?: string | null;
 }

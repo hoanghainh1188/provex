@@ -685,6 +685,7 @@ const EVALUATION_MESSAGES: Readonly<Record<EvaluationErrorCode, MessageKey>> = {
   agent_not_found: 'evaluation.error.agent_not_found',
   agent_not_active: 'evaluation.error.agent_not_active',
   agent_no_model: 'evaluation.error.agent_no_model',
+  adapter_not_supported: 'evaluation.error.adapter_not_supported',
   prompt_not_found: 'evaluation.error.prompt_not_found',
   git_host_unavailable: 'evaluation.error.git_host_unavailable',
   intent_not_found: 'evaluation.error.intent_not_found',

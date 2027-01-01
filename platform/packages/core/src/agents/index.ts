@@ -39,6 +39,7 @@ export {
   type RegisterAgent,
   type UpdateAgent,
 } from './register.js';
+export { trustTierOf } from './trust-tier.js';
 export {
   addMonths,
   AGENT_CHANGEABLE_STATUSES,

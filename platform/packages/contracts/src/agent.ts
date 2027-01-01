@@ -23,11 +23,21 @@ export const AGENT_TOOLS = ['file_editor', 'task_tracker', 'terminal'] as const;
 export type AgentTool = (typeof AGENT_TOOLS)[number];
 
 /**
- * Adapters that drive an agent (X03, ADR-M68 §7, ADR-M88). Every agent of the register names one
- * (`agents.adapter`); the Run Contract carries it (`agent_adapter`), and the run's sandbox image
- * names it in its label `sdlc.agent.adapter`.
+ * Adapters whose agent runs in the project's sandbox image (X03, ADR-M88): the only ones of the Run
+ * Contract schemas 3 to 5, of evaluations and of `sandbox.images` (ADR-C07 D1).
  */
-export const AGENT_ADAPTERS = ['openhands', 'opencode'] as const;
+export const SANDBOX_ADAPTERS = ['openhands', 'opencode'] as const;
+export type SandboxAdapterCode = (typeof SANDBOX_ADAPTERS)[number];
+
+/** The ProvEx Engine: its image is pinned in the agent register, its contract is schema 6. */
+export const ENGINE_ADAPTER = 'provex-engine';
+
+/**
+ * Adapters that drive an agent (X03, ADR-M68 §7, ADR-M88, ADR-C07). Every agent of the register
+ * names one (`agents.adapter`); the Run Contract carries it, and the image the agent runs in names
+ * it in its label `sdlc.agent.adapter`.
+ */
+export const AGENT_ADAPTERS = [...SANDBOX_ADAPTERS, ENGINE_ADAPTER] as const;
 export type AgentAdapterCode = (typeof AGENT_ADAPTERS)[number];
 
 /** Image label that names the adapter of a sandbox image (ADR-M68 §7). */
@@ -39,6 +49,10 @@ export function isAgentAdapterCode(value: unknown): value is AgentAdapterCode {
   return typeof value === 'string' && (AGENT_ADAPTERS as readonly string[]).includes(value);
 }
 
+export function isSandboxAdapterCode(value: unknown): value is SandboxAdapterCode {
+  return typeof value === 'string' && (SANDBOX_ADAPTERS as readonly string[]).includes(value);
+}
+
 /**
  * The sandbox image of a project for an adapter (X03, QUESTIONS #522, #528): `images.<adapter>`,
  * and for OpenHands `image` when `images.openhands` is not set. Undefined when the project has no
@@ -46,7 +60,7 @@ export function isAgentAdapterCode(value: unknown): value is AgentAdapterCode {
  */
 export function sandboxImageFor(
   sandbox: ProjectConfig['sandbox'],
-  adapter: AgentAdapterCode,
+  adapter: SandboxAdapterCode,
 ): string | undefined {
   if (adapter === 'openhands') return sandbox.images?.openhands ?? sandbox.image;
   return sandbox.images?.[adapter];

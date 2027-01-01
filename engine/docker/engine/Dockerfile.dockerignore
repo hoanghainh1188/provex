@@ -1,0 +1,9 @@
+# The build context is the repository: only what `cargo build` reads.
+*
+!Cargo.toml
+!Cargo.lock
+!.sqlx
+!contracts/schema
+!engine
+**/.env
+**/.env.*

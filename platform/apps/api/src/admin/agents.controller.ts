@@ -128,6 +128,7 @@ export class AdminAgentsController {
             approvedEnvironments: input.approved_environments,
             ...(input.adapter === undefined ? {} : { adapter: input.adapter }),
             ...rootOf(input),
+            ...imageOf(input),
             now: this.now(),
           }),
         ),
@@ -167,6 +168,7 @@ export class AdminAgentsController {
               : { approvedEnvironments: input.approved_environments }),
             ...(input.adapter === undefined ? {} : { adapter: input.adapter }),
             ...rootOf(input),
+            ...imageOf(input),
           }),
         ),
       ),
@@ -303,4 +305,15 @@ function rootOf(input: {
   if (ref === undefined) return {};
   if (ref === null) return { rootInstructions: null };
   return { rootInstructions: { ref, sha256: input.root_instructions_sha256 ?? '' } };
+}
+
+/** The engine image as the register takes it: unchanged, removed, or a name with its digest. */
+function imageOf(input: {
+  runtime_image_ref?: string | null | undefined;
+  runtime_image_digest?: string | undefined;
+}): { runtimeImage?: { ref: string; digest: string } | null } {
+  const ref = input.runtime_image_ref;
+  if (ref === undefined) return {};
+  if (ref === null) return { runtimeImage: null };
+  return { runtimeImage: { ref, digest: input.runtime_image_digest ?? '' } };
 }

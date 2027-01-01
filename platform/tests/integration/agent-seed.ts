@@ -6,6 +6,8 @@ import { changeAgentStatus, registerAgent } from '../../packages/core/src/agents
 import type { TenantScope } from '../../packages/core/src/db/tenant-scope.js';
 
 export interface SeedAgentOptions {
+  /** Default: a unique key. */
+  readonly key?: string;
   readonly version?: string;
   readonly tools?: readonly string[];
   readonly instructionsSha256?: string;
@@ -18,6 +20,8 @@ export interface SeedAgentOptions {
   readonly instructionsRef?: string;
   /** O06: the repository root's file, pinned too. */
   readonly rootInstructions?: { readonly ref: string; readonly sha256: string };
+  /** #114: the engine image, for the adapter `provex-engine`. */
+  readonly runtimeImage?: { readonly ref: string; readonly digest: string };
 }
 
 export interface SeededAgent {
@@ -34,7 +38,7 @@ export async function seedAgent(
   ownerId: string,
   options: SeedAgentOptions = {},
 ): Promise<SeededAgent> {
-  const key = `coder-test-${crypto.randomBytes(4).toString('hex')}`;
+  const key = options.key ?? `coder-test-${crypto.randomBytes(4).toString('hex')}`;
   const version = options.version ?? '1.0.0';
   const instructionsSha256 = options.instructionsSha256 ?? 'c'.repeat(64);
   const tools = [...new Set(options.tools ?? ['editor'])].sort();
@@ -48,6 +52,7 @@ export async function seedAgent(
     ...(options.rootInstructions === undefined
       ? {}
       : { rootInstructions: options.rootInstructions }),
+    ...(options.runtimeImage === undefined ? {} : { runtimeImage: options.runtimeImage }),
     allowedTools: tools,
     maxAutonomy: 'L2',
     approvedEnvironments: ['sandbox'],

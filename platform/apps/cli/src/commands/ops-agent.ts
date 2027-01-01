@@ -12,6 +12,7 @@ import {
   changeAgentStatus,
   recertificationMonths,
   recertificationStatus,
+  trustTierOf,
   type Agent,
   type TenantScope,
 } from '@provex/core';
@@ -171,6 +172,10 @@ interface DescribedAgent {
   readonly max_autonomy: string;
   readonly approved_environments: readonly string[];
   readonly adapter: string;
+  /** #114 (ADR-C07): the engine image and the platform's trust tier. */
+  readonly runtime_image_ref: string | null;
+  readonly runtime_image_digest: string | null;
+  readonly trust_tier: string | null;
   readonly last_recertified_at: string | null;
   readonly recertification_due_on: string | null;
   readonly overdue: boolean;
@@ -191,6 +196,9 @@ function describe(agent: Agent, months: number, now: Date = new Date()): Describ
     max_autonomy: agent.max_autonomy,
     approved_environments: agent.approved_environments,
     adapter: agent.adapter,
+    runtime_image_ref: agent.runtime_image_ref,
+    runtime_image_digest: agent.runtime_image_digest,
+    trust_tier: trustTierOf(agent.adapter),
     last_recertified_at: agent.last_recertified_at,
     recertification_due_on: recert.dueOn,
     // Only an agent that may run needs a current certification.
@@ -213,6 +221,11 @@ function text(agent: DescribedAgent): Record<string, string> {
     max_autonomy: agent.max_autonomy,
     environments: agent.approved_environments.join(',') || '-',
     adapter: agent.adapter,
+    runtime_image:
+      agent.runtime_image_ref === null
+        ? '-'
+        : `${agent.runtime_image_ref}@${agent.runtime_image_digest ?? '-'}`,
+    trust_tier: agent.trust_tier ?? '-',
     recertified: agent.last_recertified_at ?? '-',
     due: agent.recertification_due_on ?? '-',
     overdue: agent.overdue ? t('cli.admin.agent.overdue_flag') : '',

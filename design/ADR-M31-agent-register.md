@@ -29,6 +29,7 @@ Four points were open in the C10 plan:
 - `runs (tenant_id, agent_id) → agents (tenant_id, id)`, `ON DELETE RESTRICT` (QUESTIONS #32). There were no production rows.
 - `platform_app` may update the state, owner and configuration columns; never `agent_key` or `tenant_id`.
 - X03 (version 0.5, ADR-M68 §7, ADR-M88, QUESTIONS #526; migration `0037-agent-adapter`): `adapter` names the adapter that drives the agent (`openhands`, `opencode`; `AGENT_ADAPTERS`; default `openhands`). It is configuration: a change needs a new version while `proposed` or `suspended` (trigger `SDA09`). `agent.registered` and `agent.updated` record it. It is part of the evaluation fingerprint (ADR-M86 §2.1).
+- Version 0.7 (#114, ADR-C07; migration `0068-agent-runtime-image`): the adapter `provex-engine`, for the ProvEx Engine, and two columns, `runtime_image_ref` and `runtime_image_digest`: the engine image the agent runs in. Both are set for `provex-engine` and empty for every other adapter (CHECK). They are configuration: a new image is a new version. `agent.registered` and `agent.updated` record the digest, never the image name. The trust tier is not a column: the platform derives it from the adapter (ADR-C07 D3).
 
 ### 2.2. Operator commands on the server (D1 = A)
 
@@ -132,3 +133,4 @@ Four points were open in the C10 plan:
 | 0.4 | 2026-10-20 | Claude (task L08) | Note: ADR-M86 adds evaluation evidence to the approvals (§2.2 via ADR-M37 §2.8) and to the recertification (§2.7), built by L09 and L10; the check before a run (§2.6) does not change |
 | 0.6 | 2026-11-12 | Claude Code (task O06), approved by Harry (QUESTIONS #678) | §2.5: a second pinned file, the repository root's, for an agent of a project with a `repo_path` (ADR-M106 1.1 §2.4) |
 | 0.5 | 2026-10-22 | Claude (task X03, PR 1), approved by the repository owner in the X03 plan | §2.1: `agents.adapter`; §2.6: the check returns the adapter, the runner refuses an adapter or image it cannot run (ADR-M68 §7, ADR-M88, QUESTIONS #526) |
+| 0.7 | 2027-01-01 | Claude Code (#114), approved by Harry with ADR-C07 | §2.1: the adapter `provex-engine` and its pinned image (`runtime_image_ref`, `runtime_image_digest`) |

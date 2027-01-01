@@ -449,6 +449,8 @@ export const AUDIT_ACTIONS = {
       adapter: 'code',
       // O06 (ADR-M31 §2.5 0.6): the second pinned file's hash, when the agent has one.
       root_instructions_sha256: 'sha256?',
+      // #114 (ADR-C07 D2): the hash of the engine image, for an engine agent.
+      runtime_image_sha256: 'sha256?',
     },
   },
   /** An agent got a new version: model, instructions, tools, autonomy or environments (Ch.20 §20.9). */
@@ -461,6 +463,8 @@ export const AUDIT_ACTIONS = {
       adapter: 'code',
       // O06 (ADR-M31 §2.5 0.6): the second pinned file's hash, when the agent has one.
       root_instructions_sha256: 'sha256?',
+      // #114 (ADR-C07 D2): the hash of the engine image, for an engine agent.
+      runtime_image_sha256: 'sha256?',
     },
   },
   /** An agent's status changed. `reason_code` is set for suspend, quarantine and retire. */

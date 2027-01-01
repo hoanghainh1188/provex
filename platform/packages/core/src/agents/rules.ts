@@ -7,12 +7,15 @@ import { MVP_MAX_AUTONOMY } from '@provex/config';
 import {
   AGENT_KEY_PATTERN,
   AUTONOMY_LEVELS,
+  ENGINE_ADAPTER,
+  IMAGE_DIGEST_PATTERN,
   isAgentAdapterCode,
   type AgentAdapterCode,
   type AgentStatus,
   type AutonomyLevel,
 } from '@provex/platform-contracts';
 
+import type { RuntimeImage } from '../db/repositories/agents.js';
 import { AGENT_ENVIRONMENTS, type AgentEnvironment } from '../db/vocabulary.js';
 import { AgentRegisterError } from './errors.js';
 
@@ -26,6 +29,13 @@ export const TOOL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 /** `<path in the repository>@<version label>`, for example `AGENTS.md@v5`. */
 export const INSTRUCTIONS_REF_PATTERN =
   /^([A-Za-z0-9_][A-Za-z0-9._/-]{0,199})@([A-Za-z0-9][A-Za-z0-9._+-]{0,63})$/;
+/**
+ * The name of an image without tag or digest: an optional registry host (with a port), then the
+ * path. The same pattern as the CHECK of migration 0068.
+ */
+export const RUNTIME_IMAGE_REF_PATTERN =
+  /^([a-z0-9][a-z0-9.-]*(:[0-9]{1,5})?\/)?[a-z0-9]+([._-]+[a-z0-9]+)*(\/[a-z0-9]+([._-]+[a-z0-9]+)*)*$/;
+const RUNTIME_IMAGE_REF_MAX = 255;
 const SHA256 = /^[0-9a-f]{64}$/;
 const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
@@ -110,6 +120,26 @@ export function instructionsSha256(content: string | Uint8Array): string {
 export function checkAdapter(value: string): AgentAdapterCode {
   if (!isAgentAdapterCode(value)) invalid('adapter');
   return value;
+}
+
+/**
+ * ADR-C07 D2: an engine agent pins the image it runs in, by digest; an agent of another adapter has
+ * none, because its image comes from the project configuration (ADR-M88).
+ */
+export function checkRuntimeImage(
+  adapter: AgentAdapterCode,
+  image: RuntimeImage | null,
+): RuntimeImage | null {
+  if ((adapter === ENGINE_ADAPTER) !== (image !== null)) invalid('runtime_image');
+  if (
+    image !== null &&
+    (image.ref.length > RUNTIME_IMAGE_REF_MAX ||
+      !RUNTIME_IMAGE_REF_PATTERN.test(image.ref) ||
+      !IMAGE_DIGEST_PATTERN.test(image.digest))
+  ) {
+    invalid('runtime_image');
+  }
+  return image;
 }
 
 export function checkTools(tools: readonly string[]): string[] {

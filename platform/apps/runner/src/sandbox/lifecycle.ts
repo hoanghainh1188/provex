@@ -6,7 +6,12 @@
 // container → (workspace archive) → start. Any failure removes everything created so far.
 import crypto from 'node:crypto';
 
-import { AGENT_ADAPTER_LABEL, type AgentAdapterCode } from '@provex/platform-contracts';
+import {
+  AGENT_ADAPTER_LABEL,
+  AGENT_VERSION_LABEL,
+  ENGINE_ADAPTER,
+  type AgentAdapterCode,
+} from '@provex/platform-contracts';
 
 import type { DockerClient, ImageInfo } from '../docker/client.js';
 import { assertSafeNetworkConnect } from '../docker/guard.js';
@@ -125,14 +130,21 @@ export function imageAdapter(labels: Readonly<Record<string, string>> | null | u
   return labels?.[AGENT_ADAPTER_LABEL] ?? 'openhands';
 }
 
-/** Pulls the image if needed and checks that it is an image of `adapter` (`adapter_mismatch`). */
+/**
+ * Pulls the image if needed and checks that it is an image of `adapter` (`adapter_mismatch`). An
+ * engine image must name its version too (ADR-C07 D5).
+ */
 export async function ensureAdapterImage(
   docker: DockerClient,
   image: string,
   adapter: AgentAdapterCode,
 ): Promise<void> {
   const info = await inspectOrPull(docker, image);
-  if (imageAdapter(info.Config?.Labels) !== adapter) {
+  const labels = info.Config?.Labels;
+  if (
+    imageAdapter(labels) !== adapter ||
+    (adapter === ENGINE_ADAPTER && !labels?.[AGENT_VERSION_LABEL])
+  ) {
     throw new ProvisioningError('adapter_mismatch');
   }
 }

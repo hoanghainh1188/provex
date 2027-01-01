@@ -277,6 +277,22 @@ mod tests {
         assert_eq!(check_invariants(&contract, &components), Err(Invariant::I3));
     }
 
+    /// The platform computes the same fingerprints when it issues a contract (ADR-C07 D7).
+    #[test]
+    fn i3_gives_the_shared_fingerprints() {
+        let cases: Vec<Value> = serde_json::from_slice(include_bytes!(
+            "../../../../contracts/fixtures/fingerprint/components.json"
+        ))
+        .expect("fixture");
+        let mut seen = std::collections::BTreeSet::new();
+        for case in &cases {
+            let computed = fingerprint(&case["components"]).expect("canonical JSON");
+            assert_eq!(case["fingerprint"], computed, "{}", case["name"]);
+            assert!(seen.insert(computed), "{} changes nothing", case["name"]);
+        }
+        assert_eq!(seen.len(), 6);
+    }
+
     /// The schema and I2 refuse every contract that breaks I6, so no fixture can show it.
     #[test]
     fn i6_alone_refuses_a_repeated_action() {

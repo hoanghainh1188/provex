@@ -1,0 +1,85 @@
+[
+  {
+    "name": "base",
+    "components": {
+      "runtime_image_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "model_ref": "anthropic/claude-haiku-4-5-20251001",
+      "instructions_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "root_instructions_sha256": null,
+      "skills": [],
+      "tools": []
+    },
+    "fingerprint": "5116a1854f606a5d252af033db80daca1485abce7a641621bdb7f4d474bf9b00"
+  },
+  {
+    "name": "another-model",
+    "components": {
+      "runtime_image_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "model_ref": "self/qwen3-coder",
+      "instructions_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "root_instructions_sha256": null,
+      "skills": [],
+      "tools": []
+    },
+    "fingerprint": "9fd3473d831864c20fa185b73ef2239e894930cb20db3f9a3a52a31360a82668"
+  },
+  {
+    "name": "another-instructions-file",
+    "components": {
+      "runtime_image_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "model_ref": "anthropic/claude-haiku-4-5-20251001",
+      "instructions_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "root_instructions_sha256": null,
+      "skills": [],
+      "tools": []
+    },
+    "fingerprint": "8cc6c2769c0838ec48e9d593d8da0972e6948c0da30f5bf8b0b353727b43bb7f"
+  },
+  {
+    "name": "root-instructions",
+    "components": {
+      "runtime_image_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "model_ref": "anthropic/claude-haiku-4-5-20251001",
+      "instructions_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "root_instructions_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "skills": [],
+      "tools": []
+    },
+    "fingerprint": "720f27a99c9c3f0aab3b98bdc94120b49072081a418117918d4281bcfb8a81fa"
+  },
+  {
+    "name": "another-image",
+    "components": {
+      "runtime_image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "model_ref": "anthropic/claude-haiku-4-5-20251001",
+      "instructions_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "root_instructions_sha256": null,
+      "skills": [],
+      "tools": []
+    },
+    "fingerprint": "39e5ed9308618977d55bd79d01cd4a0300a6e5195a4fdf203334828eb70e67ef"
+  },
+  {
+    "name": "register-tools",
+    "components": {
+      "runtime_image_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "model_ref": "anthropic/claude-haiku-4-5-20251001",
+      "instructions_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "root_instructions_sha256": null,
+      "skills": [],
+      "tools": [
+        {
+          "tool_key": "code-index",
+          "tool_version": "2.1.0",
+          "image_digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+        },
+        {
+          "tool_key": "docs",
+          "tool_version": "1.0.0",
+          "image_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      ]
+    },
+    "fingerprint": "e10336fc5e0d2138f08f2a2a672bed530cdc235f13a1f6231b31335a1e15fde6"
+  }
+]

@@ -17,7 +17,7 @@ import { auditActor, SYSTEM_ACTOR, type AdminActor } from '../admin/actor.js';
 import { DbError } from '../db/errors.js';
 import type { Agent } from '../db/schema.js';
 import type { TenantScope } from '../db/tenant-scope.js';
-import type { AgentUpdate, RootInstructions } from '../db/repositories/agents.js';
+import type { AgentUpdate, RootInstructions, RuntimeImage } from '../db/repositories/agents.js';
 import { AgentRegisterError } from './errors.js';
 import {
   AGENT_CHANGEABLE_STATUSES,
@@ -27,6 +27,7 @@ import {
   checkEnvironments,
   checkMaxAutonomy,
   checkModelRef,
+  checkRuntimeImage,
   checkSha256,
   checkTools,
   checkVersion,
@@ -51,6 +52,8 @@ export interface RegisterAgent {
   readonly adapter?: string;
   /** O06 (ADR-M31 §2.5 0.6): the repository root's instruction file, pinned too. */
   readonly rootInstructions?: RootInstructions | null;
+  /** #114 (ADR-C07 D2): the engine image, for the adapter `provex-engine` only. */
+  readonly runtimeImage?: RuntimeImage | null;
   readonly now?: Date; /** Who acts (B13). Default: the operator (`system`). */
   readonly actor?: AdminActor;
 }
@@ -68,6 +71,8 @@ export interface UpdateAgent {
   readonly adapter?: string;
   /** O06: set, or null to remove; a change is a new version too. */
   readonly rootInstructions?: RootInstructions | null;
+  /** #114: another engine image, or null when the adapter changes to another one. */
+  readonly runtimeImage?: RuntimeImage | null;
   readonly now?: Date; /** Who acts (B13). Default: the operator (`system`). */
   readonly actor?: AdminActor;
 }
@@ -99,6 +104,20 @@ async function lockAgent(scope: TenantScope, agentKey: string): Promise<Agent> {
   return agent;
 }
 
+/** The engine image of a register row; null for every other adapter (CHECK of migration 0068). */
+export function runtimeImageOf(
+  agent: Pick<Agent, 'runtime_image_ref' | 'runtime_image_digest'>,
+): RuntimeImage | null {
+  const { runtime_image_ref: ref, runtime_image_digest: digest } = agent;
+  return ref === null || digest === null ? null : { ref, digest };
+}
+
+/** The audit field of the engine image: its hash, never its name (ADR-C07 D2). */
+function imageHash(agent: Agent): { runtime_image_sha256?: string } {
+  const digest = agent.runtime_image_digest;
+  return digest === null ? {} : { runtime_image_sha256: digest.slice('sha256:'.length) };
+}
+
 /** Registers a new agent with status `proposed` (Ch.20 §20.5) and appends `agent.registered`. */
 export async function registerAgent(scope: TenantScope, input: RegisterAgent): Promise<Agent> {
   checkAgentKey(input.agentKey);
@@ -112,6 +131,7 @@ export async function registerAgent(scope: TenantScope, input: RegisterAgent): P
   const approvedEnvironments = checkEnvironments(input.approvedEnvironments);
   const adapter: AgentAdapterCode = checkAdapter(input.adapter ?? 'openhands');
   const rootInstructions = checkedRoot(input.rootInstructions ?? null);
+  const runtimeImage = checkRuntimeImage(adapter, input.runtimeImage ?? null);
   return scope.transaction(async (tx) => {
     const ownerId = await activeOwner(tx, input.ownerId);
     if (await tx.agents.getByKey(input.agentKey)) {
@@ -130,6 +150,7 @@ export async function registerAgent(scope: TenantScope, input: RegisterAgent): P
         approvedEnvironments,
         adapter,
         rootInstructions,
+        runtimeImage,
       })
       .catch((error: unknown) => {
         // Two registrations of the same key at once: the unique index decides (ADR-M31 §2.1).
@@ -150,6 +171,7 @@ export async function registerAgent(scope: TenantScope, input: RegisterAgent): P
         ...(agent.root_instructions_sha256 === null
           ? {}
           : { root_instructions_sha256: agent.root_instructions_sha256 }),
+        ...imageHash(agent),
       },
     });
     return agent;
@@ -157,8 +179,8 @@ export async function registerAgent(scope: TenantScope, input: RegisterAgent): P
 }
 
 /**
- * A new version of an agent's configuration: model, instructions, tools, autonomy or
- * environments. Only while `proposed` or `suspended`, and only with a new version label
+ * A new version of an agent's configuration: model, instructions, tools, autonomy, environments,
+ * adapter or engine image. Only while `proposed` or `suspended`, and only with a new version label
  * (Ch.20 §20.9: change request → evaluation → approval → new version). Appends `agent.updated`.
  */
 export async function updateAgent(
@@ -187,6 +209,7 @@ export async function updateAgent(
     ...(input.rootInstructions === undefined
       ? {}
       : { rootInstructions: checkedRoot(input.rootInstructions) }),
+    ...(input.runtimeImage === undefined ? {} : { runtimeImage: input.runtimeImage }),
   };
   return scope.transaction(async (tx) => {
     const agent = await lockAgent(tx, agentKey);
@@ -199,6 +222,11 @@ export async function updateAgent(
     if (agent.version === input.version) {
       throw new AgentRegisterError('version_unchanged', `agent ${agentKey} needs a new version`);
     }
+    // The adapter and the image must fit together in the version that results.
+    checkRuntimeImage(
+      update.adapter ?? agent.adapter,
+      update.runtimeImage === undefined ? runtimeImageOf(agent) : update.runtimeImage,
+    );
     const updated = await tx.agents.update(agent.id, update, input.now ?? new Date());
     await tx.audit.append({
       action: 'agent.updated',
@@ -212,6 +240,7 @@ export async function updateAgent(
         ...(updated.root_instructions_sha256 === null
           ? {}
           : { root_instructions_sha256: updated.root_instructions_sha256 }),
+        ...imageHash(updated),
       },
     });
     return updated;

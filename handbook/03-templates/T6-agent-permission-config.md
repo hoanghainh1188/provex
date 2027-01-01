@@ -38,13 +38,13 @@
 
 | Agent ID | Adapter | Version | Status | Owner | Model + version | Instructions file + version | Tools | Context sources | Max autonomy | Environments | Last recertified |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| | openhands / opencode | | proposed / active / suspended / quarantined / retired | | | | | | | | |
+| | openhands / opencode / provex-engine | | proposed / active / suspended / quarantined / retired | | | | | | | | |
 
 ## Part C — Permission configuration
 
 ```yaml
 agent: <agent-id>
-adapter: openhands                     # openhands | opencode
+adapter: openhands                     # openhands | opencode | provex-engine
 version: <x.y>
 model: <provider/model@version>        # pinned
 instructions: AGENTS.md@<version>      # integrity-checked before runs
@@ -85,3 +85,4 @@ kill_switch_owner: <name>
 | 0.0 | 2026-09-24 | — | Skeleton |
 | 0.1 | 2026-09-24 | Claude (draft) | First content |
 | 0.2 | 2026-12-12 | Antigravity | Aligned with platform code: added `adapter` (`openhands` / `opencode`) and `quarantined` status; fixed `tools.allow` (`file_editor`, `task_tracker`, `terminal`, `tool:<key>`); fixed `network_egress` (`model-gateway`, `package-proxy` — never `git-host`); aligned default `budget_usd_per_run` to `2` |
+| 0.3 | 2027-01-01 | Claude | Added the adapter `provex-engine` (#114, Ch.20 §20.5b) |

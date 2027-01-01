@@ -172,6 +172,23 @@ describe('sandbox lifecycle (stub Docker)', () => {
     empty();
   });
 
+  // ADR-C07 D5: an engine image names its adapter and its version.
+  it('refuses an engine image without its version label', async () => {
+    const run = { ...input, adapter: 'provex-engine' as const };
+    stub.imageLabels.set(IMAGE, { 'sdlc.agent.adapter': 'provex-engine' });
+    const error = await createSandbox(docker, s, run).catch((e: unknown) => e);
+    expect((error as ProvisioningError).reason).toBe('adapter_mismatch');
+    empty();
+    stub.imageLabels.set(IMAGE, {
+      'sdlc.agent.adapter': 'provex-engine',
+      'sdlc.agent.version': '0.0.0',
+    });
+    await createSandbox(docker, s, run);
+    await teardownSandbox(docker, RUN_ID);
+    stub.imageLabels.clear();
+    empty();
+  });
+
   it('never calls endpoints outside the allowlist (exec, build, commit, system)', async () => {
     for (const [method, path] of [
       ['POST', `/containers/sdlc-sandbox-${RUN_ID}/exec`],

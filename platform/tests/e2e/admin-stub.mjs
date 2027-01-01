@@ -71,6 +71,9 @@ function agent(key, model, status, autonomy) {
     adapter: key.startsWith('opencode') ? 'opencode' : 'openhands',
     root_instructions_ref: null,
     root_instructions_sha256: null,
+    runtime_image_ref: null,
+    runtime_image_digest: null,
+    trust_tier: null,
     last_recertified_at: status === 'active' ? '2026-10-01' : null,
     recertification_due_on: status === 'active' ? '2027-01-01' : null,
     overdue: false,
@@ -344,6 +347,7 @@ function agentChange(decision, key, b) {
     const created = {
       ...agent(b.key, b.model_ref ?? null, 'pending_activation', b.max_autonomy),
       ...b,
+      trust_tier: b.adapter === 'provex-engine' ? 'first_party' : null,
       owner_id: b.owner_id,
       id: newId(),
     };

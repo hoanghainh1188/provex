@@ -16,6 +16,8 @@
 //      a commit the Git host lists only in part is refused too: `tree_truncated`).
 //   7. The intent budget and the tenant's budget of this UTC month are not used up (the Cost
 //      Controller still caps the run's key when it starts).
+//   8. For the ProvEx Engine: a Run Contract v6 can be built for the run (ADR-C07 D4,
+//      `engine_contract_invalid`).
 // Then it returns the run proposal (g4-proposal.ts), whose hash binds the G4 decision.
 //
 // `stepG4` (the workflow step at G4) acts on it with the oversight mode of the matrix:
@@ -39,6 +41,7 @@ import { createHash } from 'node:crypto';
 import { canonicalJson, MVP_MAX_AUTONOMY } from '@provex/config';
 import {
   AUTONOMY_LEVELS,
+  ENGINE_ADAPTER,
   isRegisterToolCode,
   type AutonomyLevel,
   type OversightResolution,
@@ -59,11 +62,12 @@ import { checkToolsForRun, type CheckedTools } from '../tools/check.js';
 import { ToolRegisterError } from '../tools/errors.js';
 import { intentInputSha256 } from '../commands/gate-input.js';
 import { fromMicros, startOfUtcMonth, toMicros } from '../cost/money.js';
-import type { GateDecisionRow, Intent } from '../db/schema.js';
+import type { GateDecisionRow, Intent, Plan } from '../db/schema.js';
 import type { TenantScope } from '../db/tenant-scope.js';
 import { EscalationError } from '../escalation/errors.js';
 import { assertActionAllowed } from '../escalation/freeze.js';
 import type { Registry } from '../registry/registry.js';
+import { engineContractRefusal } from '../run-contract/engine-check.js';
 import { gateHistory, type GateHistory } from './gate-history.js';
 import {
   recordRunProposal,
@@ -338,6 +342,8 @@ export async function evaluateG4(
     agentVersion: agent.agent.version,
     instructionsSha256: agent.agent.instructionsSha256,
     rootInstructionsSha256: agent.agent.rootInstructionsSha256 ?? null,
+    runtimeImageDigest:
+      agent.agent.adapter === ENGINE_ADAPTER ? agent.agent.runtimeImageDigest : null,
     repoPath: facts.repoPath,
     modelRef: agent.agent.modelRef,
     // effectiveAutonomy is at most L2 and not L0 here.
@@ -355,7 +361,53 @@ export async function evaluateG4(
     baseSha: facts.baseSha,
     dataClass: intent.data_class,
   };
+  const refused = await engineRefusal(tx, policy, intent, plan, agent, proposal, now);
+  if (refused !== null) {
+    return {
+      kind: 'fail',
+      reason: 'agent_not_runnable',
+      check: 'engine_contract_invalid',
+      subject: refused,
+    };
+  }
   return { kind: 'ready', proposal, inputSha256: runProposalSha256(proposal), agent, tools };
+}
+
+/** ADR-C07 D4: the field schema 6 refuses for an engine run; null when it can be issued. */
+async function engineRefusal(
+  tx: TenantScope,
+  policy: G4Policy,
+  intent: Intent,
+  plan: Plan,
+  { agent }: CheckedAgent,
+  proposal: RunProposal,
+  now: Date,
+): Promise<string | null> {
+  if (agent.adapter !== ENGINE_ADAPTER) return null;
+  const project = await tx.projects.getById(intent.project_id);
+  if (!project) throw new Error('the project of the intent is missing');
+  return engineContractRefusal({
+    ...proposal,
+    ...policy,
+    tenantId: tx.tenantId,
+    projectId: project.id,
+    repo: project.repo_full_name,
+    agent,
+    planTools: proposal.allowedTools,
+    intent: {
+      id: intent.id,
+      code: intent.code,
+      riskTier: intent.risk_tier,
+      dataClass: intent.data_class,
+    },
+    plan: {
+      id: plan.id,
+      sha256: plan.plan_sha256,
+      plannedFiles: plan.planned_files,
+      changeFlags: plan.change_flags,
+    },
+    issuedAt: now,
+  });
 }
 
 /** A configuration amount (a number of dollars) as a decimal string with at most 6 decimals. */

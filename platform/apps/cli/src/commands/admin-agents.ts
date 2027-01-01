@@ -43,6 +43,8 @@ const CONFIG = {
   // O06 (ADR-M31 §2.5 0.6): the repository root's file of a monorepo, pinned too; `none` removes it.
   'root-instructions': { type: 'string' },
   'root-instructions-file': { type: 'string' },
+  // #114 (ADR-C07 D2): the engine image, `<name>@sha256:<digest>`; `none` removes it.
+  'runtime-image': { type: 'string' },
 } as const;
 
 const agentPath = (call: AdminCall): string =>
@@ -80,6 +82,19 @@ async function rootInstructions(call: AdminCall): Promise<Record<string, unknown
     throw new CommandExit(EXIT.usage);
   }
   return { root_instructions_ref: ref, root_instructions_sha256: await fileHash(call, file) };
+}
+
+/** The engine image (#114): `<name>@sha256:<digest>`, `none` (removes it), or unchanged. */
+function runtimeImage(call: AdminCall): Record<string, unknown> {
+  const image = opt(call.values, 'runtime-image');
+  if (image === undefined) return {};
+  if (image === 'none') return { runtime_image_ref: null };
+  const [ref, digest, ...rest] = image.split('@');
+  if (!ref || !digest || rest.length > 0) {
+    sayError(call.ctx, 'cli.admin.api.usage');
+    throw new CommandExit(EXIT.usage);
+  }
+  return { runtime_image_ref: ref, runtime_image_digest: digest };
 }
 
 /** The instructions hash from exactly one source: the hash, or the file to hash. */
@@ -130,6 +145,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AdminApiCommand>> = {
         instructions_sha256: hash,
         ...configBody(call.values),
         ...(await rootInstructions(call)),
+        ...runtimeImage(call),
       });
       return output(call, agent, () => sayAgent(call, 'cli.admin.agent.registered', agent));
     },
@@ -144,6 +160,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AdminApiCommand>> = {
         ...(hash === undefined ? {} : { instructions_sha256: hash }),
         ...configBody(call.values),
         ...(await rootInstructions(call)),
+        ...runtimeImage(call),
       });
       return output(call, agent, () => sayAgent(call, 'cli.admin.agent.updated', agent));
     },
@@ -338,6 +355,10 @@ function text(agent: AgentView): Record<string, string> {
     max_autonomy: agent.max_autonomy,
     environments: agent.approved_environments.join(',') || '-',
     adapter: agent.adapter ?? 'openhands',
+    runtime_image: agent.runtime_image_ref
+      ? `${agent.runtime_image_ref}@${show(agent.runtime_image_digest ?? null)}`
+      : '-',
+    trust_tier: show(agent.trust_tier ?? null),
     recertified: show(agent.last_recertified_at),
     due: show(agent.recertification_due_on),
     overdue: agent.overdue ? t('cli.admin.agent.overdue_flag') : '',
