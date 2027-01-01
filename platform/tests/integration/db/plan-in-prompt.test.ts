@@ -155,6 +155,7 @@ describeDb('B09 PR 2: the runner reads the plan file for the prompt, on PostgreS
           id: agent.id,
           version: '1.0.0',
           instructionsSha256: 'c'.repeat(64),
+          rootInstructionsSha256: null,
           tools: ['file_editor', 'terminal'],
           adapter: 'openhands',
         },

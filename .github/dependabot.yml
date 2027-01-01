@@ -11,7 +11,9 @@ updates:
       # First, so it wins over npm-minor: these packages only install together, major versions
       # included (design/ADR-M35 §2.7).
       opentelemetry: { patterns: ['@opentelemetry/*'] }
-      npm-minor: { update-types: [minor, patch] }
+      # Not `age-encryption`: it encrypts the trial's key file and its exact version is a decision
+      # (design/ADR-M76 §2.1), so its update comes alone and does not hold back the others.
+      npm-minor: { update-types: [minor, patch], exclude-patterns: [age-encryption] }
   - package-ecosystem: cargo
     directory: /
     schedule: { interval: weekly }

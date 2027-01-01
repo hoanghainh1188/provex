@@ -223,6 +223,7 @@ describeDb('C05: the runner drives the agent, on PostgreSQL', () => {
         id: agent.id,
         version: '1.0.0',
         instructionsSha256: SHA('c'),
+        rootInstructionsSha256: null,
         tools: ['file_editor', 'terminal'],
         adapter: 'openhands',
       },

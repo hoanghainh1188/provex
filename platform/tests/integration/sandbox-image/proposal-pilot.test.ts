@@ -184,6 +184,7 @@ describe.skipIf(!enabled)(
             id: agent.id,
             version: '1.0.0',
             instructionsSha256: 'c'.repeat(64),
+            rootInstructionsSha256: null,
             tools: ['editor'],
             adapter: 'openhands',
           },
