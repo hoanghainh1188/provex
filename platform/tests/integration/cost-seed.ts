@@ -115,6 +115,7 @@ export async function issueRun(
         id: ids.agentId,
         version: '1.4.0',
         instructionsSha256: 'c'.repeat(64),
+        rootInstructionsSha256: null,
         tools: ['editor'],
         adapter: 'openhands',
       },

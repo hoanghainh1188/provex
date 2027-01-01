@@ -76,7 +76,7 @@ function agentOf(facts: EngineContractFacts): EngineRunContract['agent'] {
     runtime_image_digest: agent.runtimeImageDigest,
     model_ref: agent.modelRef,
     instructions_sha256: agent.instructionsSha256,
-    root_instructions_sha256: agent.rootInstructionsSha256 ?? null,
+    root_instructions_sha256: agent.rootInstructionsSha256,
     // The register has no skills yet.
     skills: [],
     tools: sortedGrants(facts.toolGrants).map(({ tool_key, tool_version, image_digest }) => ({

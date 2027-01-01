@@ -394,6 +394,7 @@ async function issueContract(
     id: proposal.agentId,
     version: proposal.agentVersion,
     instructionsSha256: proposal.instructionsSha256,
+    rootInstructionsSha256: proposal.rootInstructionsSha256,
     tools: checked.tools,
   };
   const { registry, signer } = deps;
@@ -411,7 +412,6 @@ async function issueContract(
       ...input,
       agent: {
         ...agent,
-        rootInstructionsSha256: proposal.rootInstructionsSha256,
         runtimeImageDigest: checked.runtimeImageDigest,
         modelRef: proposal.modelRef,
       },
