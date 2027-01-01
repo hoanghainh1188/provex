@@ -102,7 +102,7 @@ volumes:
   # `openbao/bootstrap.sh litellm-credentials` (runbook T11).
   litellm-approle:
   # LiteLLM configuration with keys, rendered by the sidecar. In memory only (tmpfs), gone when
-  # the containers stop. Owned by the sidecar's user (openbao, uid 100); LiteLLM runs as root.
+  # the containers stop. Owned by the sidecar's user (openbao, uid 100); LiteLLM runs as the same user (#149).
   litellm-config:
     driver: local
     driver_opts:

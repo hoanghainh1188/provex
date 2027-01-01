@@ -23,10 +23,18 @@ const TIMEOUT_MS = 8 * 60 * 1000;
 const PREVIOUS_IMAGE =
   'ghcr.io/berriai/litellm:v1.106.6@sha256:37e2dafb088a7723beb998590682957386dfc83ffea1848486f8e0e5cfac0b06';
 const CONFIG = path.join(root, 'platform/tests/integration/litellm/upgrade.config.yaml');
+const START = path.join(root, 'platform/deploy/litellm/start.sh');
 const MODEL = 'mock-model';
 const TENANT = 'upgrade';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+interface Team {
+  readonly spend: number;
+  readonly max_budget: number;
+  readonly budget_duration: string;
+  readonly budget_reset_at: string;
+}
 
 /** The image of a service in docker-compose.yml. */
 function imageOf(service: string): string {
@@ -52,6 +60,9 @@ describe.skipIf(!enabled)('LiteLLM upgrade on an existing database (live)', () =
   let runKey: VirtualKey;
   let usedUpKey: VirtualKey;
   let recordsBefore: readonly SpendRecord[] = [];
+  let tenant: { readonly tenantGroupId: string };
+  let teamBefore: Team;
+  let migrationsBefore = 0;
 
   function docker(...args: string[]): string {
     const r = spawnSync('docker', args, {
@@ -71,15 +82,16 @@ describe.skipIf(!enabled)('LiteLLM upgrade on an existing database (live)', () =
     throw new Error(`timed out: ${what}`);
   }
 
-  /** Replaces LiteLLM by `image`, on the same database. */
-  async function start(image: string): Promise<void> {
+  /** Replaces LiteLLM by `image`, on the same database, started by start.sh as in Compose. */
+  async function start(image: string, user?: string): Promise<void> {
     spawnSync('docker', ['rm', '-f', litellm]);
     docker(
       ...['run', '-d', '--name', litellm, '--network', name, '-p', '127.0.0.1::4000'],
-      ...['-v', `${CONFIG}:/app/config.yaml:ro`],
+      ...['-v', `${CONFIG}:/app/config.yaml:ro`, '-v', `${START}:/sdlc/start.sh:ro`],
+      ...['--entrypoint', 'sh', ...(user ? ['--user', user] : [])],
       ...['-e', `DATABASE_URL=postgresql://litellm:it@${postgres}:5432/litellm`],
       ...['-e', 'LITELLM_MASTER_KEY', '-e', 'LITELLM_SALT_KEY'],
-      ...[image, '--config', '/app/config.yaml', '--port', '4000', '--telemetry', 'False'],
+      ...[image, '/sdlc/start.sh', '--port', '4000', '--telemetry', 'False'],
     );
     baseUrl = `http://${docker('port', litellm, '4000/tcp').split('\n')[0]!}`;
     gateway = new LiteLLMGateway({ baseUrl, masterKey: new Redacted(masterKey) });
@@ -112,7 +124,7 @@ describe.skipIf(!enabled)('LiteLLM upgrade on an existing database (live)', () =
       agent: 'coder-openhands',
       data_class: 'internal',
     };
-    const { tenantGroupId } = await gateway.ensureTenantBudget({
+    tenant = await gateway.ensureTenantBudget({
       tenantSlug: TENANT,
       monthlyBudgetUsd: '100',
     });
@@ -122,7 +134,7 @@ describe.skipIf(!enabled)('LiteLLM upgrade on an existing database (live)', () =
       maxBudgetUsd,
       models: [MODEL],
       durationMinutes: 60,
-      tenantGroupId,
+      tenantGroupId: tenant.tenantGroupId,
     });
   }
 
@@ -131,6 +143,24 @@ describe.skipIf(!enabled)('LiteLLM upgrade on an existing database (live)', () =
     expect(page.unreadable).toBe(0);
     return page.records;
   };
+
+  /** The tenant's team: its budget, its period and what it has spent. */
+  async function team(): Promise<Team> {
+    const { tenantGroupId } = tenant;
+    const response = await fetch(`${baseUrl}/team/info?team_id=${tenantGroupId}`, {
+      headers: { authorization: `Bearer ${masterKey}` },
+    });
+    if (!response.ok) throw new Error(`/team/info: HTTP ${response.status}`);
+    const { team_info: info } = (await response.json()) as { team_info: Team };
+    const { spend, max_budget, budget_duration, budget_reset_at } = info;
+    return { spend, max_budget, budget_duration, budget_reset_at };
+  }
+
+  /** The number of migrations in LiteLLM's database that match `where`. */
+  function migrations(where: string): number {
+    const sql = `select count(*) from _prisma_migrations where ${where}`;
+    return Number(docker('exec', postgres, 'psql', '-U', 'litellm', '-At', '-c', sql));
+  }
 
   beforeAll(async () => {
     docker('network', 'create', name);
@@ -163,10 +193,17 @@ describe.skipIf(!enabled)('LiteLLM upgrade on an existing database (live)', () =
     await until('the spend is stored', async () => {
       recordsBefore = await spend();
       const spent = await Promise.all([runKey, usedUpKey].map((k) => gateway.getSpend(k.keyId)));
-      return recordsBefore.length === 2 && spent.every((s) => Number(s.spendUsd) > 0);
+      const stored = spent.every((s) => Number(s.spendUsd) > 0) && (await team()).spend > 0;
+      return recordsBefore.length === 2 && stored;
     });
 
-    await start(imageOf('litellm'));
+    teamBefore = await team();
+    migrationsBefore = migrations('finished_at is not null');
+
+    // As the user of docker-compose.yml: the migrations must not need more rights than it has.
+    const { user } = loadCompose().services.litellm!;
+    expect(user).toBeDefined();
+    await start(imageOf('litellm'), user);
   }, TIMEOUT_MS);
 
   afterAll(() => {
@@ -180,9 +217,14 @@ describe.skipIf(!enabled)('LiteLLM upgrade on an existing database (live)', () =
     expect(version(imageOf('litellm'))).not.toBe(version(PREVIOUS_IMAGE));
   });
 
-  it('applied every migration', () => {
-    const open = 'select count(*) from _prisma_migrations where finished_at is null';
-    expect(docker('exec', postgres, 'psql', '-U', 'litellm', '-At', '-c', open)).toBe('0');
+  it('applied its new migrations, and left none open', () => {
+    expect(migrations('finished_at is null')).toBe(0);
+    expect(migrations('finished_at is not null')).toBeGreaterThan(migrationsBefore);
+  });
+
+  it('keeps the budget of the tenant, its period and what it has spent', async () => {
+    expect(teamBefore.max_budget).toBe(100);
+    expect(await team()).toEqual(teamBefore);
   });
 
   it('keeps the spend records with their labels, for the cost sync', async () => {

@@ -9,6 +9,7 @@ export const root = repoRoot();
 export const deployDir = path.join(root, 'platform/deploy');
 
 export interface ComposeService {
+  user?: string;
   image?: string;
   profiles?: string[];
   restart?: string;
