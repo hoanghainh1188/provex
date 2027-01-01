@@ -4,8 +4,8 @@ import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { trace } from '@opentelemetry/api';
-import { InMemorySpanExporter, type ReadableSpan } from '@opentelemetry/sdk-trace-base';
+import { context, propagation, SpanKind, trace, type Attributes } from '@opentelemetry/api';
+import { InMemorySpanExporter, type ReadableSpan } from '@opentelemetry/sdk-trace';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -152,6 +152,82 @@ describe('with tracing on', () => {
     for (const span of spans) {
       expect(Object.keys(span.attributes).filter((k) => /header|query/.test(k))).toEqual([]);
     }
+  });
+
+  it('joins the spans of one request and passes the trace on in `traceparent` and `baggage`', async () => {
+    // Both break without an error when the context manager or the propagator is not registered.
+    const http = createRequire(path.join(process.cwd(), 'package.json'))(
+      'node:http',
+    ) as typeof import('node:http');
+    let traceparent: string | undefined;
+    let baggage: string | undefined;
+    const server = http.createServer((req, res) => {
+      traceparent = req.headers.traceparent as string | undefined;
+      baggage = req.headers.baggage as string | undefined;
+      void (async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        platformTracer().startActiveSpan('inside-request', (span) => span.end());
+        res.end('ok');
+      })();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const withBaggage = propagation.setBaggage(
+        context.active(),
+        propagation.createBaggage({ code: { value: 'b1' } }),
+      );
+      await context.with(
+        withBaggage,
+        () =>
+          new Promise<void>((resolve, reject) => {
+            http
+              .get({ host: '127.0.0.1', port, path: '/v1/intents' }, (response) => {
+                response.resume();
+                response.on('end', resolve);
+              })
+              .on('error', reject);
+          }),
+      );
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    await tracing.forceFlush();
+    const spans = exporter.getFinishedSpans();
+    const client = spans.find((s) => s.kind === SpanKind.CLIENT)?.spanContext();
+    const serverSpan = spans.find((s) => s.kind === SpanKind.SERVER);
+    const inside = spans.find((s) => s.name === 'inside-request');
+    expect(client).toBeDefined();
+    expect(traceparent).toBe(`00-${client?.traceId ?? ''}-${client?.spanId ?? ''}-01`);
+    expect(baggage).toBe('code=b1');
+    expect(serverSpan?.parentSpanContext?.spanId).toBe(client?.spanId);
+    expect(inside?.parentSpanContext?.spanId).toBe(serverSpan?.spanContext().spanId);
+    expect(inside?.spanContext().traceId).toBe(client?.traceId);
+  });
+
+  it('drops attribute values that are not simple, on the span and its links', async () => {
+    // An object would carry a header or a token past the rules, which look at names and texts.
+    const notSimple = {
+      object: { authorization: 'Bearer object-secret', url: 'https://h/p?token=object-secret' },
+      'url.full': { href: 'https://h/p?token=object-secret' },
+      mixed: ['a', 1, { cookie: 'object-secret' }],
+      nested: [['object-secret']],
+      bytes: new Uint8Array([1, 2]),
+      empty: null,
+    } as unknown as Attributes;
+    const simple = { text: 'a', count: 1, flag: true, texts: ['a', 'b'], counts: [1, 2] };
+    const link = { traceId: '1'.repeat(32), spanId: '2'.repeat(16), traceFlags: 1 };
+    const named = { 'http.request.header.cookie': ['object-secret'], 'url.query': 'object-secret' };
+    const span = platformTracer().startSpan('not-simple', {
+      attributes: { ...notSimple },
+      links: [{ context: link, attributes: { ...notSimple, ...named, ...simple } }],
+    });
+    span.setAttributes({ ...notSimple, ...simple });
+    span.end();
+    await tracing.forceFlush();
+    const [finished] = exporter.getFinishedSpans();
+    expect(finished?.attributes).toEqual(simple);
+    expect(finished?.links.map((l) => l.attributes)).toEqual([simple]);
   });
 
   it('removes header, query and SQL parameter attributes set by any code', async () => {

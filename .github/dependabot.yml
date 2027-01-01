@@ -7,7 +7,11 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
-    groups: { npm-minor: { update-types: [minor, patch] } }
+    groups:
+      # First, so it wins over npm-minor: these packages only install together, major versions
+      # included (design/ADR-M35 §2.7).
+      opentelemetry: { patterns: ['@opentelemetry/*'] }
+      npm-minor: { update-types: [minor, patch] }
   - package-ecosystem: cargo
     directory: /
     schedule: { interval: weekly }
