@@ -48,6 +48,8 @@ Agent có thêm hai trường, theo cách của tool register (ADR-M69):
   version mới. Trigger `agents_changes` ép điều này, như với model và instructions.
 - Version mới thì phải duyệt lại theo Ch.20. Agent chưa `active` thì G4 từ chối, nên không có run.
 - Audit event của agent có thêm digest, không có tên image.
+- Digest cũng nằm trong hash của đề xuất run mà G4 quyết. Đổi image rồi dùng lại nhãn version cũ thì
+  quyết định G4 trước đó không còn dùng được. Agent của adapter khác giữ nguyên hash như trước.
 
 ADR-M88 từng loại cách này vì image chứa toolchain của project. Lý do đó không đúng với engine: image của
 engine không có toolchain (ADR-C05 D1), và mọi project dùng chung một image.

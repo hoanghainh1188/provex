@@ -5,7 +5,7 @@
 //
 // The kind is part of the signed bytes, so a Run Contract of a real run can never be taken for an
 // evaluation contract or the other way round: each schema refuses the other's fields.
-import { isAgentAdapterCode, type AgentAdapterCode } from './agent.js';
+import { isSandboxAdapterCode, type SandboxAdapterCode } from './agent.js';
 import {
   budget,
   GIT_SHA,
@@ -55,7 +55,7 @@ export interface EvaluationRunContract {
   readonly attempt: number;
   readonly agent_version: string;
   /** The adapter of the run's configuration (X03): the runner drives the run with it. */
-  readonly agent_adapter: AgentAdapterCode;
+  readonly agent_adapter: SandboxAdapterCode;
   /** The one model of the configuration; it is also the only entry of `allowed_models`. */
   readonly model: string;
   /** Cost cap in USD, a decimal string: never above what is left of the evaluation's budget. */
@@ -100,7 +100,7 @@ const FIELDS: Readonly<Record<keyof EvaluationRunContract, Check>> = {
   run_index: positiveInt,
   attempt: positiveInt,
   agent_version: text(VERSION_LABEL),
-  agent_adapter: isAgentAdapterCode,
+  agent_adapter: isSandboxAdapterCode,
   model: text(MODEL),
   max_budget_usd: budget,
   max_iterations: positiveInt,

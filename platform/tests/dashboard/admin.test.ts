@@ -232,6 +232,7 @@ describe('U09 PR 3: the agent register, the AI record, evidence holds', () => {
     autonomy: 'L1',
     environments: ['sandbox'],
     adapter: '',
+    runtimeImage: '',
   };
 
   it('uses the same codes as the platform', () => {
@@ -292,6 +293,58 @@ describe('U09 PR 3: the agent register, the AI record, evidence holds', () => {
       agentChanges(before, { ...same, instructionsRef: 'AGENTS.md@v2', instructionsSha256: HASH }),
     ).toEqual({
       body: { version: '2', instructions_ref: 'AGENTS.md@v2', instructions_sha256: HASH },
+    });
+  });
+
+  it('#114: an engine agent needs its image by digest; no other agent sends one', () => {
+    const digest = `sha256:${HASH}`;
+    const engine = { ...form, adapter: 'provex-engine', runtimeImage: `provex/engine@${digest}` };
+    expect(checkAgent(engine)).toMatchObject({
+      body: {
+        adapter: 'provex-engine',
+        runtime_image_ref: 'provex/engine',
+        runtime_image_digest: digest,
+      },
+    });
+    for (const runtimeImage of ['', 'provex/engine', 'provex/engine:1.0', digest]) {
+      expect(checkAgent({ ...engine, runtimeImage })).toEqual({
+        error: 'dashboard.admin.error.runtime_image',
+      });
+    }
+    // The field is hidden for another adapter: what was typed in it is not sent.
+    const other = checkAgent({ ...engine, adapter: 'openhands' });
+    expect(other).not.toHaveProperty('body.runtime_image_ref');
+  });
+
+  it('#114: a new image alone is a new version', () => {
+    const digest = (c: string) => `sha256:${c.repeat(64)}`;
+    const before = {
+      model_ref: null,
+      instructions_ref: 'AGENTS.md@v1',
+      allowed_tools: ['git', 'tests'],
+      max_autonomy: 'L1',
+      approved_environments: ['sandbox'],
+      runtime_image_ref: 'provex/engine',
+      runtime_image_digest: digest('a'),
+    };
+    const same = {
+      ...form,
+      version: '2',
+      instructionsSha256: '',
+      runtimeImage: `provex/engine@${digest('a')}`,
+    };
+    expect(agentChanges(before, same)).toBeNull();
+    expect(agentChanges(before, { ...same, runtimeImage: `provex/engine@${digest('b')}` })).toEqual(
+      {
+        body: {
+          version: '2',
+          runtime_image_ref: 'provex/engine',
+          runtime_image_digest: digest('b'),
+        },
+      },
+    );
+    expect(agentChanges(before, { ...same, runtimeImage: 'provex/engine:2' })).toEqual({
+      error: 'dashboard.admin.error.runtime_image',
     });
   });
 

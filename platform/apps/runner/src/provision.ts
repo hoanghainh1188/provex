@@ -39,6 +39,7 @@ import {
   type RunContractVerifier,
   type SecretUnwrapper,
   type ToolGrant,
+  type SandboxAdapterCode,
 } from '@provex/platform-contracts';
 import {
   loadEffectiveConfig,
@@ -583,7 +584,7 @@ function startToolsOf(
 async function projectImage(
   scope: TenantScope,
   projectId: string,
-  adapter: AgentAdapterCode,
+  adapter: SandboxAdapterCode,
 ): Promise<string> {
   let sandbox: ProjectConfig['sandbox'];
   try {

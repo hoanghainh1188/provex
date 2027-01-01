@@ -256,6 +256,42 @@ describeDb('B13 AC7: the agent register through the API (handbook Ch.20)', () =>
     expect(await status('coder')).toBe('active');
   });
 
+  it('#114: registers the engine with its image; the trust tier is the platform’s', async () => {
+    const image = (c: string) => ({
+      runtime_image_ref: 'provex/engine',
+      runtime_image_digest: `sha256:${c.repeat(64)}`,
+    });
+    const engine = { adapter: 'provex-engine', ...image('e') };
+    for (const body of [
+      { ...engine, trust_tier: 'first_party' },
+      { adapter: 'provex-engine', runtime_image_ref: 'provex/engine' },
+      { adapter: 'provex-engine' },
+      image('e'),
+    ]) {
+      expect((await register('engine', body)).statusCode, JSON.stringify(body)).toBe(400);
+    }
+    expect(ok(await register('engine', engine), 201)).toMatchObject({
+      ...engine,
+      trust_tier: 'first_party',
+    });
+    ok(await approve('engine', owner, 'owner'));
+    ok(await approve('engine', pb, 'person_b'));
+    expect(await status('engine')).toBe('active');
+
+    // A new image: a new version, which two people approve again.
+    const change = { version: '1.1.0', ...image('f') };
+    expect((await inject('PATCH', '/v1/admin/agents/engine', admin, change)).statusCode).toBe(409);
+    ok(await inject('POST', '/v1/admin/agents/engine/suspend', pb, { reason_code: 'replaced' }));
+    const tier = { ...change, trust_tier: 'first_party' };
+    expect((await inject('PATCH', '/v1/admin/agents/engine', admin, tier)).statusCode).toBe(400);
+    ok(await inject('PATCH', '/v1/admin/agents/engine', admin, change));
+    expect(ok(await approve('engine', owner, 'owner'))).toMatchObject({ missing: ['person_b'] });
+    expect(await status('engine')).toBe('suspended');
+
+    const openhands = await inject('GET', '/v1/admin/agents/coder', admin);
+    expect(ok(openhands)).toMatchObject({ runtime_image_ref: null, trust_tier: null });
+  });
+
   it('a quarantined agent is never activated directly', async () => {
     ok(await inject('POST', '/v1/admin/agents/coder/quarantine', gov, { reason_code: 'security' }));
     refused(
@@ -311,7 +347,13 @@ describeDb('B13 AC7: the agent register through the API (handbook Ch.20)', () =>
 
   it('anyone of the tenant reads the register with the open rounds; another tenant does not', async () => {
     const listed = ok(await inject('GET', '/v1/admin/agents', outsider)).items;
-    expect(listed.map((agent) => agent.key).sort()).toEqual(['bare', 'coder', 'helper', 'reader']);
+    expect(listed.map((agent) => agent.key).sort()).toEqual([
+      'bare',
+      'coder',
+      'engine',
+      'helper',
+      'reader',
+    ]);
     const shown = ok(await inject('GET', '/v1/admin/agents/reader', outsider));
     expect(shown.rounds).toMatchObject([
       { purpose: 'activate', required: ['person_a', 'owner'], missing: ['owner'] },

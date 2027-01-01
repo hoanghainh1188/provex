@@ -39,6 +39,7 @@ import { createHash } from 'node:crypto';
 import { canonicalJson, MVP_MAX_AUTONOMY } from '@provex/config';
 import {
   AUTONOMY_LEVELS,
+  ENGINE_ADAPTER,
   isRegisterToolCode,
   type AutonomyLevel,
   type OversightResolution,
@@ -338,6 +339,8 @@ export async function evaluateG4(
     agentVersion: agent.agent.version,
     instructionsSha256: agent.agent.instructionsSha256,
     rootInstructionsSha256: agent.agent.rootInstructionsSha256 ?? null,
+    runtimeImageDigest:
+      agent.agent.adapter === ENGINE_ADAPTER ? agent.agent.runtimeImageDigest : null,
     repoPath: facts.repoPath,
     modelRef: agent.agent.modelRef,
     // effectiveAutonomy is at most L2 and not L0 here.

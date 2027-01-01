@@ -32,6 +32,7 @@ import {
 
 import type { PlatformDatabase } from '../db/platform-database.js';
 import type { TenantId } from '../db/tenant-id.js';
+import { parseStoredContract } from '../run-contract/stored.js';
 import { CostError } from './errors.js';
 import { silentCostLogger, type CostLogger } from './logger.js';
 import { fromMicros, startOfUtcMonth, toMicros } from './money.js';
@@ -127,9 +128,8 @@ export class CostController {
     if (!STARTABLE.includes(run.status)) {
       throw new CostError('run_not_startable', `run status ${run.status} does not take a new key`);
     }
-    const checked = validateRunContract(stored.contract_json);
-    if (!checked.ok) throw new CostError('run_not_found', 'the stored Run Contract is not valid');
-    const contract: RunContract = checked.contract;
+    const contract = parseStoredContract(stored.contract_json);
+    if (!contract) throw new CostError('run_not_found', 'the stored Run Contract is not valid');
     if (contract.allowed_models.length === 0) {
       throw new CostError('no_models', 'the Run Contract allows no model');
     }

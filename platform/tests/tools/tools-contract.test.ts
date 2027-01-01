@@ -63,7 +63,12 @@ describe('register tool codes (ADR-M69 §2.1)', () => {
   });
 
   it('X04 PR 2: OpenHands gives a run http tools through the gateway; OpenCode none yet', () => {
-    expect(ADAPTER_TOOL_TRANSPORTS).toEqual({ openhands: ['http'], opencode: [] });
+    // ADR-C07 D1: none for the engine yet either.
+    expect(ADAPTER_TOOL_TRANSPORTS).toEqual({
+      openhands: ['http'],
+      opencode: [],
+      'provex-engine': [],
+    });
   });
 });
 
@@ -163,6 +168,7 @@ describe('the G4 proposal hash (FR-17)', () => {
     dataClass: 'internal' as const,
     repoPath: '',
     rootInstructionsSha256: null,
+    runtimeImageDigest: null,
   };
 
   // The hash of a proposal as it was before X04 added `toolGrants` (version 1 of the input).
@@ -198,6 +204,13 @@ describe('the G4 proposal hash (FR-17)', () => {
 
   it('changes with the tool grants', () => {
     expect(runProposalSha256({ ...proposal, toolGrants: [GRANT] })).not.toBe(before);
+  });
+
+  it('#114: changes with the engine image', () => {
+    const digest = (c: string) => `sha256:${c.repeat(64)}`;
+    const engine = runProposalSha256({ ...proposal, runtimeImageDigest: digest('e') });
+    expect(engine).not.toBe(before);
+    expect(runProposalSha256({ ...proposal, runtimeImageDigest: digest('f') })).not.toBe(engine);
   });
 
   it('O06: changes with a folder or a second pinned file, never without them', () => {

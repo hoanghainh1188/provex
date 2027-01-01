@@ -46,6 +46,36 @@ test('U09: register an agent; its instruction file is pinned by a hash made in t
   expect(sent).not.toContain('# Agent instructions');
 });
 
+test('#114: register the engine with its image by digest; the page shows its trust tier', async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.goto(`${LOCAL}/dashboard/#/admin/agents`);
+  await page.getByRole('button', { name: 'Register an agent' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('The same file, to pin its content').setInputFiles({
+    name: 'AGENTS.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# Agent instructions\n'),
+  });
+  await expect(dialog.getByText(/^SHA-256: [0-9a-f]{64}$/)).toBeVisible();
+  // Only an engine agent has the field.
+  await expect(dialog.getByLabel('Engine image')).toHaveCount(0);
+  await dialog.getByLabel('Adapter').selectOption('provex-engine');
+  await confirm(page, {
+    'Agent key': 'engine',
+    Version: '1',
+    'Instruction file': 'AGENTS.md@v1',
+    'Engine image': 'provex/engine:1.0',
+  });
+  await expect(dialog.getByText('Enter the engine image as name@sha256:digest')).toBeVisible();
+  const digest = `sha256:${'e'.repeat(64)}`;
+  await confirm(page, { 'Engine image': `provex/engine@${digest}` });
+  await expect(page.getByRole('heading', { name: 'engine', exact: true })).toBeVisible();
+  await expect(page.getByText(digest)).toBeVisible();
+  await expect(page.getByText('first_party')).toBeVisible();
+});
+
 test('U09: approve an activation; the same person twice is refused in the register’s words', async ({
   page,
 }) => {

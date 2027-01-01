@@ -2,6 +2,7 @@
 // only, like the register itself (ADR-M31 §2.1).
 import {
   recertificationStatus,
+  trustTierOf,
   type Agent,
   type AgentApproval,
   type AgentEvaluationVerdict,
@@ -25,6 +26,10 @@ export function presentAgent(agent: Agent, months: number, now: Date): Record<st
     adapter: agent.adapter,
     root_instructions_ref: agent.root_instructions_ref,
     root_instructions_sha256: agent.root_instructions_sha256,
+    runtime_image_ref: agent.runtime_image_ref,
+    runtime_image_digest: agent.runtime_image_digest,
+    // Derived by the platform, never an input (ADR-C07 D3).
+    trust_tier: trustTierOf(agent.adapter),
     last_recertified_at: agent.last_recertified_at,
     recertification_due_on: recert.dueOn,
     // Only an agent that may run needs a current certification.

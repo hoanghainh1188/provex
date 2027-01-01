@@ -154,6 +154,9 @@ const UPDATABLE: Record<string, readonly string[]> = {
     // O06 (migration 0049): the second pinned file, configuration too.
     'root_instructions_ref',
     'root_instructions_sha256',
+    // #114 (migration 0068): the engine image, configuration too.
+    'runtime_image_ref',
+    'runtime_image_digest',
   ],
   // B07: the status comments; only the delivery moves (trigger: final once posted or abandoned).
   intent_notices: ['attempts', 'posted_at', 'abandoned_at'],

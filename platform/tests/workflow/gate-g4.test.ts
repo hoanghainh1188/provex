@@ -32,6 +32,7 @@ const PROPOSAL: RunProposal = {
   dataClass: 'internal',
   repoPath: '',
   rootInstructionsSha256: null,
+  runtimeImageDigest: null,
 };
 
 function policy(yaml = '') {

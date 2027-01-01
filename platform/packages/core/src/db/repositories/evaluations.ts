@@ -9,9 +9,9 @@
 // - The budget is checked against the cost records of its runs (ADR-M81 §2.4): `spentUsd`.
 import {
   DATA_CLASSES,
-  isAgentAdapterCode,
+  isSandboxAdapterCode,
   PROVIDER_TYPES,
-  type AgentAdapterCode,
+  type SandboxAdapterCode,
   type DataClass,
   type ProviderType,
 } from '@provex/platform-contracts';
@@ -69,7 +69,7 @@ export interface EvaluationConfigurationInput {
    */
   readonly toolsSha256?: string;
   /** X03 (QUESTIONS #526): the adapter of the agent. Default `openhands` (operator evaluations). */
-  readonly adapter?: AgentAdapterCode;
+  readonly adapter?: SandboxAdapterCode;
   /** L05: a prompt variant (path, commit, SHA-256 read at start); null: the repository's own. */
   readonly instructions?: {
     readonly path: string;
@@ -179,7 +179,7 @@ export function checkNewEvaluation(input: NewEvaluation): void {
   for (const c of input.configurations) {
     if (!MODEL.test(c.model)) invalid('model');
     if (!(PROVIDER_TYPES as readonly string[]).includes(c.providerType)) invalid('providerType');
-    if (c.adapter !== undefined && !isAgentAdapterCode(c.adapter)) invalid('adapter');
+    if (c.adapter !== undefined && !isSandboxAdapterCode(c.adapter)) invalid('adapter');
     if (!VERSION.test(c.agentVersion)) invalid('agentVersion');
     if (!Number.isSafeInteger(c.maxIterations) || c.maxIterations < 1 || c.maxIterations > 200) {
       invalid('maxIterations');

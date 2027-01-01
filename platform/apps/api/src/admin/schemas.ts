@@ -1,6 +1,11 @@
 // Request schemas of the admin endpoints (task B13, ADR-M37 §2.6). Shapes only; the core admin
 // services check the values again, so the operator commands follow the same rules.
-import { AGENT_KEY_PATTERN, PROJECT_ROLES, TOOL_KEY_PATTERN } from '@provex/platform-contracts';
+import {
+  AGENT_KEY_PATTERN,
+  IMAGE_DIGEST_PATTERN,
+  PROJECT_ROLES,
+  TOOL_KEY_PATTERN,
+} from '@provex/platform-contracts';
 import {
   API_TOKEN_MAX_LIFETIME_DAYS,
   API_TOKEN_NAME_PATTERN,
@@ -89,6 +94,7 @@ const tools = z.array(z.string().max(64)).max(32);
 const environments = z.array(z.enum(['sandbox', 'staging', 'production'])).max(3);
 const autonomy = z.enum(['L0', 'L1', 'L2']);
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+const imageDigest = z.string().regex(IMAGE_DIGEST_PATTERN);
 
 export const registerAgentSchema = z
   .strictObject({
@@ -106,8 +112,12 @@ export const registerAgentSchema = z
     // O06 (ADR-M31 §2.5 0.6): the repository root's file, pinned too; both or neither.
     root_instructions_ref: z.string().max(300).optional(),
     root_instructions_sha256: sha256.optional(),
+    // #114 (ADR-C07 D2): the engine image; both or neither. The register checks the adapter.
+    runtime_image_ref: z.string().max(255).optional(),
+    runtime_image_digest: imageDigest.optional(),
   })
-  .refine(bothOrNeither, { path: ['root_instructions_sha256'] });
+  .refine(bothOrNeither, { path: ['root_instructions_sha256'] })
+  .refine(imageWithDigest, { path: ['runtime_image_digest'] });
 
 /**
  * The second pinned file: a ref with its hash, or neither. In an update, a `null` ref removes it
@@ -122,6 +132,16 @@ function bothOrNeither(input: {
   return typeof ref === 'string' ? hash !== undefined : hash === undefined;
 }
 
+/** The engine image: a name with its digest, or neither; in an update, a `null` name removes it. */
+function imageWithDigest(input: {
+  runtime_image_ref?: string | null | undefined;
+  runtime_image_digest?: string | undefined;
+}): boolean {
+  return (
+    (typeof input.runtime_image_ref === 'string') === (input.runtime_image_digest !== undefined)
+  );
+}
+
 export const updateAgentSchema = z
   .strictObject({
     version: z.string().max(64),
@@ -134,8 +154,11 @@ export const updateAgentSchema = z
     adapter: z.string().max(32).optional(),
     root_instructions_ref: z.string().max(300).nullable().optional(),
     root_instructions_sha256: sha256.optional(),
+    runtime_image_ref: z.string().max(255).nullable().optional(),
+    runtime_image_digest: imageDigest.optional(),
   })
-  .refine(bothOrNeither, { path: ['root_instructions_sha256'] });
+  .refine(bothOrNeither, { path: ['root_instructions_sha256'] })
+  .refine(imageWithDigest, { path: ['runtime_image_digest'] });
 
 // The tool register (X04, ADR-M69 §2.2). The core rules (`tools/rules.ts`) check the formats again.
 export const toolKeySchema = z.string().regex(TOOL_KEY_PATTERN);

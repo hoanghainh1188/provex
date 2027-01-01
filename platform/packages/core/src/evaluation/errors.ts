@@ -46,6 +46,8 @@ export const EVALUATION_ERROR_CODES = [
   'agent_not_active',
   /** The agent has no model in the register. */
   'agent_no_model',
+  /** Evaluations run agents in the project's sandbox image only, not the engine (ADR-C07 D6). */
+  'adapter_not_supported',
   /** A prompt variant's file is not on the project's default branch. */
   'prompt_not_found',
   /** The Git host could not be read: try again later. */

@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto';
 
 import { canonicalJson } from '@provex/config';
 import { parseContract, ParseError } from '@provex/contracts';
-import type { DataClass, ProjectConfig } from '@provex/platform-contracts';
+import { ENGINE_ADAPTER, type DataClass, type ProjectConfig } from '@provex/platform-contracts';
 
+import { trustTierOf } from '../agents/trust-tier.js';
 import { runContractBytes, type EngineRunContract } from './canonical.js';
 import { RunContractError } from './errors.js';
 import { resolveGovernance, type GovernanceFacts } from './governance.js';
@@ -87,9 +88,8 @@ function agentOf(facts: EngineContractFacts): EngineRunContract['agent'] {
   return {
     agent_id: agent.id,
     agent_version: agent.version,
-    adapter: 'provex-engine',
-    // Set by the platform, never by the agent. #114 takes it from the register.
-    trust_tier: 'first_party',
+    adapter: ENGINE_ADAPTER,
+    trust_tier: trustTierOf(ENGINE_ADAPTER),
     fingerprint: createHash('sha256').update(canonicalJson(components), 'utf8').digest('hex'),
     fingerprint_components: components,
   };

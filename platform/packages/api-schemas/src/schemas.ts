@@ -712,6 +712,10 @@ export const agentSchema = z.object({
   /** O06: the repository root's file, pinned too; absent from an older server. */
   root_instructions_ref: z.string().max(300).nullable().optional(),
   root_instructions_sha256: code.nullable().optional(),
+  /** #114 (ADR-C07): the engine image and the trust tier; absent from an older server. */
+  runtime_image_ref: z.string().max(255).nullable().optional(),
+  runtime_image_digest: z.string().max(71).nullable().optional(),
+  trust_tier: code.nullable().optional(),
   last_recertified_at: z.string().max(10).nullable(),
   recertification_due_on: z.string().max(10).nullable(),
   overdue: z.boolean(),

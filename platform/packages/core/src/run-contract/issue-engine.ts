@@ -1,8 +1,6 @@
 // Issuing a Run Contract v6 for the ProvEx Engine (worker side, ADR-C06 D1): the same checks,
-// signature and storage as the older schemas (`issue.ts`), another contract.
-//
-// `prepareRun` does not call this yet: no agent of the register has the adapter `provex-engine`
-// before #114, which also brings the pinned image whose digest is part of the fingerprint.
+// signature and storage as the older schemas (`issue.ts`), another contract. `prepareRun` calls it
+// for an agent whose adapter is `provex-engine` (ADR-C07 D4).
 import { randomUUID } from 'node:crypto';
 
 import type { TenantScope } from '../db/tenant-scope.js';
@@ -19,7 +17,7 @@ import {
 } from './issue.js';
 
 export interface EngineRunContractAgent extends Omit<RunContractAgent, 'adapter'> {
-  /** `sha256:…` of the engine image that will run: a part of the fingerprint. */
+  /** `sha256:…` of the engine image the register pins: a part of the fingerprint. */
   readonly runtimeImageDigest: string;
   /** The agent's pinned gateway model; one of `allowedModels` (I9). */
   readonly modelRef: string;

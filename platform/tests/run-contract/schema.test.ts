@@ -68,6 +68,8 @@ describe('Run Contract schema (AC1)', () => {
     ['schema_version', 1],
     ['schema_version', 6],
     ['agent_adapter', 'aider'],
+    // ADR-C07 D1: the engine takes schema 6 only.
+    ['agent_adapter', 'provex-engine'],
     ['agent_adapter', undefined],
     ['run_id', 'RUN-1'],
     ['run_id', '11111111-1111-4111-8111-11111111111A'],

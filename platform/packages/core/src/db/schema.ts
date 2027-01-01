@@ -40,6 +40,7 @@ import type {
   ToolPermission,
   ToolStatus,
   ToolTransport,
+  SandboxAdapterCode,
 } from '@provex/platform-contracts';
 import type { ColumnType, Generated, Insertable, Selectable } from 'kysely';
 
@@ -735,7 +736,7 @@ export interface EvaluationConfigurationsTable {
   allowed_tools: ColumnType<string[] | null, string[] | null | undefined, never>;
   tools_sha256: ColumnType<string | null, string | null | undefined, never>;
   /** X03 (migration 0037): the adapter of the configuration's agent; `openhands` before. */
-  adapter: ColumnType<AgentAdapterCode, AgentAdapterCode | undefined, never>;
+  adapter: ColumnType<SandboxAdapterCode, SandboxAdapterCode | undefined, never>;
 }
 
 export type EvaluationConfigurationSource = 'agent' | 'model';
@@ -818,7 +819,7 @@ export interface EvaluationRunsTable {
   /** L07 (migration 0035): the base commit of the run's task (`project` task sets only). */
   base_sha: ColumnType<string | null, string | null | undefined, never>;
   /** X03 (migration 0037): the adapter of the run's configuration; `openhands` before. */
-  adapter: ColumnType<AgentAdapterCode, AgentAdapterCode | undefined, never>;
+  adapter: ColumnType<SandboxAdapterCode, SandboxAdapterCode | undefined, never>;
 }
 
 /**
@@ -1052,6 +1053,9 @@ export interface AgentsTable {
   created_at: CreatedAt;
   /** X03 (migration 0037): the adapter that drives the agent; part of its configuration. */
   adapter: Mutable<AgentAdapterCode>;
+  /** #114 (migration 0068, ADR-C07 D2): the engine image; set for `provex-engine` only. */
+  runtime_image_ref: MutableNullable<string>;
+  runtime_image_digest: MutableNullable<string>;
 }
 
 /**
@@ -1700,6 +1704,8 @@ export const TABLE_COLUMNS = {
     'adapter',
     'root_instructions_ref',
     'root_instructions_sha256',
+    'runtime_image_ref',
+    'runtime_image_digest',
   ]),
   intent_notices: columns<IntentNoticesTable>()([
     'id',

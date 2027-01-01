@@ -6,7 +6,9 @@
 // 1. read the G4 facts again (base commit, instructions file, allowed models) and, under the
 //    intent lock, run the G4 checks again: the proposal must still be ready and still be the one
 //    G4 passed or Person A approved (FR-17: an approval is re-checked just before the action);
-// 2. issue and sign the Run Contract (`issueRunContract`, ADR-M22) from that proposal;
+// 2. issue and sign the Run Contract from that proposal: schema 6 for the ProvEx Engine
+//    (`issueEngineRunContract`, ADR-C07 D4), an older schema for every other agent
+//    (`issueRunContract`, ADR-M22);
 // 3. an overdue recertification is a warning, not a block (FR-36): the audit event
 //    `agent.recertification_overdue` with the run and one notice that mentions the agent's owner
 //    (ADR-M31 §2.7);
@@ -34,9 +36,9 @@
 // If anything fails after the contract, the key is revoked and the run is cancelled
 // (`prepare_failed`), so no run waits in `queued` with a live key.
 import {
+  ENGINE_ADAPTER,
   GitHostError,
   KnowledgeError,
-  type AgentAdapterCode,
   type KnowledgeErrorCode,
   type GitHostAdapter,
   type MemoryMode,
@@ -48,10 +50,13 @@ import {
 } from '@provex/platform-contracts';
 
 import { CostError } from '../cost/errors.js';
+import type { AgentRuntime } from '../agents/check.js';
 import type { CostController } from '../cost/controller.js';
+import type { Run } from '../db/schema.js';
 import type { TenantScope } from '../db/tenant-scope.js';
 import type { Registry } from '../registry/registry.js';
-import { issueRunContract } from '../run-contract/issue.js';
+import { issueEngineRunContract } from '../run-contract/issue-engine.js';
+import { issueRunContract, type IssueRunContract } from '../run-contract/issue.js';
 import { buildCodeIndex, type CodeIndexDeps } from '../knowledge/code-indexer.js';
 import { buildProjectIndex, type KnowledgeDeps } from '../knowledge/indexer.js';
 import { memoryForRun } from '../memory/run.js';
@@ -170,11 +175,10 @@ interface Checked {
   readonly inputSha256: string;
   readonly proposal: RunProposal;
   readonly triggeredBy: string | null;
-  readonly agent: {
+  readonly agent: AgentRuntime & {
     readonly id: string;
     readonly key: string;
     readonly tools: readonly string[];
-    readonly adapter: AgentAdapterCode;
   };
   readonly ownerWarning: boolean;
   /** X04: register tools whose recertification is overdue (a warning, not a refusal). */
@@ -224,33 +228,22 @@ export async function prepareRun(
     checked.memoryMode,
   );
 
-  const issued = await issueRunContract(
-    scope,
-    {
-      intentId,
-      planId: proposal.planId,
-      baseSha: proposal.baseSha,
-      agent: {
-        id: proposal.agentId,
-        version: proposal.agentVersion,
-        instructionsSha256: proposal.instructionsSha256,
-        tools: checked.agent.tools,
-        adapter: checked.agent.adapter,
-      },
-      // B09: the proposal's tools are already the agent's tools that the plan lists.
-      planTools: proposal.allowedTools,
-      toolGrants: proposal.toolGrants,
-      autonomyLevel: proposal.autonomyLevel,
-      maxBudgetUsd: proposal.maxBudgetUsd,
-      maxIterations: proposal.maxIterations,
-      maxDurationMin: proposal.maxDurationMin,
-      allowedModels: proposal.allowedModels,
-      egressAllowlist: deps.egressAllowlist,
-      triggeredBy: checked.triggeredBy,
-      ...(memory === undefined ? {} : { memory }),
-    },
-    { signer: deps.signer, now: () => deps.registry.now() },
-  );
+  const issued = await issueContract(scope, deps, checked, {
+    intentId,
+    planId: proposal.planId,
+    baseSha: proposal.baseSha,
+    // B09: the proposal's tools are already the agent's tools that the plan lists.
+    planTools: proposal.allowedTools,
+    toolGrants: proposal.toolGrants,
+    autonomyLevel: proposal.autonomyLevel,
+    maxBudgetUsd: proposal.maxBudgetUsd,
+    maxIterations: proposal.maxIterations,
+    maxDurationMin: proposal.maxDurationMin,
+    allowedModels: proposal.allowedModels,
+    egressAllowlist: deps.egressAllowlist,
+    triggeredBy: checked.triggeredBy,
+    ...(memory === undefined ? {} : { memory }),
+  });
   const runId = issued.run.id;
   // The contract was signed outside the lock. Before any secret is issued, check again under the
   // lock that this proposal is still the decided one (code review of session 1): a block, a freeze
@@ -388,6 +381,43 @@ export async function prepareRun(
     await cancel(scope, deps.registry, runId, 'prepare_failed');
     throw error;
   }
+}
+
+/** The contract the agent's adapter takes: schema 6 for the engine, an older one for the others. */
+async function issueContract(
+  scope: TenantScope,
+  deps: PrepareRunDeps,
+  { proposal, agent: checked }: Checked,
+  input: Omit<IssueRunContract, 'agent'>,
+): Promise<{ readonly run: Run }> {
+  const agent = {
+    id: proposal.agentId,
+    version: proposal.agentVersion,
+    instructionsSha256: proposal.instructionsSha256,
+    tools: checked.tools,
+  };
+  const { registry, signer } = deps;
+  const now = () => registry.now();
+  if (checked.adapter !== ENGINE_ADAPTER) {
+    return issueRunContract(
+      scope,
+      { ...input, agent: { ...agent, adapter: checked.adapter } },
+      { signer, now },
+    );
+  }
+  return issueEngineRunContract(
+    scope,
+    {
+      ...input,
+      agent: {
+        ...agent,
+        rootInstructionsSha256: proposal.rootInstructionsSha256,
+        runtimeImageDigest: checked.runtimeImageDigest,
+        modelRef: proposal.modelRef,
+      },
+    },
+    { signer, now, registry },
+  );
 }
 
 function isAtG4(intent: { readonly status: string; readonly current_gate: string | null }) {

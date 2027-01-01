@@ -102,7 +102,55 @@ describe('adlc admin agent', () => {
     expect(h.requests[1]?.body).toEqual({ version: '1.1.0', root_instructions_ref: null });
   });
 
+  it('#114: pins the engine image, shows it with the trust tier, and removes it with none', async () => {
+    const digest = `sha256:${'e'.repeat(64)}`;
+    const engine = agentBody({
+      adapter: 'provex-engine',
+      runtime_image_ref: 'registry.example.com:5000/provex/engine',
+      runtime_image_digest: digest,
+    });
+    const h = await harness({
+      routes: {
+        'POST /v1/admin/agents': { status: 201, body: engine },
+        'PATCH /v1/admin/agents/coder': { status: 200, body: agentBody() },
+        'GET /v1/admin/agents/coder': { status: 200, body: { ...engine, rounds: [] } },
+      },
+    });
+    expect(
+      await h.run([
+        ...REGISTER,
+        '--instructions-sha256',
+        'c'.repeat(64),
+        '--adapter',
+        'provex-engine',
+        '--runtime-image',
+        `registry.example.com:5000/provex/engine@${digest}`,
+      ]),
+    ).toBe(EXIT.ok);
+    expect(h.requests[0]?.body).toMatchObject({
+      adapter: 'provex-engine',
+      runtime_image_ref: 'registry.example.com:5000/provex/engine',
+      runtime_image_digest: digest,
+    });
+    const update = ['admin', 'agent', 'update', '--key', 'coder', '--version', '1.1.0'];
+    expect(await h.run([...update, '--adapter', 'openhands', '--runtime-image', 'none'])).toBe(
+      EXIT.ok,
+    );
+    expect(h.requests[1]?.body).toEqual({
+      version: '1.1.0',
+      adapter: 'openhands',
+      runtime_image_ref: null,
+    });
+    expect(await h.run(['admin', 'agent', 'show', '--key', 'coder'])).toBe(EXIT.ok);
+    const shown = h.out.join('\n');
+    expect(shown).toContain(`registry.example.com:5000/provex/engine@${digest}`);
+    expect(shown).toContain('first_party');
+  });
+
   it.each([
+    [[...REGISTER, '--instructions-sha256', 'a'.repeat(64), '--runtime-image', 'provex/engine']],
+    [[...REGISTER, '--instructions-sha256', 'a'.repeat(64), '--runtime-image', 'provex/engine:1']],
+    [[...REGISTER, '--instructions-sha256', 'a'.repeat(64), '--trust-tier', 'first_party']],
     [[...REGISTER, '--instructions-sha256', 'a'.repeat(64), '--root-instructions', 'AGENTS.md@v2']],
     [[...REGISTER, '--instructions-sha256', 'a'.repeat(64), '--root-instructions-file', 'x']],
     [

@@ -7,7 +7,7 @@
 // bytes are the same after a round trip through PostgreSQL jsonb. Lists that act as sets
 // (`allowed_tools`, `allowed_models`, `egress_allowlist`) must be sorted and unique, so the same
 // set always gives the same bytes.
-import { isAgentAdapterCode, type AgentAdapterCode } from './agent.js';
+import { isSandboxAdapterCode, type SandboxAdapterCode } from './agent.js';
 import {
   BACKING_SERVICE_PATTERN,
   IMAGE_DIGEST_PATTERN,
@@ -106,7 +106,7 @@ export interface RunContract {
   readonly agent_id: string;
   readonly agent_version: string;
   /** The agent's adapter in the register (X03): the runner drives the run with it. */
-  readonly agent_adapter: AgentAdapterCode;
+  readonly agent_adapter: SandboxAdapterCode;
   readonly instructions_sha256: string;
   /**
    * Tools the agent may use in this run: the agent's registered tools that the plan task also
@@ -259,7 +259,7 @@ const FIELDS: Readonly<Record<keyof RunContract, Check>> = {
   planned_files: plannedFiles,
   agent_id: text(UUID),
   agent_version: text(VERSION_LABEL),
-  agent_adapter: isAgentAdapterCode,
+  agent_adapter: isSandboxAdapterCode,
   instructions_sha256: text(SHA256),
   allowed_tools: sortedSet(TOOL, 0),
   tool_grants: toolGrants,

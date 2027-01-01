@@ -54,6 +54,8 @@ export const ADAPTER_TOOL_TRANSPORTS: Readonly<Record<AgentAdapterCode, readonly
   {
     openhands: ['http'],
     opencode: [],
+    // ADR-C07 D1: none yet.
+    'provex-engine': [],
   };
 
 /**

@@ -17,11 +17,13 @@ import { createHash } from 'node:crypto';
 import { canonicalJson } from '@provex/config';
 import {
   GitHostError,
+  isSandboxAdapterCode,
   type AgentStatus,
   type DataClass,
   type GitHostAdapter,
   type ModelRef,
   type ProviderType,
+  type SandboxAdapterCode,
 } from '@provex/platform-contracts';
 
 import { isTenantAdmin } from '../admin/actor.js';
@@ -320,6 +322,17 @@ function isEvaluable(agent: Agent): boolean {
   return EVALUABLE_STATUSES.includes(agent.status);
 }
 
+/** ADR-C07 D6: an evaluation has no run of the engine yet. */
+function evaluableAdapter(agent: Agent): SandboxAdapterCode {
+  if (!isSandboxAdapterCode(agent.adapter)) {
+    throw new EvaluationError(
+      'adapter_not_supported',
+      `agent ${agent.agent_key} cannot be evaluated`,
+    );
+  }
+  return agent.adapter;
+}
+
 /** Every configuration's agent is in the register, may be evaluated and has a model. */
 async function checkAgents(
   scope: TenantScope,
@@ -336,6 +349,7 @@ async function checkAgents(
     if (!isEvaluable(agent)) {
       throw new EvaluationError('agent_not_active', `agent ${key} is ${agent.status}`);
     }
+    evaluableAdapter(agent);
     if (c.agent_key !== null && !agent.model_ref) {
       throw new EvaluationError('agent_no_model', `agent ${key} has no model`);
     }
@@ -383,7 +397,7 @@ export async function resolveConfigurations(
       source: c.agent_key !== null ? 'agent' : 'model',
       allowedTools: agent.allowed_tools,
       toolsSha256: toolsSha256(await toolsForFingerprint(scope, agent.allowed_tools)),
-      adapter: agent.adapter,
+      adapter: evaluableAdapter(agent),
     });
   }
   return resolved;

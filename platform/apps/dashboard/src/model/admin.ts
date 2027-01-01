@@ -273,7 +273,9 @@ export const AGENT_KEY = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const INTENT_CODE = /^INT-[0-9]{4}-[0-9]{4,9}$/;
 export const AGENT_AUTONOMY = ['L0', 'L1', 'L2'] as const;
 export const AGENT_ENVIRONMENTS = ['sandbox', 'staging', 'production'] as const;
-export const AGENT_ADAPTERS = ['openhands', 'opencode'] as const;
+export const AGENT_ADAPTERS = ['openhands', 'opencode', 'provex-engine'] as const;
+/** The adapter whose image is pinned in the register (ADR-C07 D2). */
+export const ENGINE_ADAPTER = 'provex-engine';
 /** Who approves an activation or a retirement, in which capacity (ADR-M37 §2.8). */
 export const APPROVER_CAPACITIES = ['owner', 'person_a', 'person_b', 'governance'] as const;
 /** Why an agent is suspended or quarantined (core `AGENT_STATUS_REASONS`). */
@@ -299,6 +301,8 @@ export const DATA_CLASSES = [
 ] as const;
 const EVAL_CODE = /^EVAL-[0-9]{4}-[0-9]{4,9}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
+/** `<name>@sha256:<digest>`, no tag; the register checks the name in full. */
+const PINNED_IMAGE = /^((?:[^\s@/]+\/)*[^\s@/:]+)@(sha256:[0-9a-f]{64})$/;
 const HTTPS = /^https:\/\/\S+$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -319,6 +323,23 @@ export interface AgentForm {
   readonly autonomy: string;
   readonly environments: readonly string[];
   readonly adapter: string;
+  /** #114: `<name>@sha256:<digest>` of the engine image; used for an engine agent only. */
+  readonly runtimeImage: string;
+}
+
+/** The two image fields of the API, or null when the text is not an image pinned by digest. */
+function imageFields(text: string): Readonly<Record<string, string>> | null {
+  const match = PINNED_IMAGE.exec(text.trim());
+  return match ? { runtime_image_ref: match[1]!, runtime_image_digest: match[2]! } : null;
+}
+
+/** The image of an agent as the form shows it; '' when it has none. */
+export function pinnedImage(agent: {
+  readonly runtime_image_ref?: string | null | undefined;
+  readonly runtime_image_digest?: string | null | undefined;
+}): string {
+  const { runtime_image_ref: ref, runtime_image_digest: digest } = agent;
+  return ref && digest ? `${ref}@${digest}` : '';
 }
 
 /** A new agent (`POST /v1/admin/agents`): the same fields as `adlc admin agent register`. */
@@ -332,6 +353,8 @@ export function checkAgent(form: AgentForm): Checked<Readonly<Record<string, unk
   const autonomy = AGENT_AUTONOMY.find((a) => a === form.autonomy);
   if (autonomy === undefined) return { error: 'dashboard.admin.error.autonomy' };
   if (form.environments.length === 0) return { error: 'dashboard.admin.error.environments' };
+  const image = form.adapter === ENGINE_ADAPTER ? imageFields(form.runtimeImage) : {};
+  if (image === null) return { error: 'dashboard.admin.error.runtime_image' };
   const model = form.model.trim();
   return {
     body: {
@@ -345,6 +368,7 @@ export function checkAgent(form: AgentForm): Checked<Readonly<Record<string, unk
       max_autonomy: autonomy,
       approved_environments: [...form.environments],
       ...(form.adapter === '' ? {} : { adapter: form.adapter }),
+      ...image,
     },
   };
 }
@@ -360,6 +384,8 @@ export function agentChanges(
     readonly allowed_tools: readonly string[];
     readonly max_autonomy: string;
     readonly approved_environments: readonly string[];
+    readonly runtime_image_ref?: string | null | undefined;
+    readonly runtime_image_digest?: string | null | undefined;
   },
   form: Omit<AgentForm, 'key' | 'owner' | 'adapter'>,
 ): Checked<Readonly<Record<string, unknown>>> | null {
@@ -383,6 +409,13 @@ export function agentChanges(
     [...form.environments].sort().join(',') !== [...before.approved_environments].sort().join(',')
   ) {
     body.approved_environments = [...form.environments];
+  }
+  // The page never changes the adapter, so only an agent that has an image may get another one.
+  const pinned = pinnedImage(before);
+  if (pinned !== '' && form.runtimeImage.trim() !== pinned) {
+    const image = imageFields(form.runtimeImage);
+    if (image === null) return { error: 'dashboard.admin.error.runtime_image' };
+    Object.assign(body, image);
   }
   if (Object.keys(body).length === 0) return null;
   return { body: { version: form.version.trim(), ...body } };

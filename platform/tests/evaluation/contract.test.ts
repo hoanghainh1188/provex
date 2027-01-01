@@ -73,6 +73,7 @@ describe('the evaluation contract schema', () => {
     ['schema 1 (before L07)', { schema_version: 1 }],
     ['schema 2 (before X03, no adapter)', { schema_version: 2 }],
     ['an unknown adapter', { agent_adapter: 'aider' }],
+    ['the engine (ADR-C07 D6)', { agent_adapter: 'provex-engine' }],
     ['no adapter', { agent_adapter: undefined }],
     ['another task set kind', { task_set_kind: 'sample' }],
     ['a folder set without a version', { task_set_version: null }],

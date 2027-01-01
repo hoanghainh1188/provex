@@ -501,6 +501,8 @@ function agentRow(overrides: Partial<Agent> = {}): Agent {
     adapter: 'openhands',
     root_instructions_ref: null,
     root_instructions_sha256: null,
+    runtime_image_ref: null,
+    runtime_image_digest: null,
     ...overrides,
   };
 }
