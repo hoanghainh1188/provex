@@ -173,6 +173,52 @@ function overheadVerdict(recorder: readonly RecorderRow[]): Verdict {
   };
 }
 
+/** Which branch got which error: a gateway's own 500 is no fault of the provider. */
+function kinds(failed: readonly DriverRow[]): string {
+  const counts = new Map<string, number>();
+  for (const row of failed) {
+    const name = [row.branch, row.error?.class, row.error?.status]
+      .filter((v) => v != null)
+      .join(' ');
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts].map(([name, count]) => `; ${name} ${count}`).join('');
+}
+
+/** Without this, a gateway that skips the guardrail would pass branch C by repeating branch B. */
+export function guardrailVerdict(
+  guardrailCalls: number | null,
+  recorder: readonly RecorderRow[],
+): Verdict {
+  const calls = recorder.filter((row) => row.branch === 'c').length;
+  return {
+    id: 'guardrail sees every call',
+    pass: guardrailCalls === null ? null : guardrailCalls === calls,
+    detail: `${guardrailCalls ?? 'unknown'} guardrail calls, ${calls} calls on branch c`,
+  };
+}
+
+/** Section 6, reported without a threshold: the whole time of an answered call. */
+export function latency(recorder: readonly RecorderRow[]): string[] {
+  const times = (branch: Branch): number[] =>
+    recorder.filter((r) => r.branch === branch && r.status === 200).map((r) => r.duration_ms);
+  const lines = (['a', 'b', 'c'] as const).map((branch) => {
+    const own = times(branch);
+    return `${branch}: p50 ${percentile(own, 50)} ms, p95 ${percentile(own, 95)} ms, ${own.length} calls`;
+  });
+  // Only S1 runs on c, so only S1 may be compared.
+  const scenarios = new Set(recorder.filter((r) => r.branch === 'c').map((r) => r.scenario));
+  const shared = (branch: Branch, rank: number): number =>
+    percentile(
+      recorder
+        .filter((r) => r.branch === branch && r.status === 200 && scenarios.has(r.scenario))
+        .map((r) => r.duration_ms),
+      rank,
+    );
+  const gap = (rank: number): number => shared('c', rank) - shared('b', rank);
+  return [...lines, `c slower than b: p50 ${gap(50)} ms, p95 ${gap(95)} ms`];
+}
+
 /** Section 7, conclusion 1: too many provider errors, or rows that contradict each other. */
 function soundness(driver: readonly DriverRow[], recorder: readonly RecorderRow[]): Verdict[] {
   const failed = driver.filter((r) => r.error && (r.error.retryable || r.error.status === 529));
@@ -185,7 +231,7 @@ function soundness(driver: readonly DriverRow[], recorder: readonly RecorderRow[
     {
       id: 'provider errors',
       pass: share <= MAX_PROVIDER_ERRORS,
-      detail: `${failed.length} of ${driver.length} calls`,
+      detail: `${failed.length} of ${driver.length} calls${kinds(failed)}`,
     },
     {
       id: 'usage seen by the engine',

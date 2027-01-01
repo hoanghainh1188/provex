@@ -38,6 +38,7 @@ export interface DriverRow extends CallKey {
   readonly usage: Usage | null;
   /** Cost from `usage` and engine/config/pricing.toml, in whole pico-USD (1e-12 USD). */
   readonly input_cost_pusd: number;
+  /** Also an assumed cost for a call whose answer was lost. */
   readonly total_cost_pusd: number;
   /** Real `thinking` blocks of earlier answers that this request sent back (S5). */
   readonly thinking_replayed: number;

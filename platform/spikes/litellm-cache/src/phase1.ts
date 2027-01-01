@@ -6,7 +6,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkRequests, checkUsage } from './compare.js';
+import { interruptSignal } from './interrupt.js';
 import {
+  moveAutomaticBreakpoint,
   PORTS,
   REDACTION,
   startGuardrail,
@@ -33,12 +35,14 @@ const variantName = process.argv[2] ?? 'base';
 const variant = VARIANTS[variantName];
 if (!variant) throw new Error(`unknown variant; known: ${Object.keys(VARIANTS).join(', ')}`);
 
+const signal = interruptSignal();
 const executable = await buildDriver();
 const folder = await mkdtemp(join(tmpdir(), 'provex-spike-'));
 const sent: { key: CallKey; body: string }[] = [];
 const rows: RecorderRow[] = [];
 const checks: Check[] = [];
 const errors: Record<string, unknown>[] = [];
+let version: string | null = null;
 
 const upstream = await startUpstream(PORTS.upstream);
 const guardrail = await startGuardrail(PORTS.guardrail);
@@ -48,7 +52,11 @@ const recorder = await startRecorder(PORTS.recorder, {
     b: `http://127.0.0.1:${PORTS.b}`,
     c: `http://127.0.0.1:${PORTS.c}`,
   },
-  onRow: (row) => rows.push(row),
+  onRow: (row) => {
+    rows.push(row);
+    version = row.litellm_version ?? version;
+  },
+  ...(variant.moveBreakpoint ? { rewrite: moveAutomaticBreakpoint } : {}),
   onSent: (key, body) => sent.push({ key, body }),
 });
 const stack = new Stack({
@@ -68,7 +76,7 @@ async function drive(branch: Branch, scenario: string, gatewayKey: string): Prom
   // A folder per run: the driver counts the (made-up) cost of every file next to its output.
   const output = join(await mkdtemp(join(folder, 'run-')), `${runs}.driver.jsonl`);
   const options = { branches: [branch], scenarios: [scenario], directKey: FAKE_KEY, gatewayKey };
-  await runDriver({ executable, output, ...options });
+  await runDriver({ executable, output, signal, ...options });
   const text = await readFile(output, 'utf8');
   return text
     .trim()
@@ -91,7 +99,6 @@ async function conversation(
     ...(answered === TURNS && calls === TURNS
       ? []
       : [`${answered} answers, ${calls} upstream calls`]),
-    ...(mode && guardrail.calls < TURNS ? [`guardrail called ${guardrail.calls} times`] : []),
   ];
   const problems = checkRequests(
     sent.map((entry) => entry.body),
@@ -108,6 +115,11 @@ async function conversation(
   };
   add(mode === 'replace' ? 'T8' : 'T1', [...counts, ...problems]);
   add('T2', [...counts, ...usage]);
+  // Not a threshold of the plan: a guardrail that is skipped cannot enforce anything (D10).
+  if (mode) {
+    const calls = guardrail.calls;
+    add('guardrail sees every call', calls === TURNS ? [] : [`called ${calls} times in ${TURNS}`]);
+  }
 }
 
 async function errorCase(
@@ -163,7 +175,6 @@ async function measure(): Promise<void> {
 try {
   await stack.up();
   await measure();
-  const version = rows.find((row) => row.litellm_version)?.litellm_version ?? null;
   const result = { variant: variantName, litellm_version: version, checks, errors };
   const file = join(SPIKE_DIR, 'results', `phase1-${variantName}.json`);
   await writeFile(file, `${JSON.stringify(result, null, 2)}\n`);

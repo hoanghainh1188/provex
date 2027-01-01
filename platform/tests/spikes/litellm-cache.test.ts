@@ -1,8 +1,18 @@
 // Spike 1 (#110): the code that judges the thresholds of design/spikes/spike-1-litellm-cache.md.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { analyze, percentile, type ScenarioPlan } from '../../spikes/litellm-cache/src/analyze.js';
+import {
+  analyze,
+  guardrailVerdict,
+  latency,
+  percentile,
+  type ScenarioPlan,
+} from '../../spikes/litellm-cache/src/analyze.js';
+import { PLANS } from '../../spikes/litellm-cache/src/plans.js';
 import { breakpoints, checkRequests, checkUsage } from '../../spikes/litellm-cache/src/compare.js';
+import { callKey, moveAutomaticBreakpoint } from '../../spikes/litellm-cache/src/servers.js';
 import type {
   Branch,
   DriverRow,
@@ -237,6 +247,84 @@ describe('the thresholds of section 6', () => {
   });
 });
 
+describe('the edges of section 6 and 7', () => {
+  const readOfB = (read: number): Rows =>
+    rows((row) =>
+      row.branch === 'b' && row.usage
+        ? {
+            usage: {
+              ...row.usage,
+              cache_read_input_tokens: read,
+              cache_creation_input_tokens: 1000 - read,
+            },
+          }
+        : { usage: row.usage && { ...row.usage, cache_read_input_tokens: 800 } },
+    );
+  it('T3 allows two points less than A and no more', () => {
+    expect(verdict(readOfB(781), 'T3 S1 b')).toBe(true);
+    expect(verdict(readOfB(779), 'T3 S1 b')).toBe(false);
+  });
+  it('T6 allows one percent per conversation and no more', () => {
+    const stored = (spend_pusd: number): boolean | null | undefined => {
+      const data = rows();
+      return verdict({ ...data, spend: data.spend.map((row) => ({ ...row, spend_pusd })) }, 'T6');
+    };
+    expect(stored(1111)).toBe(true);
+    expect(stored(1112)).toBe(false);
+  });
+  it('counts a call that succeeds on its second attempt once, and its first as an error', () => {
+    const data = rows();
+    const busy = { class: 'Overloaded', status: null, kind: null, retryable: true };
+    const first = data.driver[0];
+    if (!first) throw new Error('no row');
+    const failed = { ...first, ok: false, usage: null, error: { ...busy, retry_after_s: null } };
+    const driver = [failed, { ...first, attempt: 2 }, ...data.driver.slice(1)];
+    const recorder = data.recorder.map((row, i) => (i === 0 ? { ...row, attempt: 2 } : row));
+    const retried = { ...data, driver, recorder };
+    expect(verdict(retried, 'T3 S1 b')).toBe(true);
+    const errors = analyze([PLAN], driver, recorder, data.spend)[0];
+    expect(errors).toMatchObject({ id: 'provider errors', pass: false });
+    expect(errors?.detail).toContain('a Overloaded 1');
+  });
+  it('wants one guardrail call for each call of branch c', () => {
+    const recorder = rows().recorder.map((row) => ({ ...row, branch: 'c' as const }));
+    expect(guardrailVerdict(recorder.length, recorder).pass).toBe(true);
+    expect(guardrailVerdict(recorder.length - 1, recorder).pass).toBe(false);
+    expect(guardrailVerdict(null, recorder).pass).toBeNull();
+  });
+  it('reports the time of each branch, and how much slower C is than B', () => {
+    const { recorder } = rows();
+    const slower = recorder
+      .filter((row) => row.branch === 'b')
+      .map((row) => ({ ...row, branch: 'c' as const, duration_ms: 25 }));
+    expect(latency([...recorder, ...slower])).toEqual([
+      'a: p50 10 ms, p95 10 ms, 4 calls',
+      'b: p50 10 ms, p95 10 ms, 4 calls',
+      'c: p50 25 ms, p95 25 ms, 4 calls',
+      'c slower than b: p50 15 ms, p95 15 ms',
+    ]);
+  });
+});
+
+describe('the scenarios', () => {
+  it('are the same in the driver and in the analysis', () => {
+    const driver = readFileSync(
+      path.join(__dirname, '../../../engine/crates/aegis-provider/examples/litellm_cache.rs'),
+      'utf8',
+    );
+    const own = [...driver.matchAll(/scenario\("(S\d)", .*, (\d+), (\d+)\)/g)];
+    const notOnC = /matches!\(scenario, ([^)]*)\)/.exec(driver)?.[1] ?? '';
+    expect(PLANS).toEqual(
+      own.map(([, id = '', turns, conversations]) => ({
+        id,
+        branches: notOnC.includes(`"${id}"`) ? ['a', 'b'] : ['a', 'b', 'c'],
+        conversations: Number(conversations),
+        turns: Number(turns),
+      })),
+    );
+  });
+});
+
 describe('S5: real thinking blocks sent back', () => {
   const plan: ScenarioPlan = { ...PLAN, id: 'S5' };
   const s5 = (change: (row: DriverRow) => Partial<DriverRow>): Rows => {
@@ -267,6 +355,11 @@ describe('S5: real thinking blocks sent back', () => {
       ),
     ).toBeNull();
   });
+  it('is undecided when a busy provider cut it short', () => {
+    const busy = { ...refused, error: { ...refused.error, class: 'RateLimited', retryable: true } };
+    const cut = s5((row) => (row.turn === 2 && row.branch === 'b' ? busy : {}));
+    expect(verdict(cut, 'S5', plan)).toBeNull();
+  });
   it('fails when only B is refused, and is undecided when A is refused too', () => {
     const last = (row: DriverRow) => row.turn === 2 && row.conversation === 2;
     const onlyB = s5((row) => (last(row) && row.branch === 'b' ? refused : {}));
@@ -286,5 +379,33 @@ describe('percentile', () => {
     const values = Array.from({ length: 100 }, (_, i) => 100 - i);
     expect(percentile(values, 95)).toBe(95);
     expect(percentile([7], 95)).toBe(7);
+  });
+});
+
+describe('the recorder', () => {
+  it('reads where a call belongs from the path, and nothing else', () => {
+    expect(callKey('/b/P1-5m/2/10/1/v1/messages')).toEqual({
+      branch: 'b',
+      scenario: 'P1-5m',
+      conversation: 2,
+      turn: 10,
+      attempt: 1,
+    });
+    expect(callKey('/d/S1/1/1/1/v1/messages')).toBeNull();
+    expect(callKey('/a/S1/1/1/1/v1/models')).toBeNull();
+  });
+  it('moves the request-level breakpoint to the last block (fix step 2)', () => {
+    const messages = [{ role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'text' }] }];
+    const moved = moveAutomaticBreakpoint(JSON.stringify({ cache_control: MARK, messages }));
+    expect(breakpoints(moved)).toEqual([
+      { path: 'messages.0.content.1.cache_control', marker: JSON.stringify(MARK) },
+    ]);
+  });
+  it('keeps the breakpoint the last block already has', () => {
+    const own = { type: 'ephemeral', ttl: '1h' };
+    const messages = [{ role: 'user', content: [{ type: 'text', cache_control: own }] }];
+    const moved = moveAutomaticBreakpoint(JSON.stringify({ cache_control: MARK, messages }));
+    expect(breakpoints(moved)).toHaveLength(1);
+    expect(moved).toContain('1h');
   });
 });

@@ -31,6 +31,10 @@ const MAX_SPEND_PUSD: u64 = 10 * PUSD_PER_USD;
 /// Kept free, so the call that reaches the ceiling cannot pass it: more than any call here costs.
 const RESERVE_PUSD: u64 = PUSD_PER_USD / 2;
 
+/// Booked for a call that may have been answered and billed although no `usage` arrived: more than
+/// the dearest call here costs.
+const UNKNOWN_COST_PUSD: u64 = 15 * PUSD_PER_USD / 100;
+
 const MAX_ATTEMPTS: u32 = 4;
 /// Short enough to stay inside the five minutes of the cache.
 const MAX_WAIT_S: u64 = 60;
@@ -357,6 +361,30 @@ fn nonce(counter: u64) -> Result<String, Box<dyn Error>> {
     ))
 }
 
+/// What to book for a failed call. An error status is not billed.
+fn cost_of_failure(error: &ProviderError) -> u64 {
+    match error {
+        ProviderError::Transport(_) | ProviderError::Decode(_) => UNKNOWN_COST_PUSD,
+        _ => 0,
+    }
+}
+
+fn may_spend_more(spent: u64) -> bool {
+    spent + RESERVE_PUSD <= MAX_SPEND_PUSD
+}
+
+/// Seconds before the next attempt. LiteLLM drops `retry-after`, and a rate limit lasts up to a
+/// minute, so without the header a 429 gets a longer wait than the other errors.
+fn wait_s(error: &ProviderError, attempt: u32) -> u64 {
+    let wait = match error {
+        ProviderError::RateLimited { retry_after_s } => {
+            retry_after_s.unwrap_or(20 * u64::from(attempt))
+        }
+        _ => 5 * u64::from(attempt),
+    };
+    wait.min(MAX_WAIT_S)
+}
+
 /// What earlier runs already spent: the `total_cost_pusd` of every driver file in the folder.
 fn spent_before(output: &std::path::Path) -> Result<u64, Box<dyn Error>> {
     let folder = output.parent().ok_or("the output file has no folder")?;
@@ -436,7 +464,7 @@ impl Driver {
         };
         let attempts = if scenario.retry { MAX_ATTEMPTS } else { 1 };
         for attempt in 1..=attempts {
-            if self.spent + RESERVE_PUSD > MAX_SPEND_PUSD {
+            if !may_spend_more(self.spent) {
                 return Err("stopped: the spike's 10 USD are used up".into());
             }
             let url = format!(
@@ -445,7 +473,10 @@ impl Driver {
             );
             let result = client.clone().with_base_url(&url)?.send(request).await;
             let usage = result.as_ref().ok().map(|response| response.usage);
-            let total = usage.map_or(0, |usage| price.total_cost(&usage));
+            let total = match &result {
+                Ok(response) => price.total_cost(&response.usage),
+                Err(error) => cost_of_failure(error),
+            };
             self.spent += total;
             let replayed = if scenario.script == Script::Live {
                 thinking_blocks(&request.messages)
@@ -465,17 +496,13 @@ impl Driver {
                 "total_cost_pusd": total,
                 "thinking_replayed": replayed,
             });
-            writeln!(self.output, "{row}")?;
+            // One write, so a stopped run leaves no half line.
+            self.output.write_all(format!("{row}\n").as_bytes())?;
             match result {
                 Ok(response) => return Ok(Some(response.content)),
                 Err(error) if error.is_retryable() && attempt < attempts => {
-                    let wait = match error {
-                        ProviderError::RateLimited {
-                            retry_after_s: Some(seconds),
-                        } => seconds,
-                        _ => 5 * u64::from(attempt),
-                    };
-                    tokio::time::sleep(Duration::from_secs(wait.min(MAX_WAIT_S))).await;
+                    let wait = Duration::from_secs(wait_s(&error, attempt));
+                    tokio::time::sleep(wait).await;
                 }
                 Err(_) => return Ok(None),
             }
@@ -617,5 +644,49 @@ mod tests {
             live_follow_up(&answer[..1], 1).content.as_slice(),
             [ContentBlock::Text { .. }]
         ));
+    }
+
+    #[test]
+    fn earlier_runs_count_towards_the_ceiling() {
+        let folder = std::env::temp_dir().join(format!("spike-110-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+        write(
+            "phase0-1.driver.jsonl",
+            "{\"total_cost_pusd\":5}\n{\"total_cost_pusd\":7}\n",
+        );
+        write("phase2-1.driver.jsonl", "{\"total_cost_pusd\":100}\n");
+        write("phase2-1.recorder.jsonl", "{\"status\":200}\n");
+        let spent = spent_before(&folder.join("rerun-S1-1.driver.jsonl")).unwrap();
+        write("phase2-2.driver.jsonl", "{\"total_co");
+        let broken = spent_before(&folder.join("rerun-S1-1.driver.jsonl"));
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(spent, 112);
+        assert!(broken.is_err(), "an unreadable run must not count as free");
+    }
+
+    #[test]
+    fn the_last_call_cannot_pass_the_ceiling() {
+        assert!(may_spend_more(MAX_SPEND_PUSD - RESERVE_PUSD));
+        assert!(!may_spend_more(MAX_SPEND_PUSD - RESERVE_PUSD + 1));
+    }
+
+    #[test]
+    fn a_call_without_an_answer_may_have_cost_something() {
+        assert_eq!(cost_of_failure(&ProviderError::Overloaded), 0);
+        let lost = ProviderError::Transport("x".into());
+        assert_eq!(cost_of_failure(&lost), UNKNOWN_COST_PUSD);
+    }
+
+    #[test]
+    fn a_rate_limit_without_a_header_waits_longer() {
+        let limited = |retry_after_s| ProviderError::RateLimited { retry_after_s };
+        assert_eq!(wait_s(&limited(Some(7)), 1), 7);
+        assert_eq!(wait_s(&limited(Some(600)), 1), 60);
+        assert_eq!(
+            (wait_s(&limited(None), 1), wait_s(&limited(None), 3)),
+            (20, 60)
+        );
+        assert_eq!(wait_s(&ProviderError::Overloaded, 2), 10);
     }
 }

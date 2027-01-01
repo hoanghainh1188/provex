@@ -262,4 +262,37 @@ Hai điều thấy khi viết plan, không xử lý trong spike:
 
 ## 10. Kết quả
 
+**Chưa có kết luận.** Giai đoạn 1 đã xong (2027-01-01). Giai đoạn 0 và 2 chờ Harry chạy với API thật.
+
+Cách chạy lại và số liệu thô: [`platform/spikes/litellm-cache/`](../../platform/spikes/litellm-cache/README.md).
+
+### Giai đoạn 1
+
+Mỗi dòng là một bước ở mục 7. "Nhánh C" gồm guardrail trả về không kèm nội dung, trả lại nội dung không
+đổi, và thay nội dung (T8), ở cả TTL 5 phút và 1 giờ.
+
+| Bước | LiteLLM | T1 nhánh B | T1 và T8 nhánh C | T2 | T9 | Guardrail thấy mọi lời gọi |
+| --- | --- | --- | --- | --- | --- | --- |
+| Theo mục 4 | v1.106.6 | Đạt | **Không đạt** | Đạt | Đạt | Có |
+| 1. Sửa cấu hình: `scan_only_tool_results` | v1.106.6 | Đạt | Đạt | Đạt | Đạt | **Không** |
+| 2. BP4 đặt bằng tay | v1.106.6 | Đạt | **Không đạt** | Đạt | Đạt | Có |
+| 3. Bản ổn định mới nhất | v1.116.0 | Đạt | Đạt | Đạt | Đạt | Có |
+
+- **Nguyên nhân nhánh C không đạt:** sau khi gọi guardrail, v1.106.6 đổi `tools` sang dạng OpenAI rồi đổi
+  ngược lại, kể cả khi guardrail không sửa gì. Mỗi tool bị thêm `"type": "custom"` và đổi thứ tự khóa.
+  Bốn breakpoint, `system`, `messages` và `output_config` vẫn nguyên. v1.116.0 giữ nguyên tool nào
+  guardrail không sửa.
+- **Bước 1 đạt ngưỡng nhưng không dùng được cho D10.** Guardrail chỉ nhận kết quả tool: nó không được gọi
+  ở lượt 1 và không thấy `system`, issue hay câu trả lời của model. Plan không có ngưỡng nào cho
+  việc này, nên bỏ qua bước 1 và chạy giai đoạn 2 với bước 3 là một điểm lệch khỏi mục 7, cần Harry duyệt.
+- **Kết luận tốt nhất còn có thể là "Đạt có điều kiện"**, vì nhánh C chỉ đạt nhờ một bước sửa. Khi đó cần
+  một issue M1 để nâng LiteLLM.
+- **Lỗi mà engine nhận (T9):** phân loại thử lại đúng ở mọi nhánh. Ba điểm khác với gọi thẳng:
+  - Header `retry-after` của lỗi 429 không tới engine, ở cả hai bản. Engine phải tự chọn thời gian chờ.
+  - v1.106.6 đổi 529 thành 500. Engine vẫn thử lại, nhưng không biết là provider quá tải. v1.116.0 giữ 529.
+  - Hết budget trả về 422, và LiteLLM không gọi provider. v1.106.6 ghi loại lỗi là `budget_exceeded`;
+    v1.116.0 ghi `invalid_request_error`, nên engine không phân biệt được hết budget với request sai.
+
+### Giai đoạn 0 và 2
+
 Chưa chạy.

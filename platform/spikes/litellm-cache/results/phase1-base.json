@@ -1,6 +1,6 @@
 {
   "variant": "base",
-  "litellm_version": null,
+  "litellm_version": "1.106.6",
   "checks": [
     {
       "id": "T1 b 5m",
@@ -34,6 +34,11 @@
       "problems": []
     },
     {
+      "id": "guardrail sees every call c 5m guardrail none",
+      "pass": true,
+      "problems": []
+    },
+    {
       "id": "T1 c 5m guardrail echo",
       "pass": false,
       "problems": [
@@ -55,6 +60,11 @@
       "problems": []
     },
     {
+      "id": "guardrail sees every call c 5m guardrail echo",
+      "pass": true,
+      "problems": []
+    },
+    {
       "id": "T8 c 5m guardrail replace",
       "pass": false,
       "problems": [
@@ -72,6 +82,11 @@
     },
     {
       "id": "T2 c 5m guardrail replace",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "guardrail sees every call c 5m guardrail replace",
       "pass": true,
       "problems": []
     },
@@ -107,6 +122,11 @@
       "problems": []
     },
     {
+      "id": "guardrail sees every call c 1h guardrail none",
+      "pass": true,
+      "problems": []
+    },
+    {
       "id": "T1 c 1h guardrail echo",
       "pass": false,
       "problems": [
@@ -128,6 +148,11 @@
       "problems": []
     },
     {
+      "id": "guardrail sees every call c 1h guardrail echo",
+      "pass": true,
+      "problems": []
+    },
+    {
       "id": "T8 c 1h guardrail replace",
       "pass": false,
       "problems": [
@@ -145,6 +170,11 @@
     },
     {
       "id": "T2 c 1h guardrail replace",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "guardrail sees every call c 1h guardrail replace",
       "pass": true,
       "problems": []
     },

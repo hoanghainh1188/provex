@@ -1,0 +1,400 @@
+{
+  "variant": "step3-newest",
+  "litellm_version": "1.116.0",
+  "checks": [
+    {
+      "id": "T1 b 5m",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T2 b 5m",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T1 c 5m guardrail none",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T2 c 5m guardrail none",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "guardrail sees every call c 5m guardrail none",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T1 c 5m guardrail echo",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T2 c 5m guardrail echo",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "guardrail sees every call c 5m guardrail echo",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T8 c 5m guardrail replace",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T2 c 5m guardrail replace",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "guardrail sees every call c 5m guardrail replace",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T1 b 1h",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T2 b 1h",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T1 c 1h guardrail none",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T2 c 1h guardrail none",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "guardrail sees every call c 1h guardrail none",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T1 c 1h guardrail echo",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T2 c 1h guardrail echo",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "guardrail sees every call c 1h guardrail echo",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T8 c 1h guardrail replace",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T2 c 1h guardrail replace",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "guardrail sees every call c 1h guardrail replace",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 a 429",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 a ok after 429",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 a 529",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 a 400",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 a ok after errors",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 b 429",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 b ok after 429",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 b 529",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 b 400",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 b ok after errors",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 c 429",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 c ok after 429",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 c 529",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 c 400",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 c ok after errors",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 b first call of a tiny budget",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 b budget used up",
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "T9 c budget used up",
+      "pass": true,
+      "problems": []
+    }
+  ],
+  "errors": [
+    {
+      "case": "429",
+      "branch": "a",
+      "status": 429,
+      "upstream_calls": 1,
+      "error": {
+        "class": "RateLimited",
+        "kind": null,
+        "retry_after_s": 7,
+        "retryable": true,
+        "status": null
+      }
+    },
+    {
+      "case": "ok after 429",
+      "branch": "a",
+      "status": 200,
+      "upstream_calls": 1,
+      "error": null
+    },
+    {
+      "case": "529",
+      "branch": "a",
+      "status": 529,
+      "upstream_calls": 1,
+      "error": {
+        "class": "Overloaded",
+        "kind": null,
+        "retry_after_s": null,
+        "retryable": true,
+        "status": null
+      }
+    },
+    {
+      "case": "400",
+      "branch": "a",
+      "status": 400,
+      "upstream_calls": 1,
+      "error": {
+        "class": "Api",
+        "kind": "invalid_request_error",
+        "retry_after_s": null,
+        "retryable": false,
+        "status": 400
+      }
+    },
+    {
+      "case": "ok after errors",
+      "branch": "a",
+      "status": 200,
+      "upstream_calls": 1,
+      "error": null
+    },
+    {
+      "case": "429",
+      "branch": "b",
+      "status": 429,
+      "upstream_calls": 1,
+      "error": {
+        "class": "RateLimited",
+        "kind": null,
+        "retry_after_s": null,
+        "retryable": true,
+        "status": null
+      }
+    },
+    {
+      "case": "ok after 429",
+      "branch": "b",
+      "status": 200,
+      "upstream_calls": 1,
+      "error": null
+    },
+    {
+      "case": "529",
+      "branch": "b",
+      "status": 529,
+      "upstream_calls": 1,
+      "error": {
+        "class": "Overloaded",
+        "kind": null,
+        "retry_after_s": null,
+        "retryable": true,
+        "status": null
+      }
+    },
+    {
+      "case": "400",
+      "branch": "b",
+      "status": 400,
+      "upstream_calls": 1,
+      "error": {
+        "class": "Api",
+        "kind": "invalid_request_error",
+        "retry_after_s": null,
+        "retryable": false,
+        "status": 400
+      }
+    },
+    {
+      "case": "ok after errors",
+      "branch": "b",
+      "status": 200,
+      "upstream_calls": 1,
+      "error": null
+    },
+    {
+      "case": "429",
+      "branch": "c",
+      "status": 429,
+      "upstream_calls": 1,
+      "error": {
+        "class": "RateLimited",
+        "kind": null,
+        "retry_after_s": null,
+        "retryable": true,
+        "status": null
+      }
+    },
+    {
+      "case": "ok after 429",
+      "branch": "c",
+      "status": 200,
+      "upstream_calls": 1,
+      "error": null
+    },
+    {
+      "case": "529",
+      "branch": "c",
+      "status": 529,
+      "upstream_calls": 1,
+      "error": {
+        "class": "Overloaded",
+        "kind": null,
+        "retry_after_s": null,
+        "retryable": true,
+        "status": null
+      }
+    },
+    {
+      "case": "400",
+      "branch": "c",
+      "status": 400,
+      "upstream_calls": 1,
+      "error": {
+        "class": "Api",
+        "kind": "invalid_request_error",
+        "retry_after_s": null,
+        "retryable": false,
+        "status": 400
+      }
+    },
+    {
+      "case": "ok after errors",
+      "branch": "c",
+      "status": 200,
+      "upstream_calls": 1,
+      "error": null
+    },
+    {
+      "case": "first call of a tiny budget",
+      "branch": "b",
+      "status": 200,
+      "upstream_calls": 1,
+      "error": null
+    },
+    {
+      "case": "budget used up",
+      "branch": "b",
+      "status": 422,
+      "upstream_calls": 0,
+      "error": {
+        "class": "Api",
+        "kind": "invalid_request_error",
+        "retry_after_s": null,
+        "retryable": false,
+        "status": 422
+      }
+    },
+    {
+      "case": "budget used up",
+      "branch": "c",
+      "status": 422,
+      "upstream_calls": 0,
+      "error": {
+        "class": "Api",
+        "kind": "invalid_request_error",
+        "retry_after_s": null,
+        "retryable": false,
+        "status": 422
+      }
+    }
+  ]
+}

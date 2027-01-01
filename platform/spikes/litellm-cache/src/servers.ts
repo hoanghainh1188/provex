@@ -79,15 +79,33 @@ export function callKey(path: string): CallKey | null {
   };
 }
 
+/** Fix step 2 (plan, section 7): BP4 by hand on the last block, as body.rs does for Bedrock. */
+export function moveAutomaticBreakpoint(body: string): string {
+  const { cache_control: marker, ...request } = JSON.parse(body) as {
+    cache_control?: unknown;
+    messages?: { content?: unknown }[];
+  };
+  const blocks = request.messages?.at(-1)?.content;
+  if (marker === undefined || !Array.isArray(blocks) || blocks.length === 0) return body;
+  const content = blocks as Record<string, unknown>[];
+  const last = { cache_control: marker, ...content.at(-1) };
+  const messages = request.messages?.map((message, index, all) =>
+    index === all.length - 1 ? { ...message, content: [...content.slice(0, -1), last] } : message,
+  );
+  return JSON.stringify({ ...request, messages });
+}
+
 export interface RecorderOptions {
   /** Where each branch goes, without `/v1/messages`. */
   readonly targets: Readonly<Record<Branch, string>>;
   readonly onRow: (row: RecorderRow) => void;
-  /** Phase 1 only. */
+  /** Applied to the body before it is forwarded, on every branch. */
+  readonly rewrite?: (body: string) => string;
+  /** Phase 1 only. Gets the body as forwarded. */
   readonly onSent?: (key: CallKey, body: string) => void;
 }
 
-/** Forwards the bytes as they come and notes status, time, `usage` and LiteLLM's headers. */
+/** Forwards the body as it came, unless `rewrite` is set, and notes status, time, `usage` and LiteLLM's headers. */
 export function startRecorder(port: number, options: RecorderOptions): Promise<Server> {
   return listen(port, 'recorder', async (request, response, body) => {
     const key = callKey(request.url ?? '');
@@ -95,7 +113,9 @@ export function startRecorder(port: number, options: RecorderOptions): Promise<S
       sendJson(response, 404, { error: 'unknown route' });
       return;
     }
-    options.onSent?.(key, body.toString('utf8'));
+    const original = body.toString('utf8');
+    const forwarded = options.rewrite?.(original) ?? original;
+    options.onSent?.(key, forwarded);
     const headers: Record<string, string> = { 'accept-encoding': 'identity' };
     for (const name of FORWARDED) {
       const value = request.headers[name];
@@ -106,7 +126,7 @@ export function startRecorder(port: number, options: RecorderOptions): Promise<S
     const answer = await fetch(`${options.targets[key.branch]}/v1/messages`, {
       method: 'POST',
       headers,
-      body: new Uint8Array(body),
+      body: forwarded,
       redirect: 'error',
     });
     const text = await answer.text();

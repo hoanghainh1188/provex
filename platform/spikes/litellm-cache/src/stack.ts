@@ -18,9 +18,20 @@ const MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'];
 export interface Variant {
   readonly configC?: string;
   readonly image?: string;
+  /** The recorder places BP4 by hand. */
+  readonly moveBreakpoint?: boolean;
 }
 
-export const VARIANTS: Readonly<Record<string, Variant>> = { base: {} };
+export const VARIANTS: Readonly<Record<string, Variant>> = {
+  base: {},
+  'step1-config': { configC: 'config-c-tool-results.yaml' },
+  'step2-breakpoint': { moveBreakpoint: true },
+  // The newest stable release on 2027-01-01.
+  'step3-newest': {
+    image:
+      'ghcr.io/berriai/litellm:v1.116.0@sha256:3da50b8ad7c69c7188b1da1bde3c42f0b60d87abdf4d931a374e916dfc041c31',
+  },
+};
 
 export interface StackOptions {
   /** Base URL of the provider, as the containers see it. */
@@ -102,10 +113,11 @@ export class Stack {
   async spend(messageIds: readonly string[]): Promise<SpendRow[]> {
     const wanted = new Set(messageIds);
     let rows: SpendRow[] = [];
-    for (let tries = 0; tries < 45; tries += 1) {
+    for (let tries = 0; tries < 45 && wanted.size > 0; tries += 1) {
+      // A failed query must not cost the caller the rest of a paid run: T6 then has no answer.
       const stored = await this.#query(
         'select request_id, round(spend * 1e12)::bigint from "LiteLLM_SpendLogs"',
-      );
+      ).catch(() => []);
       rows = stored
         .map(([id = '', value]) => ({ message_id: id, spend_pusd: Number(value) }))
         .filter((row) => wanted.has(row.message_id));
@@ -155,6 +167,8 @@ export interface DriverRun {
   readonly scenarios: readonly string[];
   readonly directKey: string;
   readonly gatewayKey: string;
+  /** Ends the driver, and with it the spending. */
+  readonly signal: AbortSignal;
 }
 
 /** Runs the driver to its end. It prints progress only. */
@@ -171,6 +185,7 @@ export function runDriver(options: DriverRun): Promise<void> {
       {
         env: { SPIKE_KEY_A: options.directKey, SPIKE_KEY_GATEWAY: options.gatewayKey },
         stdio: ['ignore', 'inherit', 'inherit'],
+        signal: options.signal,
       },
     );
     child.once('error', reject);
