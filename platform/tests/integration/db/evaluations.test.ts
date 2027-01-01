@@ -629,7 +629,13 @@ describeDb('L04 PR 3: evaluations on PostgreSQL', () => {
     it('prints a line for people', async () => {
       const { code, out } = await cli(args('--tasks', 'feat-tax', '--n', '1'));
       expect(code).toBe(EXIT.ok);
-      expect(out).toMatch(/^Evaluation EVAL-2026-\d{4} queued for project shop: 1 runs/);
+      // The command uses the real clock, so the year in the code is not fixed.
+      const printed = /^Evaluation (EVAL-\d{4}-\d{4}) queued for project shop: 1 runs/.exec(out);
+      expect(printed, out).not.toBeNull();
+      expect(await scope.evaluations.getByCode(printed![1]!)).toMatchObject({
+        config_name: 'stub',
+        task_ids: ['feat-tax'],
+      });
     });
 
     it('refuses with a message from the catalog: prohibited data, a missing AI record, an unknown project', async () => {
