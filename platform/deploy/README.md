@@ -46,7 +46,7 @@ For pilot projects and small teams that want the full G1–G8 governance platfor
 
 ## Requirements
 
-- Docker Engine with Docker Compose v2.24 or later.
+- Docker Engine 26 or later (API 1.45; the runner does not start on an older one, `runner.docker.api_too_old`) with Docker Compose v2.24 or later.
 - OpenSSL 3 or later as `openssl` on the `PATH` (for `init-env.sh`, OpenBao's TLS certificates and the TLS tests of `@provex/secrets`). On macOS, `/usr/bin/openssl` is LibreSSL, and the TLS tests stop with a message when they find it: install OpenSSL 3 (`brew install openssl@3`) and put it first (`export PATH="$(brew --prefix openssl@3)/bin:$PATH"`).
 - Node.js 24 + pnpm 10 (`corepack enable` once). The fresh deployment below needs them (`pnpm install`, `pnpm openbao:bootstrap`, `pnpm db:migrate`, `pnpm adlc ops …`), and so do the `pnpm` shortcuts and the tests. Only starting and stopping the containers works without them (`init-env.sh`, `up.sh`).
 
@@ -597,7 +597,7 @@ By default a sandbox runs on the host's kernel, with the hardening of ADR-M25 §
 4. The AuthZ plugin, rootful, with the runtime required for every container that gets a run's workspace: build it (`pnpm exec tsc -b platform/deploy/docker-authz`), then `sudo SDLC_DOCKER_AUTHZ_REQUIRE_RUNTIME=runsc platform/deploy/docker-authz/scripts/enable.sh`.
 5. In `platform/deploy/runner-host/.env`: `SDLC_RUNNER_SANDBOX_RUNTIME=runsc` (or `kata`), then `platform/deploy/scripts/runner-host.sh up` (or `restart`).
 
-Only the sandbox and the two scoring containers of an evaluation use the runtime. The tool and MCP gateway containers keep the Engine's own runtime (QUESTIONS #704).
+Only the sandbox, the two scoring containers of an evaluation, and the engine and step containers of a ProvEx Engine run use the runtime. The tool and MCP gateway containers keep the Engine's own runtime (QUESTIONS #704).
 
 **The cost.** The CI job `sandbox-runsc` measures it on every run (`platform/tests/integration/runner/runtime-cost.test.ts`, the median of three starts of the fixture sandbox, in the job summary). Measured on GitHub's `ubuntu-24.04` runner (4 CPUs, 16 GiB), gVisor release 20261026.0:
 
@@ -937,7 +937,7 @@ Measured with `docker stats` on a development machine (Docker Desktop, 8 GiB VM)
 - Add room for the platform processes (api, worker, runner) and 1–2 agent sandboxes (D-03 section 10.1).
 - Profile `models-remote`: `vllm-link` is one nginx container (under 20 MiB). The GPU host needs what the profile `models-local` needs below.
 - Profile `models-local`: the GPU memory comes from the model (a 30B-class model in 16-bit needs about 60 GB of GPU memory plus room for the context; task L03 gives the sizing). On the host: RAM about the size of the weights while loading, `SDLC_VLLM_SHM_SIZE` (8 GB) of shared memory, and disk for the weights in the volume `vllm-models` (about 60 GB for the default model) plus about 10 GB for the image.
-- Profile `sandbox` (estimates, A10 measures): socket proxy about 10 MiB, runner about 100–150 MiB, Verdaccio about 100–200 MiB, registry about 20 MiB, so about 0.3–0.4 GiB in total, plus **up to 2 GiB per sandbox** (`SDLC_RUNNER_SANDBOX_MEMORY_MB`, 1 sandbox by default). Disk: the `node24` image is about 0.85 GB compressed and about 3 GB unpacked; the npm cache grows with use (1–5 GB typical); clones up to `SDLC_RUNNER_WORKSPACE_MAX_MB` per running sandbox.
+- Profile `sandbox` (estimates, A10 measures): socket proxy about 10 MiB, runner about 100–150 MiB, Verdaccio about 100–200 MiB, registry about 20 MiB, so about 0.3–0.4 GiB in total, plus **up to 2 GiB per sandbox** (`SDLC_RUNNER_SANDBOX_MEMORY_MB`, 1 sandbox by default). A run of the ProvEx Engine adds one step container at a time, **up to 4 GiB more** (`SDLC_RUNNER_STEP_MEMORY_MB`; also `SDLC_RUNNER_STEP_CPUS`, `SDLC_RUNNER_STEP_PIDS` and `SDLC_RUNNER_STEP_TMP_MB`, whose `/tmp` counts as memory). Disk: the `node24` image is about 0.85 GB compressed and about 3 GB unpacked; the npm cache grows with use (1–5 GB typical); clones up to `SDLC_RUNNER_WORKSPACE_MAX_MB` per running sandbox.
 
 ## Capacity
 
@@ -1136,7 +1136,7 @@ Problems with a gate or an intent (refused commands, held intents, escalations):
 This deletes every intent, the evidence, the audit log and the secrets. Keep a backup first if the records must be kept (the audit log at least 2 years, handbook Ch.3).
 
 1. Stop and remove the containers and their volumes: `docker compose -f platform/deploy/docker-compose.yml --env-file platform/deploy/.env --profile core --profile observability --profile models --profile platform --profile sandbox --profile access --profile knowledge down -v`.
-2. Remove the per-run objects the runner may have left after a crash: containers, networks and volumes whose name starts with `sdlc-sandbox-`, `sdlc-run-` or `sdlc-ws-` (`docker ps -a`, `docker network ls`, `docker volume ls`).
+2. Remove the per-run objects the runner may have left after a crash: containers, networks and volumes whose name starts with `sdlc-sandbox-`, `sdlc-step-`, `sdlc-run-` or `sdlc-ws-` (`docker ps -a`, `docker network ls`, `docker volume ls`).
 3. Remove the images if you want the disk back (`docker image ls`).
 4. On GitHub: uninstall the GitHub App from the repositories, then delete the App and its private key.
 5. Revoke the model provider keys that were stored in OpenBao, at each provider.

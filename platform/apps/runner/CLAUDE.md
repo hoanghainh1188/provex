@@ -3,7 +3,7 @@
 Rules for `platform/apps/runner`, the agent and model adapters (`platform/packages/adapters/agent-openhands`, `agent-opencode`, `model-litellm`), their shared helpers (`platform/packages/agent-kit`), the sandbox images and their tests. `platform/CLAUDE.md` and the root `CLAUDE.md` still apply. Never break a rule here; the detail is in the linked ADR. Each rule ends with its IDs in `design/RULES.md` (ADR-M84).
 
 ## Rules
-- Never add a sandbox environment variable, mount, capability or network outside `docker/guard.ts`. Sandbox egress = LiteLLM and the package proxy only; GitHub is reached by the runner, never by the sandbox (ADR-M25). The socket proxy allowlist equals `ALLOWED_ENDPOINTS`. Create-body denylist shared with the Engine AuthZ plugin (`@provex/docker-authz`, ADR-M105). [R061]
+- Never add a sandbox environment variable, mount, capability or network outside `docker/guard.ts` and, for a ProvEx Engine run, `docker/guard-step.ts`. Sandbox egress = LiteLLM and the package proxy only; GitHub is reached by the runner, never by the sandbox (ADR-M25). The socket proxy allowlist equals `ALLOWED_ENDPOINTS`. Create-body denylist shared with the Engine AuthZ plugin (`@provex/docker-authz`, ADR-M105). [R061]
 - Trust `sdlc.*` labels only on objects with this runner's instance label; one runner process per instance label. [R062]
 - The runner talks to Docker only through its own client (endpoint allowlist); the GitHub App key comes only from OpenBao `kv/shared/github-app`, readable by the api and worker AppRoles, never the runner (ADR-M23, ADR-M25). [R063]
 - Sandbox output is untrusted: changed files, diffs and heads are recomputed outside the sandbox with hardened git. Never push what the sandbox committed, never write the change to a working tree, never force-push; push `agent/INT-…` with an explicit refspec (ADR-M29 §2.5, ADR-M38). [R064]
@@ -17,7 +17,8 @@ Rules for `platform/apps/runner`, the agent and model adapters (`platform/packag
 - Context condensing only for OpenHands work runs whose model has a known context size, and only with the run's own model, LiteLLM URL and virtual key; a summary never leaves the adapter as text: counts in run events, its SHA-256 and length in the log (ADR-M29 §2.10). [R139]
 - Every run's added lines are scanned for secrets outside the sandbox, with the Gitleaks pinned in `platform/deploy/scripts/gitleaks.sh` and only the base commit's `.gitleaks.toml`; `secrets_scanned` holds codes and counts, never a match or a path; G5 holds a run on a finding, a failed scan or no scan (ADR-M93). [R140]
 - Every run's change is measured outside the sandbox (`review-size.ts`): lock files and only the base commit's `linguist-generated` files count apart, never a `.gitattributes` the run changed; `diff_measured` holds counts, never a path; over `run.review_limits`, or not measured, G5 is HITL (ADR-M95). [R142]
-- A stronger sandbox runtime only from `SDLC_RUNNER_SANDBOX_RUNTIME` (`runsc`, `kata`), only on sandbox and scoring containers, never on tool or gateway containers, never on a rootless Engine (ADR-M25 §2.12). [R150]
+- A stronger sandbox runtime only from `SDLC_RUNNER_SANDBOX_RUNTIME` (`runsc`, `kata`), only on sandbox, scoring, engine and step containers, never on tool or gateway containers, never on a rootless Engine (ADR-M25 §2.12). [R150]
+- A step of a ProvEx Engine run: one container per command, one at a time, only through `assertSafeStepSpec`, with an image from the engine image's label; only folders of the run's state volume, never `/state/change`; no secret name in its environment; no network for a `check`. After a stop no step starts. Command, paths and output are never logged (ADR-C05 D2, D8). [R166]
 
 ## Commands
 Run from the repo root.
