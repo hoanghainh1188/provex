@@ -154,5 +154,6 @@ key. Platform không bao giờ tin key này.
 | --- | --- |
 | ADR-C01 mục 5 | Runner nhận 3–6 trong giai đoạn chuyển |
 | ADR-M22 mục 2.4 | Ba mã mới và thứ tự kiểm của v6 |
+| D-03 mục 8 (version 1.62) | Runner nhận 3–6; field của v6 nằm ở `contracts/` |
 | `contracts/README.md` mục 1 | Các version runner nhận |
 | `.github/workflows/ci.yml` | `contracts/**` chạy cả job `ts` |

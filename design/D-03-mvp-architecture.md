@@ -491,7 +491,7 @@ v0.1 builds a light version that **keeps the main idea**:
 | `planned_files` | File list from the G3 plan |
 | `agent_id`, `agent_version`, `instructions_sha256` | From the agent register. Version 1.53 (O06): also `root_instructions_sha256` (null when the agent pins no root file) |
 | `agent_adapter` | From the agent register: `openhands`, `opencode` (version 1.45, X03, QUESTIONS #526) |
-| `schema_version` | `1` (ADR-M22); `2` since X03 (version 1.45): the contract carries `agent_adapter`, and a contract of schema 1 is refused. Version 1.44 (X02, ADR-M69 §2.6), 1.46 (X04): `3` for a contract with `tool_grants`; the runner accepts `2` and `3`, and a version 2 contract has no register tools |
+| `schema_version` | `1` (ADR-M22); `2` since X03 (version 1.45): the contract carries `agent_adapter`, and a contract of schema 1 is refused. Version 1.44 (X02, ADR-M69 §2.6), 1.46 (X04): `3` for a contract with `tool_grants`. `4` since version 1.53 (O06): `repo_path` and `root_instructions_sha256`; `5` since version 1.55 (X13): `memory`. Version 1.62 (#113, ADR-C06 D2): `6` for the ProvEx Engine; the runner accepts `3` to `6` and refuses any other (`schema_unsupported`) |
 | `plan_id`, `plan_sha256` | The plan approved at G3 |
 | `allowed_tools` | Agent's registered tools ∩ tools of the plan task (template T13, handbook Ch.13 G4; QUESTIONS #34). Version 1.44 (X02, ADR-M69 §2.1, §2.3): may hold register tools as `tool:<key>`; a register tool the plan asks for and the run cannot have fails G4 (`tool_not_runnable`) instead of being dropped |
 | `tool_grants` | Version 1.44 (X02, ADR-M69 §2.6), 1.46 (X04, ADR-M87 §5): one entry per register tool: `tool_key`, `tool_version`, `transport`, `image_digest`, `permissions`, `call_rules_sha256` (SHA-256 of the canonical call rules of the permissions, from `@sdlc/contracts`), `backing_services` (`alias:port`), `max_calls` (the run gateway's cap for the tool). The runner refuses a grant it cannot enforce or turn into the gateway's configuration, and a `call_rules_sha256` that differs from its own catalogue (`tool_not_enforceable`) |
@@ -503,6 +503,7 @@ v0.1 builds a light version that **keeps the main idea**:
 | `issued_at`, `expires_at` | Short validity |
 | `signature` | **Ed25519** signature with the platform key |
 
+- The table describes schemas 3 to 5, for OpenHands and OpenCode. The fields of schema 6 are in `contracts/schema/run-contract.v6.schema.json`, and how the platform issues and verifies it is in ADR-C06 (version 1.62).
 - The signed bytes are the RFC 8785 canonical JSON of the contract without the signature; `contract_sha256` is their SHA-256 (ADR-M22).
 - Validity (`expires_at − issued_at`) covers issue → sandbox start only: `run.contract_validity_minutes` in the project config (default 15, warning above 60; QUESTIONS #33). The run itself is capped by `max_duration_min`. `run.contract_clock_skew_seconds` (default 0) applies to the "not yet valid" check only; expiry has no tolerance.
 - The signing key lives in **OpenBao** (Transit engine). The platform sends the contract content to be signed; **the key never leaves OpenBao**.
@@ -821,3 +822,4 @@ ADR-M09 (database/migration tool) and ADR-M10 (OpenHands PoC result) are written
 | 1.59 | 2026-11-15 | Claude Code (task O08 PR 1), approved by Harry in the O08 plan (QUESTIONS #746–#750) | §5.1 api row, §9 GitHub events row, §12 ADR-M11 row: GitHub webhooks through a separate listener, a delivery wakes the poll, polling as reconciliation (ADR-M112) |
 | 1.60 | 2026-11-15 | Claude Code (task H09 PR 2), approved by Harry in the H09 plan (QUESTIONS #733) | §9 Tenant isolation: row-level security built as the second barrier; cross-tenant work loops over the tenants (ADR-M110) |
 | 1.61 | 2026-12-12 | Claude Code (task X05 PR 2a), proposed in the pull request (plan approved by Harry; ADR-M114 §4) | §7.1 `GitHostAdapter.getFileBytesAtCommit`: the bytes of a file at a commit, for Office and PDF files |
+| 1.62 | 2027-01-01 | Claude Code (#113), requested by Harry in the #113 pull request | §8: the runner accepts Run Contract schemas 3 to 6 and no longer schema 2; schema 6 is for the ProvEx Engine, its fields are in `contracts/` (ADR-C06 D2) |
