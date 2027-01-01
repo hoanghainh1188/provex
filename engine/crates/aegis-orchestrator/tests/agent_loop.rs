@@ -1,16 +1,18 @@
 use std::collections::VecDeque;
+use std::future::Future;
 use std::sync::Mutex;
 use std::time::Duration;
 
 use aegis_orchestrator::{
-    COLLAPSED, LoopConfig, LoopEnd, MaxModelCalls, ModelSpec, RetryPolicy, Session, ToolExecutor,
-    ToolOutcome, Warning, run_loop,
+    COLLAPSED, LoopConfig, LoopEnd, MaxModelCalls, ModelSpec, RetryPolicy, Session, StopCheck,
+    ToolExecutor, ToolOutcome, TurnRecord, Warning, run_loop,
 };
 use aegis_provider::{
     CacheTtl, ContentBlock, Message, ModelProvider, ProviderError, Request, Response, StopReason,
     ToolDefinition, Usage,
 };
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 
 struct FakeProvider {
     script: Mutex<VecDeque<Result<Response, ProviderError>>>,
@@ -635,4 +637,148 @@ async fn escalation_drops_thinking_signed_by_the_previous_model() {
     let sent = &requests[0].messages;
     assert_eq!(sent.len(), 3, "full history carried over");
     assert!(!sent.iter().flat_map(|m| &m.content).any(|b| *b == thinking));
+}
+
+/// Stops the work in progress once its token is cancelled (#115).
+struct Stop(CancellationToken);
+
+impl Stop {
+    fn after(delay: Duration) -> Self {
+        let token = CancellationToken::new();
+        let cancel = token.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            cancel.cancel();
+        });
+        Self(token)
+    }
+}
+
+impl StopCheck for Stop {
+    fn check(&self, _: &[TurnRecord]) -> Option<String> {
+        self.0.is_cancelled().then(|| "cancelled".to_owned())
+    }
+
+    fn interrupted(&self) -> impl Future<Output = ()> + Send {
+        self.0.cancelled()
+    }
+}
+
+/// A model whose call never returns.
+struct Hangs;
+
+impl ModelProvider for Hangs {
+    async fn send(&self, _: &Request) -> Result<Response, ProviderError> {
+        std::future::pending().await
+    }
+}
+
+/// Tools whose call named `open` never returns.
+struct HangingTools(FakeTools);
+
+impl ToolExecutor for HangingTools {
+    fn definitions(&self) -> &[ToolDefinition] {
+        self.0.definitions()
+    }
+
+    async fn call(&self, name: &str, input: &Value) -> ToolOutcome {
+        let outcome = self.0.call(name, input).await;
+        if name == "open" {
+            std::future::pending::<()>().await;
+        }
+        outcome
+    }
+}
+
+const HOUR: Duration = Duration::from_secs(3600);
+
+fn stopped(end: &LoopEnd) -> &str {
+    match end {
+        LoopEnd::Stopped { reason } => reason,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_cuts_off_a_model_call_that_never_returns() {
+    let stop = Stop::after(Duration::from_secs(5));
+    let (tools, model, config) = (FakeTools::new(), model(), config());
+    let run = run_loop(&Hangs, &tools, &stop, &model, session(), &config);
+    let outcome = tokio::time::timeout(HOUR, run).await.expect("stopped");
+    assert_eq!(stopped(&outcome.end), "cancelled");
+    assert!(outcome.turns.is_empty());
+}
+
+/// A 429 that names no wait is tried again after 20 s, then after 40 s.
+#[tokio::test(start_paused = true)]
+async fn a_stop_ends_the_wait_before_the_next_attempt() {
+    let limited = || {
+        Err(ProviderError::RateLimited {
+            retry_after_s: None,
+        })
+    };
+    let provider = FakeProvider::new(vec![limited(), limited(), limited()]);
+    let stop = Stop::after(Duration::from_secs(5));
+    let started = tokio::time::Instant::now();
+    let outcome = run_loop(
+        &provider,
+        &FakeTools::new(),
+        &stop,
+        &model(),
+        session(),
+        &config(),
+    )
+    .await;
+    assert_eq!(stopped(&outcome.end), "cancelled");
+    assert_eq!(started.elapsed().as_secs(), 5);
+    assert_eq!(provider.requests().len(), 1, "no further call");
+}
+
+/// The call that asked for the tools is paid for, so it is kept, and every
+/// tool it asked for has an answer.
+#[tokio::test(start_paused = true)]
+async fn a_stop_cuts_off_a_tool_call_that_never_returns() {
+    let provider = FakeProvider::new(vec![Ok(response(
+        vec![
+            tool_use("a", "edit"),
+            tool_use("b", "open"),
+            tool_use("c", "edit"),
+        ],
+        StopReason::ToolUse,
+        usage(100, 0),
+    ))]);
+    let tools = HangingTools(FakeTools::new());
+    let stop = Stop::after(Duration::from_secs(5));
+    let (model, config) = (model(), config());
+    let run = run_loop(&provider, &tools, &stop, &model, session(), &config);
+    let outcome = tokio::time::timeout(HOUR, run).await.expect("stopped");
+    assert_eq!(stopped(&outcome.end), "cancelled");
+    assert_eq!(provider.requests().len(), 1);
+    assert_eq!(
+        tools.0.calls.lock().unwrap().len(),
+        2,
+        "the third tool is not run"
+    );
+    let [turn] = &outcome.turns[..] else {
+        panic!("{:?}", outcome.turns)
+    };
+    assert_eq!(turn.tool_calls.len(), 2, "the calls that were made");
+    assert!(turn.tool_calls[1].is_error);
+    let answers = &outcome.session.messages().last().unwrap().content;
+    assert_eq!(answers.len(), 3);
+}
+
+/// Without `interrupted` a stop waits for the call, as before.
+#[tokio::test(start_paused = true)]
+async fn a_check_that_does_not_interrupt_lets_the_call_end() {
+    let (tools, model, config) = (FakeTools::new(), model(), config());
+    let run = run_loop(
+        &Hangs,
+        &tools,
+        &MaxModelCalls(1),
+        &model,
+        session(),
+        &config,
+    );
+    assert!(tokio::time::timeout(HOUR, run).await.is_err());
 }

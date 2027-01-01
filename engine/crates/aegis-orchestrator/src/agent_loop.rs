@@ -50,6 +50,9 @@ fn input_sha256(input: &Value) -> [u8; 32] {
     Sha256::digest(canonical).into()
 }
 
+/// What stands for a call that a stop cut off.
+const INTERRUPTED: &str = "stopped while in progress";
+
 /// Longest [`ToolCallRecord::target`], in characters.
 const TARGET_MAX: usize = 120;
 
@@ -99,6 +102,13 @@ pub struct TurnRecord {
 pub trait StopCheck {
     /// Returns the reason to stop, or `None` to continue.
     fn check(&self, turns: &[TurnRecord]) -> Option<String>;
+
+    /// Returns once the work in progress must stop too: the model call, the
+    /// wait before its next attempt, and the tool calls. [`Self::check`] then
+    /// gives the reason. By default only the next model call is stopped.
+    fn interrupted(&self) -> impl Future<Output = ()> + Send {
+        std::future::pending()
+    }
 }
 
 /// Stops after a fixed number of model calls in this loop.
@@ -160,7 +170,8 @@ pub enum Warning {
 pub enum LoopEnd {
     /// The model stopped without asking for a tool.
     Finished { stop_reason: Option<StopReason> },
-    /// The [`StopCheck`] ended the loop before the next call.
+    /// The [`StopCheck`] ended the loop: before the next call, or during
+    /// one (see [`StopCheck::interrupted`]).
     Stopped { reason: String },
     /// The provider failed and retries did not help.
     ProviderFailed(ProviderError),
@@ -240,13 +251,22 @@ where
             break LoopEnd::Stopped { reason };
         }
         let request = state.session.request(model, tools.definitions());
-        let (response, attempts) = match send_with_retry(provider, &request, &config.retry).await {
+        let sent = tokio::select! {
+            // A call whose key was taken back with the stop is no failure.
+            biased;
+            () = stop.interrupted() => {
+                let reason = stop.check(&state.turns).unwrap_or_else(|| INTERRUPTED.into());
+                break LoopEnd::Stopped { reason };
+            }
+            sent = send_with_retry(provider, &request, &config.retry) => sent,
+        };
+        let (response, attempts) = match sent {
             Ok(sent) => sent,
             Err(error) => break LoopEnd::ProviderFailed(error),
         };
         state.check_cache(&response.usage);
         let prompt_tokens = prompt_tokens(&response.usage);
-        let end = state.absorb(response, attempts, model, tools).await;
+        let end = state.absorb(response, attempts, model, tools, stop).await;
         observer.turn_done(&state.session, &state.turns).await;
         if let Some(end) = end {
             break end;
@@ -287,15 +307,17 @@ impl LoopState {
 
     /// Records the response and runs the tools it asks for. Returns the
     /// loop end when the model did not ask for (completed) tool calls.
-    async fn absorb<T>(
+    async fn absorb<T, S>(
         &mut self,
         response: Response,
         attempts: u32,
         model: &ModelSpec,
         tools: &T,
+        stop: &S,
     ) -> Option<LoopEnd>
     where
         T: ToolExecutor + Sync,
+        S: StopCheck,
     {
         let Response {
             content,
@@ -312,7 +334,7 @@ impl LoopState {
             let session = std::mem::take(&mut self.session);
             self.session = session.with_assistant(&model.id, Message::assistant(content));
             if executable {
-                execute_tools(tools, &requested).await
+                execute_tools(tools, &requested, stop).await
             } else {
                 (unanswered(&requested, stop_reason), Vec::new())
             }
@@ -472,18 +494,34 @@ fn tool_uses(content: &[ContentBlock]) -> Vec<ToolUse> {
         .collect()
 }
 
-/// Runs the requested tools in order; edits must not race each other.
-async fn execute_tools<T>(
+/// Runs the requested tools in order; edits must not race each other. Once
+/// `stop` interrupts, the call in progress is given up and the rest are not
+/// made; each still gets an answer, so the history stays valid.
+async fn execute_tools<T, S>(
     tools: &T,
     requested: &[ToolUse],
+    stop: &S,
 ) -> (Vec<ContentBlock>, Vec<ToolCallRecord>)
 where
     T: ToolExecutor + Sync,
+    S: StopCheck,
 {
     let mut results = Vec::with_capacity(requested.len());
     let mut records = Vec::with_capacity(requested.len());
+    let mut interrupted = false;
     for call in requested {
-        let outcome = tools.call(&call.name, &call.input).await;
+        if interrupted {
+            results.push(ContentBlock::tool_error(call.id.clone(), INTERRUPTED));
+            continue;
+        }
+        let outcome = tokio::select! {
+            biased;
+            () = stop.interrupted() => {
+                interrupted = true;
+                ToolOutcome { content: INTERRUPTED.to_owned(), is_error: true }
+            }
+            outcome = tools.call(&call.name, &call.input) => outcome,
+        };
         records.push(ToolCallRecord {
             name: call.name.clone(),
             is_error: outcome.is_error,

@@ -374,10 +374,17 @@ impl McpTools {
         }
     }
 
-    /// Closes every server and waits for it to exit.
+    /// Closes every server and waits for it to exit. All at once, so that it
+    /// takes no longer than one: `rmcp` gives a server 3 s to exit by itself,
+    /// 3 s more after SIGTERM, and then kills it (#115).
     pub async fn shutdown(self) {
-        for (_, service) in self.servers {
-            let _ = service.cancel().await;
+        let closing: Vec<_> = self
+            .servers
+            .into_iter()
+            .map(|(_, service)| tokio::spawn(service.cancel()))
+            .collect();
+        for closed in closing {
+            let _ = closed.await;
         }
     }
 }
