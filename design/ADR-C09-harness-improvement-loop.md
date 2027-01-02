@@ -2,9 +2,9 @@
 
 | Mục | Giá trị |
 | --- | --- |
-| Trạng thái | **Proposed** (2027-01-02), chờ Harry duyệt |
+| Trạng thái | **Accepted** (2027-01-02) |
 | Ngày | 2027-01-02 |
-| Người quyết | Harry (owner của ADR). Đã chọn ngày 2027-01-02: cấm cả `platform/` với intent `--from-flaw` (D5); giữ các ngưỡng như đề xuất (D4, D7) |
+| Người quyết | Harry (owner của ADR), duyệt 2027-01-02. Đã chọn ngày 2027-01-02: cấm cả `platform/` với intent `--from-flaw` (D5); giữ các ngưỡng như đề xuất (D4, D7) |
 | Liên quan | Issue #171; SPEC EVL-02, EVL-03, EVL-04, KNW-03, REG-01; ADR-C05 D6, D10; ADR-C07 D2, D6; ADR-E09; ADR-M31 mục 2.5; ADR-M34; ADR-M40 mục 2.2; ADR-M51; ADR-M53; ADR-M81; ADR-M82 mục 2.3, 2.6; ADR-M83 mục 2.3; ADR-M85; ADR-M86; ADR-M97; ADR-M109 |
 | Thay thế | Không thay ADR nào. Giữ nguyên ADR-M109 mục 2.5: platform không tự mở thay đổi |
 
