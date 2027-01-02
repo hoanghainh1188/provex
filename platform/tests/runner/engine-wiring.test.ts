@@ -156,3 +156,12 @@ it('only the engine folder and the registration know the engine (ADR-C05, #120)'
     });
   expect(naming.sort()).toEqual(known);
 });
+
+it('no app says that a run is a shadow run: only tests do, before #125 (ADR-C06 D4)', () => {
+  const root = path.join(repoRoot(), 'platform/apps');
+  const naming = fs
+    .globSync('*/src/**/*.ts', { cwd: root })
+    .filter((file) => fs.readFileSync(path.join(root, file), 'utf8').includes('shadowRun'));
+  // `provisionRun` passes its option on; `main.ts` must never set it.
+  expect(naming).toEqual(['runner/src/provision.ts']);
+});

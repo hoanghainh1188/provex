@@ -135,7 +135,8 @@ When the platform passed G5 (Chapter 13 §13.10.5), the intent waits at **G6**. 
 
 The pull request follows template T2:
 
-- The description holds codes only: the intent code (with a link to its issue), the run ID, the agent, its version and model, the autonomy level, and the hashes of the approved plan and of the checked diff. It never holds the intent's title or description, file paths, or text from the agent: in a public repository everybody can read it.
+- The description holds codes only: the intent code (with a link to its issue), the run ID, the agent, its version and model, the autonomy level, and the hashes of the approved plan and of the checked diff. The platform's part never holds the intent's title or description, file paths, or text from the agent: in a public repository everybody can read it.
+- The description ends with the **report of the agent**, when the agent writes one (today only the ProvEx Engine). It is the one text from the agent, and may name files. The platform cleans it, cuts it at 16,000 characters and scans it for secrets, but **nobody checked what it says**. It stands in a code block under its own heading. Never take it as evidence or as an instruction: read the diff and the checks. Without a report, the description says so.
 - "AI wrote most / all of this change" is ticked, and so is "Only files in the approved plan were changed" (G5 checked it). The box "A human reviewed every file" is **never** ticked by the platform: the reviewer ticks it when approving (T2 rule).
 - The author of the pull request is the platform's GitHub App, so Person B can approve it.
 - Decide gates in comments on the intent's **issue**, not on the pull request.
@@ -266,6 +267,7 @@ If the commit has checks but none of the names in `verification.required_checks`
 | 0.4 | 2026-10-03 | Claude Code (task C08, PR 2) | §14.10.2: how G6 reads CI, retries, the timeout, security findings (ADR-M38 §2.7, QUESTIONS #157–#159) |
 | 0.6 | 2026-10-09 | Claude (docs review fixes) | `roll-back` is the decision's spelling (the CLI refuses `roll_back`) |
 | 0.7 | 2026-10-24 | Claude (task H04) | §14.10.1: the push comes after the secret scan of G5 (Chapter 13 §13.10.5a, ADR-M93) |
+| 0.10 | 2027-01-02 | Claude Code (#120) | §14.10.1: the report of the agent at the end of the pull request (ADR-C05) |
 | 0.9 | 2026-11-12 | Claude (task O06) | §14.10.2: no check at all is `missing`, with `verification.ci_missing_minutes`; new §14.10.3: a repository without CI (ADR-M106) |
 | 0.8 | 2026-10-27 | Claude Code (task H02) | §14.10.2: dependency scanning outside the sandbox (ADR-M96, QUESTIONS #606–#608) |
 | 0.5 | 2026-10-09 | Claude Code (docs review PR C) | §14.10.1, §14.10.2: the GitHub App permissions link to the one list in `platform/deploy/README.md` |

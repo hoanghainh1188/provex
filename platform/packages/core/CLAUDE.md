@@ -27,7 +27,7 @@ Rules for `platform/packages/core`, the worker that runs its loops and workflows
 - Webhook hints (ADR-M112 §2.6): a hint only makes its repository's groups due in the poller loop (the same `pollRepository`, cursor and receipts); never before the rate-limit reset; with `github.webhooks.enabled` the poller reconciles at `reconcile_interval_seconds`. [R159]
 - A Git host or file that cannot be read makes the step wait; it never passes a gate (ADR-M39, ADR-M40). [R057]
 - The platform never raises an intent's data class (ADR-M32). L1 runs never commit or push; their proposal is evidence, downloaded by a person (mode 600, never printed), and only that paused case takes a G4 rejection (ADR-M33 §2.9, ADR-M64). [R058]
-- Pull request text on the public pilot is codes only; the GitHub logins a notice mentions are read when posting, never stored (ADR-M28, ADR-M30). [R060]
+- Pull request text on the public pilot is codes only, but for the agent's report (`reportSection`: in a code block it cannot leave, marked as the agent's; ADR-C05); the GitHub logins a notice mentions are read when posting, never stored (ADR-M28, ADR-M30). [R060]
 
 ## Evidence, retention, reports
 - Evidence is never overwritten (`If-None-Match: *`). Every stored item is re-checked (SHA-256, size) before a pack is built or a file is served: fail closed (ADR-M48). Processes that read client code from the evidence store never log or keep the bytes. [R069]
