@@ -7,7 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
-| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi. 2027-01-02 (#156, Harry duyệt): D3 thêm "Chi tiết để engine làm server": lệnh, port, thứ tự kiểm một lời gọi, và lúc nào engine thoát. D9 thêm cách engine hiểu mã tool có sẵn, và cách chọn profile ngôn ngữ từ `repo_path`. Lý do: register chỉ có ba mã tool chung, khác tên tool của engine; contract không có ngôn ngữ của repo. Không quyết định nào đổi. 2027-01-02 (#157, Harry duyệt): D1 bỏ giới hạn "formatter đọc stdin chưa hỗ trợ", và thêm dbt, OpenTofu và repo nhiều ngôn ngữ vào phần chưa hỗ trợ. D2 thêm "Chi tiết để engine chạy bước": engine đồng bộ cây và chép thư mục dependency thế nào, ACI nhờ engine chạy bước qua đâu, và cách kết thúc nào của bước không pass. Lý do: formatter của Rust cũng đọc stdin, nên giữ giới hạn cũ thì pilot không sửa được file Rust; runner không mount được cache nằm trong `/work`; ACI là process riêng nên cần đường gọi bước. Không quyết định nào đổi 2027-01-02 (#158, Harry duyệt): D1 thêm "Chi tiết của image engine": nội dung image, user, lệnh health check. D2 thêm "Chi tiết của các image bước": gồm ngôn ngữ nào, label được tạo từ đâu, và engine biết image bước của mình bằng cách nào. Lý do: engine phải gửi digest và tên cache trong mỗi yêu cầu bước, nhưng process trong container không đọc được label của chính image đó. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi. 2027-01-02 (#156, Harry duyệt): D3 thêm "Chi tiết để engine làm server": lệnh, port, thứ tự kiểm một lời gọi, và lúc nào engine thoát. D9 thêm cách engine hiểu mã tool có sẵn, và cách chọn profile ngôn ngữ từ `repo_path`. Lý do: register chỉ có ba mã tool chung, khác tên tool của engine; contract không có ngôn ngữ của repo. Không quyết định nào đổi. 2027-01-02 (#157, Harry duyệt): D1 bỏ giới hạn "formatter đọc stdin chưa hỗ trợ", và thêm dbt, OpenTofu và repo nhiều ngôn ngữ vào phần chưa hỗ trợ. D2 thêm "Chi tiết để engine chạy bước": engine đồng bộ cây và chép thư mục dependency thế nào, ACI nhờ engine chạy bước qua đâu, và cách kết thúc nào của bước không pass. Lý do: formatter của Rust cũng đọc stdin, nên giữ giới hạn cũ thì pilot không sửa được file Rust; runner không mount được cache nằm trong `/work`; ACI là process riêng nên cần đường gọi bước. Không quyết định nào đổi 2027-01-02 (#158, Harry duyệt): D1 thêm "Chi tiết của image engine": nội dung image, user, lệnh health check. D2 thêm "Chi tiết của các image bước": gồm ngôn ngữ nào, label được tạo từ đâu, và engine biết image bước của mình bằng cách nào. Lý do: engine phải gửi digest và tên cache trong mỗi yêu cầu bước, nhưng process trong container không đọc được label của chính image đó. Không quyết định nào đổi. 2027-01-02 (#119, Harry duyệt): D1 nói rõ một `repo_path` là thư mục con vẫn chạy được. D5 thêm "Chi tiết để engine chạy job thật": job lấy gì từ contract, `planned_files` được so thế nào, text của việc vào prompt ra sao, và cái gì còn lại sau job. D7 và D9 thêm cách đếm tiến độ, phụ phí `jp.` và cách báo tier dùng model của Core. Lý do: các mục trước nói engine phải làm gì, chưa nói job lấy các giá trị đó từ đâu. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -44,6 +44,7 @@ Từ dùng trong ADR này:
 - dbt và OpenTofu cũng chưa hỗ trợ trong M1: bước gate của chúng cần mount hoặc biến môi trường ngoài danh
   sách ở D2. Engine dừng run, như với sidecar.
 - Repo khai báo nhiều thư mục có ngôn ngữ riêng (`repo.dirs`) cũng chưa hỗ trợ trong M1: engine dừng run.
+  Một `repo_path` là thư mục con thì được: cả run chỉ có một ngôn ngữ, và mọi lệnh chạy trong thư mục đó (#119).
 
 **Chi tiết của image engine** (#158):
 
@@ -363,6 +364,44 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
 - Review round là một run mới trên cùng nhánh. Engine sửa code, platform push và trả lời comment.
 - `aegis-pr` vẫn dùng ở `standalone`, và là nguồn để port các forge khác ở M3.
 
+**Chi tiết để engine chạy job thật** (#119):
+
+- Cấu hình của job được dựng trong code từ contract đã kiểm, `start`, và hai bảng nằm sẵn trong binary: model của
+  từng tier, và giá model. Không đọc file cấu hình, biến môi trường hay file của repo.
+
+  | Job cần | Lấy từ |
+  | --- | --- |
+  | Budget, số lần gọi, thời gian, ngưỡng lặp | Giới hạn của contract (ADR-C04 D5) |
+  | Commit gốc | `base_sha`. Workspace không có commit đó thì job kết thúc bằng `agent_failed`, trước mọi lần gọi model |
+  | Mã của job | Phần sau `agent/` của `branch`. Engine không tạo nhánh; platform push nhánh đó |
+  | Thư mục chạy lệnh | `repo_path`, cho fetch, formatter, `run_tests` và mọi bước gate |
+  | Tool của model | Đúng danh sách ở D9, không thêm tool nào khác |
+  | Image bước, ngôn ngữ | Kết quả kiểm contract (D2, D9) |
+
+- **Chỉ lane sửa bug.** Contract và `start` không có trường nào chọn lane, nên engine đặt cứng lane này. Nó không gọi
+  model Light để phân loại, vì text của việc không được phép chuyển job sang lane khác. Việc thật ra là tính năng mới
+  thì không có test nào fail trước, nên không qua được gate.
+- **Sidecar.** M1 chưa có chỗ nào để một repo governed khai báo sidecar. Nếu sau này có, engine vẫn dừng run như D1.
+  Hiện tại, test cần database sẽ fail vì container bước không có mạng; engine không bỏ qua test đó.
+- **`planned_files` và `repo_path` do bước `scope` của gate kiểm.** File đổi nằm ngoài một trong hai thì bước này fail,
+  và agent được báo tên file để sửa. Luật này luôn bật, khác với các giới hạn `scope` có sẵn. File test tái hiện bug
+  cũng phải nằm trong plan, giống G5. Prompt có danh sách này, để agent biết trước khi sửa.
+- **Cách so** giống `checkScope` của platform: đúng nguyên văn, hoặc theo pattern `*`, `**`, `?` và `{a,b}`. `*` và `**`
+  không khớp tên bắt đầu bằng dấu chấm. Pattern dùng cú pháp khác (`[...]`, `@(...)`, `{1..3}`, `\`) chỉ khớp nguyên
+  văn, nên engine có thể chặt hơn G5, không bao giờ lỏng hơn. Một bảng ca mẫu chung được test ở cả hai phía. Engine tự
+  viết phần so này, không thêm thư viện: thư viện glob của Rust xử lý dấu chấm và `*` khác với Node.
+- **Text của việc.** Spec, plan và feedback vào prompt thành ba khối có tên nguồn, kèm câu nói rõ đây là dữ liệu, không
+  phải chỉ dẫn. Thẻ giả trong text bị làm hỏng như với issue hiện nay. Khối nào bị runner cắt thì prompt nói là bị cắt.
+  Engine không cắt thêm.
+- **Sau job, `/state/change` còn nguyên**, dù job xong, dừng hay lỗi. `standalone` xoá worktree khi job kết thúc; nếu
+  governed cũng làm vậy thì runner không còn gì để đọc.
+- Sổ ghi của job là file trong `/state/engine`, thư mục mà container bước không mount. Không dùng PostgreSQL. Intake, server,
+  đường merge, code graph, remote cache, build cache và Sonar của engine đều tắt.
+- Không mở PR và không có token của Git host nào. Test chứng minh không có lời gọi nào tới Git host và không có push.
+- Process con (git, ACI) không nhận `SESSION_API_KEY`.
+- **Báo cáo** trong `run_result` lấy từ câu trả lời cuối của agent: nguyên nhân, các chỗ đã sửa, test tái hiện, hoặc lý do
+  bỏ cuộc. Báo cáo được che secret và cắt theo giới hạn của contract. Không có câu trả lời thì báo cáo là `null`.
+
 ### D6 – Run Event: engine giữ, runner kéo về
 
 - Engine ghi mỗi event vào hàng đợi trên volume trạng thái trước khi gửi. `poll` mang theo `seq` cuối
@@ -436,6 +475,9 @@ tính thời gian đó là đứng yên, vì bước đã có thời gian tối 
 Engine đếm 2 phút từ lúc nhận `start`, rồi từ mỗi lần `poll`. Chỉ `poll` mới tính; lời gọi khác thì không.
 Hết 2 phút thì engine dừng theo D8 với lý do `kill`, rồi thoát mà không chờ xác nhận. Event cuối vẫn nằm
 trong hàng đợi. Luật này vẫn đúng khi engine đang dừng hoặc đã xong việc.
+
+Engine đếm một lần gọi model khi có câu trả lời, kể cả model Light; đếm tool call khi lượt của model xong; và đếm các
+bước gate đã chạy khi gate xong (#119). Trong lúc gate chạy thì có bước đang chạy, nên số đứng yên không bị coi là treo.
 
 ### D8 – Dừng
 
@@ -535,6 +577,10 @@ như sau, và chỉ đưa cho model các tool được mở:
   Engine không thử lại, và job kết thúc với lý do hết budget. 429 và 529 được thử lại; engine tự chọn thời
   gian chờ khi không có `retry-after` (429: 20 giây rồi 40 giây, vì giới hạn tính theo phút).
 - Text lỗi của LiteLLM có thể chứa virtual key, nên engine bỏ nó và chỉ giữ mã.
+- Tier Light hoặc Expert phải dùng model của Core thì engine ghi một dòng ra stderr, gồm tên tier và model (#119).
+  Không thêm vào Run Event: như trên, thông tin này suy ra được từ contract và digest của image.
+- Engine cộng 10% phụ phí vùng cho mọi model có tên bắt đầu bằng `jp.`, tính theo từng lần gọi (#119). Model nào của ba
+  tier không có giá trong bảng thì job dừng trước lần gọi đầu tiên, vì engine không đếm được tiền của nó.
 - Engine không tự gửi label chi phí. Platform đã gắn label vào virtual key, và LiteLLM chép chúng vào mọi
   lời gọi (ADR-M24 mục 2.2).
 
