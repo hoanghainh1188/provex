@@ -1,11 +1,12 @@
-# ADR-C09 Vòng cải tiến harness: từ lỗi của run tới thay đổi đã được kiểm chứng
+# ADR-C10 Vòng cải tiến harness: từ lỗi của run tới thay đổi đã được kiểm chứng
 
 | Mục | Giá trị |
 | --- | --- |
 | Trạng thái | **Accepted** (2027-01-02) |
 | Ngày | 2027-01-02 |
 | Người quyết | Harry (owner của ADR), duyệt 2027-01-02. Đã chọn ngày 2027-01-02: cấm cả `platform/` với intent `--from-flaw` (D5); giữ các ngưỡng như đề xuất (D4, D7) |
-| Liên quan | Issue #171; SPEC EVL-02, EVL-03, EVL-04, KNW-03, REG-01; ADR-C05 D6, D10; ADR-C07 D2, D6; ADR-E09; ADR-M31 mục 2.5; ADR-M34; ADR-M40 mục 2.2; ADR-M51; ADR-M53; ADR-M81; ADR-M82 mục 2.3, 2.6; ADR-M83 mục 2.3; ADR-M85; ADR-M86; ADR-M97; ADR-M109 |
+| Sửa đổi | 2027-01-02 (#174): đổi số từ ADR-C09 sang ADR-C10, vì [ADR-C09](ADR-C09-engine-run-cost.md) đã là ADR về chi phí của run dùng engine (#121). Không quyết định nào đổi. 2027-01-02 (#174, Harry duyệt): D3 chốt agent chẩn đoán chạy ở worker, và chỉ đọc event, diff và `run_report`, không đọc Langfuse. Thêm việc gateway và sổ chi phí phải nhận. Bỏ câu hỏi mở 1. Lý do: code hiện chưa đọc được nội dung trace, một project Langfuse chứa dữ liệu của mọi tenant, và Interceptor Service chặn call không thuộc run nào. Câu chính của D3 không đổi |
+| Liên quan | Issue #171, #174; SPEC EVL-02, EVL-03, EVL-04, KNW-03, REG-01; ADR-C05 D6, D10; ADR-C07 D2, D6; ADR-E09; ADR-M31 mục 2.5; ADR-M34; ADR-M40 mục 2.2; ADR-M51; ADR-M53; ADR-M81; ADR-M82 mục 2.3, 2.6; ADR-M83 mục 2.3; ADR-M85; ADR-M86; ADR-M97; ADR-M109 |
 | Thay thế | Không thay ADR nào. Giữ nguyên ADR-M109 mục 2.5: platform không tự mở thay đổi |
 
 ## 1. Bối cảnh
@@ -111,9 +112,18 @@ xoá dữ liệu khách đang có (ADR-M51, ADR-M97).
 ### D3 – Agent chẩn đoán chỉ đọc và không có tool
 
 - Là một agent trong register, có fingerprint và phải được duyệt. Không có tool, không có workspace, không có quyền ghi.
+- Chạy trong **worker**, bằng vòng lặp thường, không qua Temporal. Agent không chạy lệnh nào, nên sandbox của runner không bảo vệ
+  thêm được nhiều. Cái giá: worker xử lý text không tin cậy cạnh credential của platform. Vì vậy câu trả lời chỉ được parse theo
+  schema, có giới hạn kích thước, và không bao giờ được dùng làm lệnh, đường dẫn hay câu truy vấn.
 - Gọi model qua LiteLLM như mọi agent, có budget riêng theo tháng. Hết budget thì dừng tới tháng sau.
-- Đầu vào: finding, chuỗi event, diff và `run_report` trong evidence store, và các lần gọi model của run trong
-  Langfuse. Thiếu phần nào thì ghi là thiếu; không đủ bằng chứng thì trả `unknown`.
+- Interceptor Service chặn mọi call không thuộc run đang chạy (ADR-C08 D8, D9), và một dòng chi phí chỉ thuộc về intent hoặc evaluation
+  run. Cả hai phải nhận thêm loại việc "chẩn đoán". Cách làm cần ADR riêng trước khi code (#176).
+- Đầu vào: finding, chuỗi event, và diff cùng `run_report` trong evidence store. Thiếu phần nào thì ghi là thiếu; không đủ bằng chứng
+  thì trả `unknown`.
+- **Không đọc Langfuse.** Một project Langfuse chứa trace của mọi tenant (ADR-M53), nên key đọc sẽ thấy hết.
+- Giới hạn cần biết: run `failed` của engine không có diff, và chỉ run `succeeded` mới có báo cáo (ADR-C05). Với `gate_not_passed` và
+  `gave_up`, agent chỉ có chuỗi event. Nếu 20 chẩn đoán đầu có quá nhiều `unknown`, bước tiếp theo là để engine xuất một bản ghi
+  riêng cho từng run, bằng ADR mới.
 - Đầu ra theo schema cố định. Sai schema thì bỏ, không đoán.
 - Mọi đầu vào là **dữ liệu không tin cậy**: redact secret, vô hiệu tag của platform, gắn nhãn dữ liệu (ADR-E09).
 - Chạy theo lô, không chạy trong lúc run đang diễn ra.
@@ -190,6 +200,9 @@ Không phần nào nằm trong M1. Các ngưỡng là mức khởi đầu Harry 
 | AI tự mở intent và tự merge bản sửa | Trái ADR-M109 mục 2.5. Chưa có dữ liệu để tin |
 | LLM gom nhóm và đặt tên flaw | Kết quả đổi theo mỗi lần chạy, không theo dõi được theo thời gian |
 | Ghi lời giải thích vào Run Event hoặc bảng finding | Trái R030; không xoá được khi khách yêu cầu |
+| Agent chẩn đoán chạy ở runner | Cần contract mới, hàng đợi và container cho một việc không chạy lệnh nào |
+| Đọc các lần gọi model trong Langfuse | Key đọc được mọi tenant; chỉ một bộ lọc tag ngăn cách họ |
+| Engine xuất bản ghi riêng cho từng run ngay từ đầu | Phải đổi contract và lưu thêm dữ liệu nhạy cảm, khi chưa biết có cần không |
 | Tự đưa chẩn đoán vào prompt của agent sửa | Mở đường cho prompt injection đi từ trace của run này sang run khác |
 | Đặt tập giữ kín trong repo | Agent đọc được, nên không còn là giữ kín |
 | Thêm Run Event mới ngay từ đầu | Chưa biết cần số liệu nào; event đã có đủ cho giai đoạn 1 |
@@ -216,7 +229,5 @@ Không phần nào nằm trong M1. Các ngưỡng là mức khởi đầu Harry 
 
 ## 6. Câu hỏi mở
 
-1. Agent chẩn đoán chạy ở worker hay runner? Worker đã đọc được evidence store và Langfuse, còn runner có sẵn đường gọi model theo
-   budget. Quyết trong issue của giai đoạn 2.
-2. Có cần tập giữ kín chạy trên chính `provex` không? Lịch sử repo đã công khai, và task set gắn riêng hiện chỉ chạy trên repo mẫu.
-3. Có cần cho phép flaw gom qua nhiều project của cùng tenant không? Bản này không cho, để tránh trộn dữ liệu.
+1. Có cần tập giữ kín chạy trên chính `provex` không? Lịch sử repo đã công khai, và task set gắn riêng hiện chỉ chạy trên repo mẫu.
+2. Có cần cho phép flaw gom qua nhiều project của cùng tenant không? Bản này không cho, để tránh trộn dữ liệu.
