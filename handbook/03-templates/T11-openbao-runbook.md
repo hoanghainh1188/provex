@@ -198,7 +198,7 @@ OpenBao's listener 8200 speaks TLS on every machine (task A10, `design/ADR-M63-o
 
 - `pnpm openbao:tls check` fails within 30 days of the end; `up.sh` prints a warning at every start; `pnpm doctor` shows both end dates (`openbao.tls_expiry`). Put the end date in the team calendar with a reminder 30 days before.
 - To renew: take the CA folder out of the safe, run `pnpm openbao:tls server <ca-folder>`, then `pnpm openbao:tls reload`. OpenBao reads the new certificate and **stays unsealed**; the clients keep working (same CA). Put the CA folder back; record it in the operations log.
-- A new CA (every 5 years, or after a leak): `pnpm openbao:tls ca` in a new folder, `server`, `reload`, then restart every client (`sdlc-api`, `sdlc-worker`, `sdlc-runner`, `litellm-agent`): they read `ca.pem` when they start.
+- A new CA (every 5 years, or after a leak): `pnpm openbao:tls ca` in a new folder, `server`, `reload`, then restart every client (`sdlc-api`, `sdlc-worker`, `sdlc-runner`, `litellm-agent`, `sdlc-interceptor`): they read `ca.pem` when they start.
 
 ### 3d. TLS for team access: the proxy's certificate
 
@@ -536,7 +536,7 @@ The worker (service `sdlc-worker`, task B06) polls GitHub and handles the commen
 | What | Steps |
 |---|---|
 | The worker's secret IDs (`worker` and `cost-controller`, every 90 days, section 8.1) | `pnpm openbao:bootstrap worker-credentials`, then restart `sdlc-worker`. The command destroys the old secret IDs itself (section 8.1) |
-| The `platform_app` password | Change it in PostgreSQL and in `.env`, run `api-credentials`, `worker-credentials` and `runner-credentials`, then restart `sdlc-api`, `sdlc-worker` and `sdlc-runner` |
+| The `platform_app` password | Change it in PostgreSQL and in `.env`, run `api-credentials`, `worker-credentials`, `runner-credentials` and `interceptor-credentials`, then restart `sdlc-api`, `sdlc-worker`, `sdlc-runner` and `sdlc-interceptor` |
 | The GitHub App key | Section 5b. No restart: the worker reads the key again after 10 minutes |
 
 ## 5g. The runner and sandboxes (Compose profile `sandbox`)
@@ -613,7 +613,7 @@ By default a sandbox runs on the host's kernel. gVisor (`runsc`) or Kata Contain
 
 | What | Steps |
 |---|---|
-| The `platform_app` password | See section 5f: all three credentials commands, then restart the three services |
+| The `platform_app` password | See section 5f: all four credentials commands, then restart the four services |
 | The runner's secret ID (every 90 days, section 8.1) | `pnpm openbao:bootstrap runner-credentials`, then restart `sdlc-runner`. The command destroys the old secret ID itself (section 8.1) |
 | The runner's evidence key (`runner-evidence`, every 90 days or when it may have leaked) | `pnpm openbao:bootstrap runner-evidence-credentials`, then restart `sdlc-runner`. The old key stops working at once; do it when no run is ending and no push is under way (a failed push is tried again) |
 
@@ -1002,7 +1002,7 @@ LiteLLM asks the Interceptor Service (service `sdlc-interceptor`, `design/ADR-C0
 | What | Steps |
 |---|---|
 | The secret ID (every 90 days, section 8.1) | `pnpm openbao:bootstrap interceptor-credentials`, then restart `sdlc-interceptor`. The command destroys the old secret ID itself (section 8.1) and keeps the service key |
-| The `platform_app` password | Section 5f; also run `interceptor-credentials` and restart `sdlc-interceptor` |
+| The `platform_app` password | Section 5f |
 | The service key | Store a new random value at `kv/interceptor/service-key`, field `value` (section 5b shows how to make one that nobody sees). Restart `sdlc-interceptor` and `litellm-agent`, then `litellm`. Until all three have the new key, every model call is blocked: do it when no run is going on |
 
 ### What the codes mean

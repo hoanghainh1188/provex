@@ -228,6 +228,31 @@ describe('V24 dev:models:up fresh bootstrap, reboot unseal, and token revocation
     );
   });
 
+  it('says what an OpenBao from before the Interceptor Service needs when the start fails (#122)', async () => {
+    const dir = makeTempDir('sdlc-v24-old-');
+    const envFile = path.join(dir, '.env');
+    fs.writeFileSync(envFile, 'COMPOSE_PROJECT_NAME=sdlc\n', { mode: 0o600 });
+    const exec: Exec = (cmd, args) =>
+      Promise.resolve(
+        cmd.endsWith('up.sh') && args.includes('models')
+          ? { status: 1, stdout: '', stderr: 'litellm-agent is unhealthy' }
+          : { status: 0, stdout: 'OpenBao is unsealed\n', stderr: '' },
+      );
+    const lines: string[] = [];
+    await expect(
+      devModelsUp({
+        repoRoot: root,
+        envFile,
+        nodeEnv: 'development',
+        stdinIsTTY: true,
+        exec,
+        prompts: { hidden: () => Promise.reject(new Error('no prompt')) },
+        log: (line) => lines.push(line),
+      }),
+    ).rejects.toThrow(DevModelsStepError);
+    expect(lines.join('\n')).toContain('interceptor-credentials');
+  });
+
   it('revokes temporary admin token even when a later step fails', async () => {
     const dir = makeTempDir('sdlc-v24-fail-');
     const envFile = path.join(dir, '.env');
@@ -304,6 +329,7 @@ describe('V24 dev:models:up fresh bootstrap, reboot unseal, and token revocation
     expect(calls[0]?.args).toContain('stop');
     expect(calls[0]?.args).toContain('litellm');
     expect(calls[0]?.args).toContain('litellm-agent');
+    expect(calls[0]?.args).toContain('sdlc-interceptor');
     expect(calls[0]?.args).not.toContain('--volumes');
   });
 });

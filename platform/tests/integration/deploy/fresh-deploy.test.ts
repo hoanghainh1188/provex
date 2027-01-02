@@ -189,7 +189,7 @@ describe.skipIf(!enabled)(
       // Steps 2–7: the command's own code, with every credentials command of README step 5.
       const first = await serverSetup(base, deps).catch(stopped);
       expect(first.outcome).toBe('done');
-      expect(CREDENTIALS_COMMANDS.length).toBe(10);
+      expect(CREDENTIALS_COMMANDS.length).toBe(11);
       mark('server_setup');
       d.adoptDatabase();
       // Step 10 on the started platform; then steps 8–13 through the command (V19).
@@ -234,6 +234,7 @@ describe.skipIf(!enabled)(
         'temporal',
         'litellm-agent',
         'litellm',
+        'sdlc-interceptor',
         'sdlc-api',
         'sdlc-worker',
         'sdlc-runner',

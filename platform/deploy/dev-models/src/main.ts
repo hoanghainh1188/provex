@@ -56,7 +56,7 @@ function usage(): void {
   process.stderr.write(
     [
       'Usage:',
-      '  pnpm dev:models:up [--ollama <url>]   Bootstrap/unseal dev OpenBao and start models (litellm, litellm-agent)',
+      '  pnpm dev:models:up [--ollama <url>]   Bootstrap/unseal dev OpenBao and start models (litellm, litellm-agent, sdlc-interceptor)',
       '  pnpm dev:models:down                  Stop dev LiteLLM services (volumes preserved)',
       '',
     ].join('\n'),

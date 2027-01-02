@@ -242,10 +242,20 @@ export async function devModelsUp(deps: DevModelsUpDeps): Promise<DevModelsUpRes
 
   // Step 4: Bring `core` + `models` (`litellm`, `litellm-agent`, `sdlc-interceptor`) to healthy.
   deps.log('[4/4] Starting models profile (litellm, litellm-agent, sdlc-interceptor)...');
-  await deploy.up(DEV_MODELS_PROFILES);
+  try {
+    await deploy.up(DEV_MODELS_PROFILES);
+  } catch (error) {
+    if (state !== 'uninitialised') deps.log(OLD_STACK_HINT);
+    throw error;
+  }
 
   return { state, composeProject, keyFile, providerStored };
 }
+
+/** An OpenBao from before #122 has no key for the Interceptor Service, and only an admin can add it. */
+const OLD_STACK_HINT =
+  'If this OpenBao is older than the Interceptor Service (#122): run `pnpm openbao:bootstrap configure`, ' +
+  'then `pnpm openbao:bootstrap interceptor-credentials`, and start again (deploy README, "Upgrade").';
 
 export interface DevModelsDownDeps {
   readonly repoRoot: string;
@@ -272,6 +282,7 @@ export async function devModelsDown(deps: DevModelsDownDeps): Promise<ExecResult
       'stop',
       'litellm',
       'litellm-agent',
+      'sdlc-interceptor',
     ],
     { env: { SDLC_ENV_FILE: deps.envFile } },
   );
