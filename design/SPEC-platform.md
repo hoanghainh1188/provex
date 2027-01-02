@@ -215,6 +215,11 @@ Hệ thống có 14 module chức năng, mỗi chức năng có mã riêng để
 | EVL-04 | Bắt buộc chạy eval khi fingerprint đổi: model, prompt, skill, tool | Must | M2 |
 | EVL-05 | Test prompt injection định kỳ | Must | M2 |
 | EVL-06 | Đo tỷ lệ chặn nhầm và độ trễ của interceptor ở mode `monitor` trước khi chuyển sang `enforce` | Must | M2 |
+| EVL-07 | Gom triệu chứng lỗi của run thành finding có mã, do code suy ra từ event đã có ([ADR-C09](ADR-C09-harness-improvement-loop.md) D1) | Should | M2 |
+| EVL-08 | Agent chỉ đọc chẩn đoán nguyên nhân; code gom finding thành flaw để người xử lý (ADR-C09 D2–D4) | Should | M2 |
+| EVL-09 | Người mở intent từ flaw, AI viết bản sửa harness; chỉ nhận khi có evaluation trước và sau (ADR-C09 D5, D6) | Could | M3 |
+
+EVL-07 đến EVL-09 còn có điều kiện bắt đầu và điều kiện dừng riêng (ADR-C09 D7). Milestone ở bảng là sớm nhất, không phải cam kết.
 
 ### Module 13 — Quản trị và Tích hợp (ADM)
 
@@ -664,6 +669,7 @@ Một PostgreSQL duy nhất là nguồn sự thật, dùng row-level security th
 | Bằng chứng | AuditEvent | hash trước, hash hiện tại, actor, hành động | Hash chain, JSON chuẩn hóa RFC 8785 |
 | Bằng chứng | EvidencePack, LedgerEntry | manifest, ngày niêm phong; token, USD | WORM; ledger từng lần gọi model |
 | Kiến thức | MemoryVersion, Lesson | set hash, commit, người duyệt | Memory thuộc project, không chia sẻ qua artifact |
+| Cải tiến harness | Finding, Diagnosis, Flaw | mã triệu chứng, mã nguyên nhân, fingerprint, kết quả xử lý | Chỉ mã và số đếm, chỉ ghi thêm. Phần text của chẩn đoán nằm ở evidence store (ADR-C09) |
 
 **Fingerprint của agent** = SHA-256 của: runtime image digest, model ref, hash của instruction, danh sách skill đã sắp xếp kèm hash, danh sách tool đã sắp xếp kèm digest. Đổi bất kỳ thành phần nào là ra version mới, và kết quả eval cũ không còn hiệu lực.
 
@@ -743,6 +749,7 @@ Nguyên tắc gốc: LLM là thành phần xác suất, nên mọi kiểm soát 
 | Provider đổi hành vi model | Model cùng tên nhưng chất lượng giảm | Model ref trong fingerprint; recertify ≤ 3 tháng; eval định kỳ | REG-05, EVL-04 |
 | Sửa audit để che dấu | Xóa dòng approval | Hash chain; WORM; không cấp quyền DELETE | EVD-01, EVD-02 |
 | Agent tràn chi phí | Vòng lặp gọi model liên tục | Circuit breaker theo USD và số lần gọi; budget tập trung | EXE-05 |
+| AI nới lỏng phần kiểm soát chính nó | Bản sửa harness bỏ bớt một check của gate để task dễ đạt hơn | Danh sách đường dẫn cấm trong code; tập giữ kín; người mở intent và merge | EVL-09 |
 
 ## Tái sử dụng từ hai hệ thống
 
