@@ -312,6 +312,100 @@ fn a_second_suite_run_with_lost_output_clears_no_test() {
     }
 }
 
+/// pytest's output of a run that stopped before its summary: no test is named in it.
+const CUT: &str = "============ test session starts ============\ncollected 3 items\n";
+const NAMED: &str = "=========== short test summary info ===========\n\
+    FAILED tests/repro.py::test_old - assert 1 == 2\n\
+    ============ 1 failed, 2 passed in 0.12s ============\n";
+
+/// The gate on pytest's output, whose parser marks a run that did not finish.
+fn pytest_gate(script: Script) -> Ran {
+    let profile = profile(Language::Rust, &PROFILE.replace("libtest", "pytest"));
+    gate_with(script, &profile, None, None, |_| {})
+}
+
+const UNFINISHED: [StepEnd; 2] = [StepEnd::TimedOut, StepEnd::OutOfMemory];
+
+/// The failure is the patch's; a run that did not get to the test does not say otherwise.
+#[test]
+fn a_rerun_that_did_not_finish_clears_no_test() {
+    for end in UNFINISHED {
+        let (ones, suites) = (Mutex::new(0), Mutex::new(0));
+        let ran = pytest_gate(Box::new(move |base, program| {
+            let count = match program {
+                "one" if base => return exited(1, &NAMED.replace("test_old", "repro")),
+                "one" => &ones,
+                "suite" if !base => &suites,
+                _ => return None,
+            };
+            let mut count = count.lock().unwrap();
+            *count += 1;
+            match (program, *count) {
+                ("one", 1) => exited(0, "===== 1 passed in 0.1s =====\n"),
+                ("suite", 1) => exited(1, NAMED),
+                // First the suspect alone, then the whole suite.
+                _ => Some(Ok(ended(end, CUT, false))),
+            }
+        }));
+        let step = ran.step(StepName::Test);
+        assert_eq!(step.status, StepStatus::Failed, "{end:?}: {}", step.detail);
+        let suites = ran.fake.asked.lock().unwrap();
+        let suites = suites.iter().filter(|(_, c)| c.argv[0] == "no-such-suite");
+        assert_eq!(suites.count(), 3, "with the patch, on the base, and again");
+    }
+}
+
+/// Neither run has a summary; that does not make the patch's failure an old one.
+#[test]
+fn a_base_suite_that_did_not_finish_excuses_nothing() {
+    for end in UNFINISHED {
+        let ran = pytest_gate(Box::new(move |base, program| match (program, base) {
+            ("one", true) => exited(1, &NAMED.replace("test_old", "repro")),
+            ("suite", false) => exited(1, CUT),
+            ("suite", true) => Some(Ok(ended(end, CUT, false))),
+            _ => None,
+        }));
+        let step = ran.step(StepName::Test);
+        assert_eq!(step.status, StepStatus::Failed, "{end:?}: {}", step.detail);
+        assert!(
+            step.detail.contains("on the base revision"),
+            "{}",
+            step.detail
+        );
+    }
+}
+
+/// On the base the reproduction must fail, not be stopped; with and without its files there.
+#[test]
+fn a_reproduction_cut_short_on_the_base_proves_nothing() {
+    let named = NAMED.replace("test_old", "repro");
+    let stops = "!!!!! Interrupted: 1 error during collection !!!!!\n";
+    for (end, truncated) in [
+        (StepEnd::TimedOut, false),
+        (StepEnd::OutOfMemory, false),
+        (StepEnd::Exited(1), true),
+    ] {
+        for with_files in [true, false] {
+            let (named, runs) = (named.clone(), Mutex::new(0));
+            let ran = pytest_gate(Box::new(move |base, program| {
+                if (program, base) != ("one", true) {
+                    return None;
+                }
+                let mut runs = runs.lock().unwrap();
+                *runs += 1;
+                match (with_files, *runs) {
+                    (true, _) => Some(Ok(ended(end, &named, truncated))),
+                    (false, 1) => exited(2, stops),
+                    (false, _) => Some(Ok(ended(end, stops, truncated))),
+                }
+            }));
+            let step = ran.step(StepName::ReproTest);
+            let case = format!("{end:?} {truncated} {with_files}");
+            assert_eq!(step.status, StepStatus::Failed, "{case}: {}", step.detail);
+        }
+    }
+}
+
 #[test]
 fn a_coverage_report_behind_a_link_is_none() {
     let ran = gate(Box::new(|_, _| None));

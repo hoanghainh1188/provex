@@ -98,6 +98,15 @@ impl Exit {
     pub fn success(self) -> bool {
         self == Self::Code(0)
     }
+
+    /// It was stopped, or part of its output is lost: what its log does not
+    /// say proves nothing, neither that a test passes nor that it fails.
+    pub fn cut_short(self) -> bool {
+        matches!(
+            self,
+            Self::TimedOut | Self::OutOfMemory { .. } | Self::Truncated
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

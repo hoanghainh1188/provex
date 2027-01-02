@@ -66,6 +66,18 @@ impl<'a> Run<'a> {
         let on_base = match base.exit {
             Exit::Cancelled => return Ok(StepReport::skipped(name, Skip::Cancelled)),
             e if e.success() => BTreeSet::new(),
+            e if e.cut_short() => {
+                return fail(
+                    &[&patched, &base],
+                    format!(
+                        "the tests fail ({}), and on the base revision they did not finish \
+                         ({}), so there is nothing to compare:\n{}",
+                        exit_text(patched.exit),
+                        exit_text(e),
+                        tail(&patched.log)
+                    ),
+                );
+            }
             _ => {
                 // With no test run on the base, its failures and the
                 // patch's cannot be compared: a patch that leaves the
@@ -230,7 +242,7 @@ impl<'a> Run<'a> {
                 if ran.exit == Exit::Cancelled {
                     return Ok(None);
                 }
-                let (failing, unclear) = if ran.exit == Exit::Truncated {
+                let (failing, unclear) = if ran.exit.cut_short() {
                     (BTreeSet::new(), true)
                 } else if ran.exit.success() {
                     let output = read_log(&ran.log);
@@ -255,8 +267,8 @@ impl<'a> Run<'a> {
         if again.exit == Exit::Cancelled {
             return Ok(None);
         }
-        // With part of its output lost, it clears no test.
-        if again.exit != Exit::Truncated {
+        // Cut short, it clears no test.
+        if !again.exit.cut_short() {
             let failing = if again.exit.success() {
                 BTreeSet::new()
             } else {
