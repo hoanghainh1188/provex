@@ -1,6 +1,6 @@
 // #113, ADR-C06 on a live PostgreSQL: the worker's side issues a Run Contract v6 through the
-// OpenBao Transit client, and the runner's side accepts it only as a shadow run until the
-// interceptor chain can be enforced (#122, #125).
+// OpenBao Transit client, and the runner's side accepts it only when the gateway applies its chain
+// (#122).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
@@ -14,6 +14,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { parseTenantId } from '../../../packages/core/src/db/tenant-id.js';
 import type { TenantScope } from '../../../packages/core/src/db/tenant-scope.js';
+import { builtInChain } from '../../../packages/core/src/interceptors/index.js';
 import { Registry } from '../../../packages/core/src/registry/registry.js';
 import {
   issueEngineRunContract,
@@ -41,6 +42,9 @@ const GRANT = {
   backing_services: [],
   max_calls: 10,
 };
+
+/** The gateway applies every chain. */
+const ENFORCED = { interceptorsEnforceable: () => true };
 
 const registry = new Registry({
   policyFactory: (config) => createSimplePolicyEngine({ config }),
@@ -198,52 +202,43 @@ describeDb('#113: Run Contract v6 on PostgreSQL', () => {
 
   it('refuses the empty chain unless the caller says it is a shadow run', async () => {
     const s = await seed();
-    const { envelope, run } = await issue(s);
-    expect(await verify(envelope)).toEqual({
+    const issued = (await issue(s)).envelope.contract;
+    // The platform issues no such contract any more (ADR-C08 D7).
+    const envelope = await signed(s, { ...issued, interceptors: [] });
+    const runId = envelope.contract.run_id;
+    expect(await verify(envelope, ENFORCED)).toEqual({
       ok: false,
       reason: 'interceptor_not_enforceable',
-      runId: run.id,
+      runId,
     });
-    expect((await s.scope.runEvents.list(run.id)).at(-1)).toMatchObject({
+    expect((await s.scope.runEvents.list(runId)).at(-1)).toMatchObject({
       event_type: 'contract_rejected',
       payload: { reason: 'interceptor_not_enforceable' },
     });
     expect(await verify(envelope, { shadowRun: true })).toMatchObject({
       ok: true,
       contract: { schema_version: 6 },
-      run: { id: run.id },
+      run: { id: runId },
     });
   });
 
   it('accepts a chain only when the runner can enforce all of it, shadow or not', async () => {
     const s = await seed();
     const { envelope } = await issue(s);
-    const interceptors: EngineRunContract['interceptors'] = [
-      {
-        interceptor_key: 'residency',
-        interceptor_version: '1.0.0',
-        sha256: SHA('d'),
-        hook: 'pre_llm',
-        order: 0,
-        on_failure: 'fail_closed',
-        timeout_ms: 300,
-      },
-    ];
-    // Issued with a chain, as #122 will do.
-    const chained = await signed(s, { ...envelope.contract, interceptors });
+    expect(envelope.contract.interceptors).toEqual(builtInChain());
     const refused = { ok: false, reason: 'interceptor_not_enforceable' };
-    expect(await verify(chained)).toMatchObject(refused);
-    expect(await verify(chained, { shadowRun: true })).toMatchObject(refused);
+    expect(await verify(envelope)).toMatchObject(refused);
+    expect(await verify(envelope, { shadowRun: true })).toMatchObject(refused);
     const seen: unknown[] = [];
     expect(
-      await verify(chained, {
+      await verify(envelope, {
         interceptorsEnforceable: (chain) => {
           seen.push(chain);
           return true;
         },
       }),
     ).toMatchObject({ ok: true });
-    expect(seen).toEqual([interceptors]);
+    expect(seen).toEqual([builtInChain()]);
   });
 
   it('records a refusal of a contract the platform signed, also before the stored one is compared', async () => {
@@ -258,7 +253,7 @@ describeDb('#113: Run Contract v6 on PostgreSQL', () => {
     for (const [reason, changed] of refusals) {
       const envelope = await signed(s, structuredClone(changed) as EngineRunContract);
       const runId = envelope.contract.run_id;
-      expect(await verify(envelope, { shadowRun: true })).toEqual({ ok: false, reason, runId });
+      expect(await verify(envelope, ENFORCED)).toEqual({ ok: false, reason, runId });
       expect((await s.scope.runEvents.list(runId)).at(-1)).toMatchObject({
         event_type: 'contract_rejected',
         payload: { reason },
@@ -284,12 +279,12 @@ describeDb('#113: Run Contract v6 on PostgreSQL', () => {
     const { envelope } = await issue(s);
     const contract = { ...envelope.contract, max_iterations: 41 };
     const { signature } = await key.sign(runContractBytes(contract));
-    expect(await verify({ contract, signature }, { shadowRun: true })).toMatchObject({
+    expect(await verify({ contract, signature }, ENFORCED)).toMatchObject({
       ok: false,
       reason: 'mismatch',
     });
     const later = () => new Date(Date.parse(envelope.contract.expires_at));
-    expect(await verify(envelope, { shadowRun: true, now: later })).toMatchObject({
+    expect(await verify(envelope, { ...ENFORCED, now: later })).toMatchObject({
       ok: false,
       reason: 'expired',
     });
@@ -312,7 +307,7 @@ describeDb('#113: Run Contract v6 on PostgreSQL', () => {
       },
     });
     expect(
-      await verify(envelope, { shadowRun: true, toolGrantsEnforceable: () => true }),
+      await verify(envelope, { ...ENFORCED, toolGrantsEnforceable: () => true }),
     ).toMatchObject({ ok: false, reason: 'tool_not_enforceable' });
   });
 
@@ -322,14 +317,14 @@ describeDb('#113: Run Contract v6 on PostgreSQL', () => {
       planTools: ['editor', 'git', 'tool:docs'],
       toolGrants: [GRANT],
     });
-    expect(await verify(granted.envelope, { shadowRun: true })).toMatchObject({
+    expect(await verify(granted.envelope, ENFORCED)).toMatchObject({
       ok: false,
       reason: 'tool_not_enforceable',
     });
     const { envelope, run } = await issue(s);
     await sql`UPDATE runs SET status = 'provisioning' WHERE tenant_id = ${s.scope.tenantId}
       AND id = ${run.id}`.execute(t.appAs(s.scope.tenantId));
-    expect(await verify(envelope, { shadowRun: true })).toMatchObject({
+    expect(await verify(envelope, ENFORCED)).toMatchObject({
       ok: false,
       reason: 'run_not_startable',
     });

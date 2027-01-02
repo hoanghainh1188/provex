@@ -25,6 +25,7 @@ import type {
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createDecide, type DecideDeps } from '../../../apps/interceptor/src/index.js';
 import { CostController, CostError } from '../../../packages/core/src/cost/index.js';
 import { DbError } from '../../../packages/core/src/db/errors.js';
 import type { TenantScope } from '../../../packages/core/src/db/tenant-scope.js';
@@ -394,6 +395,29 @@ describeDb('L04 PR 4a: the evaluation contract, key and spend on PostgreSQL', ()
         models: [MODEL],
         maxBudgetUsd: '1',
       });
+    });
+
+    it('#122 (ADR-C08 D8): the gateway lets its calls through while it is open, for its tenant only', async () => {
+      const w = await world();
+      const other = await world();
+      const id = w.runs[0]!;
+      const ask = (slug: string, keyAlias = `run-${id}`) =>
+        createDecide({
+          db: db.app as unknown as DecideDeps['db'],
+          providerTypes: () => Promise.resolve(new Map()),
+          log: () => undefined,
+        })(
+          { hook: 'pre_llm', keyAlias, teamId: `sdlc-tenant-${slug}`, model: MODEL, texts: [] },
+          { budgetMs: 1_000 },
+        );
+      const refused = { outcome: 'deny', reason: 'run_not_active' };
+      expect(await ask(w.slug)).toEqual({ outcome: 'allow' });
+      expect(await ask(other.slug)).toEqual(refused);
+      expect(await ask(w.slug, `tool-${id}-docs`)).toEqual(refused);
+      await sql`UPDATE evaluation_runs SET status = 'cancelled', finished_at = now() WHERE id = ${id}`.execute(
+        db.appAs(w.scope.tenantId),
+      );
+      expect(await ask(w.slug)).toEqual(refused);
     });
 
     it('caps the key at what is left of the evaluation or of the tenant, and refuses a missing contract', async () => {

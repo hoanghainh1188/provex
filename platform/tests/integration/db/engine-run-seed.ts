@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 
 import { createSimplePolicyEngine } from '@provex/adapter-policy-simple';
 import type { RunStatus, ToolGrant } from '@provex/platform-contracts';
-import { sql } from 'kysely';
+import { type RawBuilder, sql } from 'kysely';
 
 import type { TenantScope } from '../../../packages/core/src/db/tenant-scope.js';
 import { parseTenantId } from '../../../packages/core/src/db/tenant-id.js';
@@ -130,4 +130,19 @@ export async function seedEngineRun(
     tenantId: tenant.id,
     correlationId: envelope.contract.correlation_id,
   };
+}
+
+/** Changes the stored contract, which is append-only: as the owner, without the triggers. */
+export async function changeContract(
+  t: TestDatabase,
+  runId: string,
+  change: object,
+  base: RawBuilder<unknown> = sql`contract_json`,
+): Promise<void> {
+  await t.owner.transaction().execute(async (tx) => {
+    await sql`ALTER TABLE run_contracts DISABLE TRIGGER USER`.execute(tx);
+    await sql`UPDATE run_contracts SET contract_json = ${base} || ${JSON.stringify(change)}::jsonb
+      WHERE run_id = ${runId}`.execute(tx);
+    await sql`ALTER TABLE run_contracts ENABLE TRIGGER USER`.execute(tx);
+  });
 }

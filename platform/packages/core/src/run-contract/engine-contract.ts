@@ -7,6 +7,7 @@ import { parseContract, ParseError } from '@provex/contracts';
 import { ENGINE_ADAPTER, type DataClass, type ProjectConfig } from '@provex/platform-contracts';
 
 import { trustTierOf } from '../agents/trust-tier.js';
+import { builtInChain } from '../interceptors/registry.js';
 import { runContractBytes, type EngineRunContract } from './canonical.js';
 import { RunContractError } from './errors.js';
 import { resolveGovernance, type GovernanceFacts } from './governance.js';
@@ -122,9 +123,8 @@ export function buildEngineRunContract(facts: EngineContractFacts): EngineRunCon
     agent: agentOf(facts),
     allowed_tools: allowedTools(facts.agent.tools, facts.planTools),
     tool_grants: httpGrants(facts.toolGrants),
-    // Only what is enforced is listed: nothing until #122. The runner accepts an empty chain only
-    // for a shadow run (ADR-C06 D4).
-    interceptors: [],
+    // The policy floor, also for a shadow run (ADR-C08 D7). Only what is enforced is listed.
+    interceptors: builtInChain(),
     memory: facts.memory ? { ...facts.memory } : MEMORY_OFF,
     // No tool of the register has the permission `search_knowledge` yet (I5).
     knowledge: null,

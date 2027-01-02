@@ -13,3 +13,13 @@ export {
 } from './mapping.js';
 export { LiteLLMEmbedder, type LiteLLMEmbedderOptions } from './embed.js';
 export { LiteLLMKeySpendReader, type LiteLLMKeySpendReaderOptions } from './key-spend.js';
+export {
+  GUARDRAIL_PATH,
+  guardrailAnswer,
+  keyOwner,
+  parseGuardrailRequest,
+  type GuardrailAnswer,
+  type GuardrailRequest,
+  type KeyIdentity,
+  type KeyOwner,
+} from './guardrail.js';

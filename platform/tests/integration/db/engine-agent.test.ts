@@ -330,7 +330,7 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
       expect(await t.f.scope.runs.listForIntent(intent.id)).toEqual([]);
     });
 
-    it('the runner refuses it while the gateway applies no interceptor; after three contracts the intent pauses', async () => {
+    it('a runner whose gateway applies no interceptor refuses it; after three contracts the intent pauses', async () => {
       const intent = await toRunning();
       let clock = T0.getTime();
       for (let attempt = 1; attempt <= 3; attempt += 1) {

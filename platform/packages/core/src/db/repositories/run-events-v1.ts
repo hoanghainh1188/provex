@@ -15,14 +15,21 @@ import {
   type AcceptedEvent,
   type ExpectedRun,
 } from '../../run-events/engine-events.js';
+import type { InterceptorEvent } from '../../interceptors/types.js';
 import { DbError } from '../errors.js';
 import type { Database, RunEventV1Row } from '../schema.js';
 import { isUuid, type TenantId } from '../tenant-id.js';
 import { TenantRepository } from './base.js';
 
-/** What the platform itself writes: that the engine is lost, and how the run ended. */
-type PlatformEvent = Extract<RunEvent, { type: 'agent_failed' | 'run_ended' }>;
-export type PlatformEventSource = PlatformEvent['source'] & ('runner' | 'control');
+/**
+ * What the platform itself writes: that the engine is lost, how the run ended, and what the
+ * interceptors of the gateway did.
+ */
+type PlatformEvent = Extract<
+  RunEvent,
+  { type: 'agent_failed' | 'run_ended' | 'interceptor_decided' | 'interceptor_failed' }
+>;
+export type PlatformEventSource = PlatformEvent['source'] & ('runner' | 'control' | 'interceptor');
 
 function eventsOf(db: Kysely<Database>, tenantId: TenantId, runId: string) {
   return db
@@ -181,6 +188,27 @@ export class RunEventV1Repository extends TenantRepository {
           { type: 'agent_failed', payload: { reason: 'engine_lost' } },
           now,
         );
+      }),
+    );
+  }
+
+  /**
+   * Stores what the interceptors did in one model call, in their order (ADR-C08 D9). False, with
+   * nothing stored, when the run is over: the call must not go on.
+   */
+  async recordInterceptors(
+    runId: string,
+    events: readonly InterceptorEvent[],
+    now: Date,
+  ): Promise<boolean> {
+    if (!isUuid(runId)) return false;
+    return this.run(
+      this.transactional(async (db) => {
+        if (!(await this.#lockOpenRun(db, runId))) return false;
+        for (const event of events) {
+          await appendPlatformEvent(db, this.tenantId, runId, 'interceptor', event, now);
+        }
+        return true;
       }),
     );
   }
