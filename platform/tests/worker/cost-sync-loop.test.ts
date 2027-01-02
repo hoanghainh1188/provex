@@ -11,6 +11,7 @@ import {
   type CostSyncLoopDeps,
 } from '../../apps/worker/src/cost-sync-loop.js';
 import type { CostSyncSettings } from '../../apps/worker/src/settings.js';
+import type { EngineCostCheck } from '../../packages/core/src/cost/index.js';
 
 const MIN = 60_000;
 const SETTINGS: CostSyncSettings = {
@@ -37,6 +38,10 @@ function harness(settings: CostSyncSettings = SETTINGS) {
     lockError: false,
     endedStart: null as Date | null,
     endedSince: [] as Date[],
+    /** The windows of the engine cost check, and what it answers. */
+    windows: [] as Range[],
+    checks: [] as EngineCostCheck[],
+    checkError: false,
   };
   const logs: { level: string; event: string; fields: Record<string, unknown> }[] = [];
   const deps: CostSyncLoopDeps = {
@@ -56,6 +61,13 @@ function harness(settings: CostSyncSettings = SETTINGS) {
     earliestStartOfRunsEndedSince: (since) => {
       state.endedSince.push(since);
       return Promise.resolve(state.endedStart);
+    },
+    checkEngineCosts: (window) => {
+      state.windows.push(window);
+      if (state.checkError) {
+        return Promise.reject(Object.assign(new Error('pg text'), { code: 'unavailable' }));
+      }
+      return Promise.resolve({ checks: state.checks, failures: [] });
     },
     withLock: async (fn) => {
       if (state.lockError) throw Object.assign(new Error('pg'), { code: 'unavailable' });
@@ -246,5 +258,60 @@ describe('cost sync loop: the schedule', () => {
     await h.loop.stop();
     await vi.advanceTimersByTimeAsync(60 * MIN);
     expect(h.logs.filter((l) => l.event === 'worker.cost_synced')).toHaveLength(2);
+  });
+});
+
+describe('#121: the check against the total of the engine (ADR-C09 D3)', () => {
+  const check = (result: EngineCostCheck['result'], runId: string): EngineCostCheck => ({
+    runId,
+    result,
+    gatewayCostUsd: '1.7',
+    ...(result === 'no_engine_total' ? {} : { engineCostUsd: '1.5' }),
+  });
+
+  it('looks at the runs past the settle window, as far back as the catch-up', async () => {
+    const h = harness();
+    await h.loop.tick();
+    expect(h.state.windows).toEqual([
+      { from: minus(T0, (30 + 1440) * MIN), to: minus(T0, 30 * MIN) },
+    ]);
+  });
+
+  it('warns of each run above the limit, with amounts only', async () => {
+    const h = harness();
+    h.state.checks = [check('within', 'r1'), check('above', 'r2'), check('no_engine_total', 'r3')];
+    await h.loop.tick();
+    expect(h.logs.filter((l) => l.event !== 'worker.cost_synced')).toEqual([
+      {
+        level: 'warn',
+        event: 'worker.engine_cost_mismatch',
+        fields: { run_id: 'r2', gateway_cost_usd: '1.7', engine_cost_usd: '1.5' },
+      },
+    ]);
+  });
+
+  it('is left out when the spend is not complete: a failed or a busy pass', async () => {
+    const h = harness();
+    h.state.failOn.add(3);
+    await expect(h.loop.tick()).resolves.toMatchObject({ outcome: 'failed' });
+    h.state.busy = true;
+    await h.loop.tick();
+    expect(h.state.windows).toEqual([]);
+  });
+
+  it('a check that fails is logged by its code and does not fail the sync', async () => {
+    const h = harness();
+    h.state.checkError = true;
+    await expect(h.loop.tick()).resolves.toMatchObject({ outcome: 'synced' });
+    expect(h.logs.at(-1)).toEqual({
+      level: 'error',
+      event: 'worker.engine_cost_check_failed',
+      fields: { error: 'unavailable' },
+    });
+    h.advance(5 * MIN);
+    await h.loop.tick();
+    // The next pass is a normal one: the sync has nothing to retry.
+    expect(h.state.ranges.at(-1)?.to).toEqual(h.state.now);
+    expect(h.state.windows).toHaveLength(2);
   });
 });

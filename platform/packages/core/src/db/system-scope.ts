@@ -1,5 +1,6 @@
 // Operations that cannot be bound to one tenant (design/ADR-M09 section 2.4).
 // Keep this list short and explicit. Each method must say why it needs to cross tenants.
+import { FINAL_RUN_STATUSES } from '@provex/platform-contracts';
 import { sql, type Kysely } from 'kysely';
 
 import { translatePgError } from './errors.js';
@@ -533,6 +534,48 @@ export class SystemScope {
       if (earliest === null || start < earliest) earliest = start;
     }
     return earliest;
+  }
+
+  /**
+   * #121 (ADR-C09 D3): the ProvEx Engine runs (Run Contract v6), of any tenant, that ended from
+   * `from` to `to` and whose cost was not compared with the engine's total yet. IDs only.
+   */
+  async engineRunsWithoutCostCheck(window: {
+    readonly from: Date;
+    readonly to: Date;
+  }): Promise<{ readonly tenantId: TenantId; readonly runId: string }[]> {
+    const found: { tenantId: TenantId; runId: string }[] = [];
+    for (const tenantId of await this.tenantIds('all')) {
+      const rows = await run(
+        this.tenantDb(tenantId)
+          .selectFrom('runs as r')
+          .innerJoin('run_contracts as rc', (join) =>
+            join.on('rc.tenant_id', '=', tenantId).onRef('rc.run_id', '=', 'r.id'),
+          )
+          .select('r.id')
+          .where('r.tenant_id', '=', tenantId)
+          .where('r.status', 'in', FINAL_RUN_STATUSES)
+          .where('r.finished_at', '>=', window.from)
+          .where('r.finished_at', '<=', window.to)
+          .where(sql<boolean>`rc.contract_json ->> 'schema_version' = '6'`)
+          .where((eb) =>
+            eb.not(
+              eb.exists(
+                eb
+                  .selectFrom('run_events as e')
+                  .select('e.id')
+                  .where('e.tenant_id', '=', tenantId)
+                  .whereRef('e.run_id', '=', 'r.id')
+                  .where('e.event_type', '=', 'engine_cost_checked'),
+              ),
+            ),
+          )
+          .orderBy('r.finished_at')
+          .execute(),
+      );
+      for (const row of rows) found.push({ tenantId, runId: row.id });
+    }
+    return found;
   }
 
   /**

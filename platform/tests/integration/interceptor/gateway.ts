@@ -51,8 +51,16 @@ export interface ProviderCall {
   readonly body: string;
 }
 
+/** What the provider does with one call to `/v1/messages`, instead of its usual answer (#121). */
+export interface MessageAnswer {
+  /** An error status, or `hang_up`: the connection is closed without an answer. */
+  readonly fail?: number | 'hang_up';
+  readonly afterMs?: number;
+  readonly usage?: object;
+}
+
 /** A provider in the OpenAI and the Anthropic format, with streams. Remembers what it was sent. */
-function provider(calls: ProviderCall[]): http.Server {
+function provider(calls: ProviderCall[], scripted: MessageAnswer[]): http.Server {
   const answer = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
     const raw = await body(req);
     const url = req.url ?? '';
@@ -76,6 +84,24 @@ function provider(calls: ProviderCall[]): http.Server {
         model,
         data: [{ object: 'embedding', index: 0, embedding: [0.1] }],
         usage: { prompt_tokens: 1, total_tokens: 1 },
+      });
+    }
+    const script = url.includes('/messages') ? scripted.shift() : undefined;
+    if (script !== undefined) {
+      if (script.fail === 'hang_up') return void res.destroy();
+      if (script.fail !== undefined) {
+        res.writeHead(script.fail, { 'content-type': 'application/json' });
+        return void res.end('{"type":"error","error":{"type":"overloaded_error","message":"x"}}');
+      }
+      // An ID per answer, as a real provider gives: LiteLLM's spend log has one row per ID.
+      const id = `msg_${crypto.randomUUID()}`;
+      if (script.afterMs) await new Promise((resolve) => setTimeout(resolve, script.afterMs));
+      return json({
+        ...{ id, type: 'message', role: 'assistant', model },
+        content: [{ type: 'text', text: ANSWER }],
+        stop_reason: 'end_turn',
+        stop_sequence: null,
+        usage: script.usage,
       });
     }
     if (url.includes('/messages')) {
@@ -145,6 +171,8 @@ export interface Rig {
   /** What the provider got, and what LiteLLM asked the service, since the last `reset`. */
   readonly providerCalls: ProviderCall[];
   readonly hookCalls: HookCall[];
+  /** Answers of the next calls to `/v1/messages`, in order; then the usual one again. */
+  readonly scripted: MessageAnswer[];
   reset(): void;
   setFault(at: FaultAt): Promise<void>;
   stop(): Promise<void>;
@@ -161,6 +189,7 @@ export interface RigOptions {
 export async function startRig(options: RigOptions): Promise<Rig> {
   const providerCalls: ProviderCall[] = [];
   const hookCalls: HookCall[] = [];
+  const scripted: MessageAnswer[] = [];
   let at: FaultAt = { fault: 'none' };
 
   const front = http.createServer((req, res) => {
@@ -182,7 +211,7 @@ export async function startRig(options: RigOptions): Promise<Rig> {
     res.writeHead(fault === 'http_500' ? 500 : 200, { 'content-type': 'application/json' });
     res.end(fault === 'http_500' ? '{}' : 'not json');
   });
-  const model = provider(providerCalls);
+  const model = provider(providerCalls, scripted);
   const frontPort = await listen(front);
   const modelPort = await listen(model);
 
@@ -285,6 +314,7 @@ export async function startRig(options: RigOptions): Promise<Rig> {
       allowedRoutes: settings.general_settings.allowed_routes,
       providerCalls,
       hookCalls,
+      scripted,
       reset: () => {
         providerCalls.length = 0;
         hookCalls.length = 0;

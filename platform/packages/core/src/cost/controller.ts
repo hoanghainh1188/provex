@@ -11,6 +11,7 @@
 // - `endRun`: revokes the key first, then syncs spend once.
 // - `syncSpend`: gateway spend rows → `cost_records` (never twice: unique source_ref). The worker
 //   schedules it with `CostSyncLoop` (C12, ADR-M24 §2.5).
+// - `checkEngineCosts`: the cost of a ProvEx Engine run against the engine's own total (ADR-C09).
 //
 // The gateway's own budgets (key, tenant team) are a backstop only: spend is updated
 // asynchronously and can overshoot by about one call (QUESTIONS #14). G5 (C07) reads
@@ -33,6 +34,7 @@ import {
 import type { PlatformDatabase } from '../db/platform-database.js';
 import type { TenantId } from '../db/tenant-id.js';
 import { parseStoredContract } from '../run-contract/stored.js';
+import { checkEngineCosts, type EngineCostPass, type EngineCostWindow } from './engine-check.js';
 import { CostError } from './errors.js';
 import { silentCostLogger, type CostLogger } from './logger.js';
 import { fromMicros, startOfUtcMonth, toMicros } from './money.js';
@@ -367,5 +369,10 @@ export class CostController {
   /** Gateway spend → `cost_records` (D-08 C03 AC4). Safe to run again on the same range. */
   syncSpend(range: SyncRange): Promise<SyncResult> {
     return syncSpend({ gateway: this.gateway, db: this.db, logger: this.logger }, range);
+  }
+
+  /** Compares ended engine runs with the engine's own total, once each (ADR-C09 D3). */
+  checkEngineCosts(window: EngineCostWindow): Promise<EngineCostPass> {
+    return checkEngineCosts(this.db, window);
   }
 }

@@ -105,6 +105,7 @@ describeDb('C12: the scheduled spend sync on PostgreSQL', () => {
     const logs: { event: string; fields: Record<string, unknown> }[] = [];
     const loop = new CostSyncLoop({
       sync: (range) => controller.syncSpend(range),
+      checkEngineCosts: (window) => controller.checkEngineCosts(window),
       earliestStartOfRunsEndedSince: (since) => t.app.system.earliestStartOfRunsEndedSince(since),
       withLock: (fn) => t.app.system.withSpendSyncLock(fn),
       now: () => now,
@@ -233,6 +234,7 @@ describeDb('C12: the scheduled spend sync on PostgreSQL', () => {
           await new Promise<void>((resolve) => (release = resolve));
           return a.controller.syncSpend(range);
         },
+        checkEngineCosts: () => Promise.resolve({ checks: [], failures: [] }),
         earliestStartOfRunsEndedSince: () => Promise.resolve(null),
         withLock: (fn) => t.app.system.withSpendSyncLock(fn),
         now: () => now,

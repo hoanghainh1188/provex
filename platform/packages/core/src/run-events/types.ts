@@ -421,6 +421,17 @@ export const RUN_EVENT_TYPES = {
    * many; `events` is missing when its answer could not be read. The run then fails.
    */
   engine_events_refused: { reason: 'code', events: 'count?' },
+  /**
+   * #121 (ADR-C09 D4): the cost of a ProvEx Engine run as LiteLLM recorded it, compared once with the
+   * engine's own total: `within` or `above` 1%, or `no_engine_total` (then without
+   * `engine_cost_usd`). Written after the settle window of the spend sync, so it is not part of the
+   * Evidence Pack.
+   */
+  engine_cost_checked: {
+    result: 'code',
+    gateway_cost_usd: 'decimal',
+    engine_cost_usd: 'decimal?',
+  },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, RunEventFieldSpec>>>>;
 
 export type RunEventType = keyof typeof RUN_EVENT_TYPES;

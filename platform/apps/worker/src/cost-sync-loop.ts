@@ -12,8 +12,16 @@
 //   `now − catch_up`; a range cut at that limit is logged as `worker.cost_sync_gap`.
 // - The range is read in slices oldest first, so a long window stays under the gateway's page cap;
 //   a slice the gateway cannot read whole (`truncated`) fails the pass instead of dropping rows.
+// - After a pass that recorded everything, the cost of each ProvEx Engine run past the settle window is
+//   compared once with the engine's own total (#121, ADR-C09 D3). It changes no cost record.
 // - Only one process syncs at a time (a PostgreSQL advisory lock); the loop never throws.
-import type { SpendSyncLockResult, SyncRange, SyncResult } from '@provex/core';
+import type {
+  EngineCostPass,
+  EngineCostWindow,
+  SpendSyncLockResult,
+  SyncRange,
+  SyncResult,
+} from '@provex/core';
 
 import type { WorkerLogger } from './logger.js';
 import type { CostSyncSettings } from './settings.js';
@@ -23,6 +31,8 @@ export const COST_SYNC_SLICE_MS = 60 * 60_000;
 
 export interface CostSyncLoopDeps {
   sync(range: SyncRange): Promise<SyncResult>;
+  /** `CostController.checkEngineCosts`. */
+  checkEngineCosts(window: EngineCostWindow): Promise<EngineCostPass>;
   /** `SystemScope.earliestStartOfRunsEndedSince`. */
   earliestStartOfRunsEndedSince(since: Date): Promise<Date | null>;
   /** `SystemScope.withSpendSyncLock`. */
@@ -142,7 +152,34 @@ export class CostSyncLoop {
       ...totals,
       ...skipped,
     });
+    await this.#checkEngineCosts(to);
     return { outcome: 'synced', from, to };
+  }
+
+  /** A failure is logged only: the next pass finds the same runs again. */
+  async #checkEngineCosts(now: Date): Promise<void> {
+    const { settings, logger } = this.#deps;
+    const settled = new Date(now.getTime() - settings.settleMs);
+    const window = { from: new Date(settled.getTime() - settings.catchUpMs), to: settled };
+    try {
+      const { checks, failures } = await this.#deps.checkEngineCosts(window);
+      for (const { runId, error } of failures) {
+        logger.log('error', 'worker.engine_cost_check_failed', {
+          run_id: runId,
+          error: errorCode(error),
+        });
+      }
+      for (const check of checks) {
+        if (check.result !== 'above') continue;
+        logger.log('warn', 'worker.engine_cost_mismatch', {
+          run_id: check.runId,
+          gateway_cost_usd: check.gatewayCostUsd,
+          ...(check.engineCostUsd === undefined ? {} : { engine_cost_usd: check.engineCostUsd }),
+        });
+      }
+    } catch (error) {
+      logger.log('error', 'worker.engine_cost_check_failed', { error: errorCode(error) });
+    }
   }
 
   start(): void {
