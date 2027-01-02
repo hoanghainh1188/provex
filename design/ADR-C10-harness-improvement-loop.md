@@ -1,11 +1,11 @@
-# ADR-C09 Vòng cải tiến harness: từ lỗi của run tới thay đổi đã được kiểm chứng
+# ADR-C10 Vòng cải tiến harness: từ lỗi của run tới thay đổi đã được kiểm chứng
 
 | Mục | Giá trị |
 | --- | --- |
 | Trạng thái | **Accepted** (2027-01-02) |
 | Ngày | 2027-01-02 |
 | Người quyết | Harry (owner của ADR), duyệt 2027-01-02. Đã chọn ngày 2027-01-02: cấm cả `platform/` với intent `--from-flaw` (D5); giữ các ngưỡng như đề xuất (D4, D7) |
-| Sửa đổi | 2027-01-02 (#174, Harry duyệt): D3 chốt agent chẩn đoán chạy ở worker, và chỉ đọc event, diff và `run_report`, không đọc Langfuse. Thêm việc gateway và sổ chi phí phải nhận. Bỏ câu hỏi mở 1. Lý do: code hiện chưa đọc được nội dung trace, một project Langfuse chứa dữ liệu của mọi tenant, và Interceptor Service chặn call không thuộc run nào. Câu chính của D3 không đổi |
+| Sửa đổi | 2027-01-02 (#174): đổi số từ ADR-C09 sang ADR-C10, vì [ADR-C09](ADR-C09-engine-run-cost.md) đã là ADR về chi phí của run dùng engine (#121). Không quyết định nào đổi. 2027-01-02 (#174, Harry duyệt): D3 chốt agent chẩn đoán chạy ở worker, và chỉ đọc event, diff và `run_report`, không đọc Langfuse. Thêm việc gateway và sổ chi phí phải nhận. Bỏ câu hỏi mở 1. Lý do: code hiện chưa đọc được nội dung trace, một project Langfuse chứa dữ liệu của mọi tenant, và Interceptor Service chặn call không thuộc run nào. Câu chính của D3 không đổi |
 | Liên quan | Issue #171, #174; SPEC EVL-02, EVL-03, EVL-04, KNW-03, REG-01; ADR-C05 D6, D10; ADR-C07 D2, D6; ADR-E09; ADR-M31 mục 2.5; ADR-M34; ADR-M40 mục 2.2; ADR-M51; ADR-M53; ADR-M81; ADR-M82 mục 2.3, 2.6; ADR-M83 mục 2.3; ADR-M85; ADR-M86; ADR-M97; ADR-M109 |
 | Thay thế | Không thay ADR nào. Giữ nguyên ADR-M109 mục 2.5: platform không tự mở thay đổi |
 

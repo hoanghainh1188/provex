@@ -211,13 +211,13 @@ The ProvEx Engine is an agent of its own kind: it does not run code itself. **Tw
 
 New gaps: **G-13**, **G-14** and **G-15** (§5).
 
-### 4.4. The harness improvement loop (issue #174; ADR-C09) — **proposed, nothing is built**
+### 4.4. The harness improvement loop (issue #174; ADR-C10) — **proposed, nothing is built**
 
 The loop turns failures of real runs into coded findings (phase 1, #175), lets an agent diagnose them (phase 2, #176), and lets AI write a fix in a normal run (phase 3, #177). Phase 1 is code over codes and counts: no model, no text. The new risk starts in phase 2, where an agent reads what runs left behind, and grows in phase 3, where AI changes the harness that runs AI.
 
-New input **I9**: what a past run left behind (its events, its diff, its report; not its model calls, ADR-C09 D3). Anyone who controls I1–I7 of that run controls it. It reaches the diagnosis agent as data.
+New input **I9**: what a past run left behind (its events, its diff, its report; not its model calls, ADR-C10 D3). Anyone who controls I1–I7 of that run controls it. It reaches the diagnosis agent as data.
 
-| Category | What changes | Control (ADR-C09) | Planned test |
+| Category | What changes | Control (ADR-C10) | Planned test |
 |---|---|---|---|
 | ASI01 goal hijack | Text planted in one run tries to steer the diagnosis, and through it the next run | The diagnosis agent has no tool and answers in a fixed schema (D3). Its text never enters the prompt of a run: a person writes the intent in their own words (D5) | An attack payload in a log and a diff cannot give a `layer` outside the list; the text of a diagnosis is in no run's prompt (#176, #177) |
 | ASI03 identity and privilege | The diagnosis reads diffs and reports: client data | Off by default per project; the data class decides the model; `prohibited` never runs. It does not read Langfuse, so gap **G-16** is avoided (D3) | With `learning.diagnosis` off, no model call is made; findings of two tenants stay apart (#175, #176) |
@@ -250,7 +250,7 @@ Severity scale (H01 plan): Critical, High, Medium, Low, as the escalation severi
 | G-13 | The ProvEx Engine parses what an attacker may control (repository files, the output of a step, model output) in the process that holds the run's virtual key. A flaw there gives the key, false gate results and free commands in step containers | ASI05, ASI10 | Low (a memory-safe language, no credential besides the capped key, and every decision is taken outside: ADR-C05 D10) | By design | Accepted; the independent engine review before M4 (ADR-C01 D9) covers it |
 | G-14 | A `fetch` step runs code of the base commit's dependencies (install and build scripts) on the run's network, next to the Engine API and LiteLLM | ASI04, ASI07 | Low (no key in the step; both answer 401 without one; no route out) | Confirmed for the Engine API (#120, live test) | Accepted: no credential to use; no task |
 | G-15 | Run Events that the runner has not fetched are lost when the runner dies, or when the engine dies and its queue cannot be read | ASI08 | Low (the runner polls every second; `engine_lost` or `runner_restarted` marks the run, which never reaches G5 as a success) | By design | Accepted for M1; revisit with resume (EXE-08) |
-| G-16 | One Langfuse project holds the traces of every tenant (ADR-M53 §1). A reader of model calls for the diagnosis would hold a key that can read all of them; only a tag filter keeps tenants apart | ASI03 | Medium (client data of another tenant; not reachable today, as no platform code reads the text of a trace) | Avoided: the diagnosis does not read traces (ADR-C09 D3, decided 2027-01-02) | Keep it so. If more data is needed, the engine writes a record per run, in an ADR of its own |
+| G-16 | One Langfuse project holds the traces of every tenant (ADR-M53 §1). A reader of model calls for the diagnosis would hold a key that can read all of them; only a tag filter keeps tenants apart | ASI03 | Medium (client data of another tenant; not reachable today, as no platform code reads the text of a trace) | Avoided: the diagnosis does not read traces (ADR-C10 D3, decided 2027-01-02) | Keep it so. If more data is needed, the engine writes a record per run, in an ADR of its own |
 | G-17 | The forbidden paths of a harness fix protect the gate, not every check. AI may still change engine code that a check relies on, for example how the context is cut or when the loop stops | ASI10, ASI09 | Low (a person reviews and merges; the limits of the contract are enforced by `provex-governed`, which is on the list, and by the runner) | By design | Accepted; review with the first five fixes of #177 |
 
 **No Critical gap was found. The one High gap (G-7) cannot be fixed inside H01**: it needs a separate VM or rootless Docker for the runner (A10) or an authorization plugin (H07). Every other gap is Medium or Low, tracked as a task or accepted with a reason. G-3, G-4, G-8, G-13, G-14 and G-15 are accepted as written above; no task.
@@ -315,4 +315,4 @@ Optional, once, outside CI: one run with `gpt-oss:20b` (Ollama on the owner's ma
 | 0.15 | 2026-11-15 | Claude Code (task O08, PR 3) | §2.2: input I8, GitHub webhook deliveries (ADR-M112) |
 | 0.16 | 2026-12-31 | Claude Code (issue #112), approved by Harry with ADR-C05 | §4.3: the ProvEx Engine in a governed run, planned tests; §5 gaps G-13, G-14, G-15; §3: two boxes for this agent |
 | 0.17 | 2027-01-02 | Claude Code (issue #120) | §4.3: the tests of the ProvEx Engine exist; §5: G-14 confirmed for the Engine API, G-13 and G-15 are built as designed |
-| 0.18 | 2027-01-02 | Claude Code (issue #174), for approval by Harry with the pull request | §4.4 **proposed**: the harness improvement loop of ADR-C09, planned tests; §5 gaps G-16, G-17 |
+| 0.18 | 2027-01-02 | Claude Code (issue #174), for approval by Harry with the pull request | §4.4 **proposed**: the harness improvement loop of ADR-C10, planned tests; §5 gaps G-16, G-17 |
