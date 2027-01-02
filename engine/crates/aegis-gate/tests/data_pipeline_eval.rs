@@ -892,6 +892,7 @@ impl Drop for Public {
 fn gate_dir(dir: &Path, work: &Path, prof: &ResolvedProfile, tests: &[&str]) -> GateReport {
     let allowed = BTreeSet::new();
     run_gate(&GateRequest {
+        steps: None,
         tofu_state: None,
         repo: dir,
         base: "main",

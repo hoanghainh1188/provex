@@ -84,15 +84,28 @@ pub enum Exit {
     TimedOut,
     Cancelled,
     /// A process of the container went over its memory and the kernel
-    /// killed it (#320); the limit, in MB.
+    /// killed it (#320); the limit, in MB, when this process set it.
     OutOfMemory {
-        limit_mb: u64,
+        limit_mb: Option<u64>,
     },
+    /// It ended, but the start of its output is lost (ADR-C05 D2), whatever
+    /// it exited with: no step passes on what may be missing. Only a
+    /// [`crate::StepRunner`] says so.
+    Truncated,
 }
 
 impl Exit {
     pub fn success(self) -> bool {
         self == Self::Code(0)
+    }
+
+    /// It was stopped, or part of its output is lost: what its log does not
+    /// say proves nothing, neither that a test passes nor that it fails.
+    pub fn cut_short(self) -> bool {
+        matches!(
+            self,
+            Self::TimedOut | Self::OutOfMemory { .. } | Self::Truncated
+        )
     }
 }
 
@@ -199,12 +212,14 @@ pub(crate) fn kill(child: &mut Child) {
 /// What the agent and the log are told when the kernel killed a process
 /// of the container for going over its memory, so the agent can tell the
 /// limit from a bug of its patch.
-pub fn out_of_memory(limit_mb: u64) -> String {
-    format!(
-        "out of memory: a process went over the container's limit of {limit_mb} MB and \
-         was killed"
-    )
+pub fn out_of_memory(limit_mb: Option<u64>) -> String {
+    let limit = limit_mb.map_or(String::new(), |mb| format!(" of {mb} MB"));
+    format!("out of memory: a process went over the container's limit{limit} and was killed")
 }
+
+/// What the agent is told of [`Exit::Truncated`].
+pub const OUTPUT_LOST: &str = "it printed more than is kept, so its result cannot be trusted; make \
+                               the command quieter";
 
 fn exit_of(status: ExitStatus) -> Exit {
     status.code().map_or(Exit::Signal, Exit::Code)
@@ -339,7 +354,7 @@ impl Runner {
             // cancelled say why already.
             let failed = matches!(exit, Exit::Code(c) if c != 0) || exit == Exit::Signal;
             if failed && backend.oom_killed(name) {
-                let limit_mb = sandbox.hardening.limits.memory_mb;
+                let limit_mb = Some(sandbox.hardening.limits.memory_mb);
                 exit = Exit::OutOfMemory { limit_mb };
                 if let Ok(mut f) = file.lock() {
                     let _ = writeln!(f, "[aegis] {}", out_of_memory(limit_mb));

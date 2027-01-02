@@ -134,6 +134,12 @@ pub(crate) fn sandbox(
     cfg: &RunConfig,
     part: &ProfilePart,
 ) -> Result<Option<Sandbox>, LifecycleError> {
+    // Whoever asks would run the repo's code itself, here if not in Docker.
+    if cfg.run.steps.is_some() {
+        return Err(LifecycleError::Config(
+            "in governed mode only the runner's steps run the repo's code".into(),
+        ));
+    }
     if !cfg.run.sandbox {
         return Ok(None);
     }
@@ -238,6 +244,10 @@ pub(crate) async fn gate(
     let dependency_policy = policy.dependencies.clone();
     let test_mode = policy.tests;
     let root = &profiles.parts()[0];
+    let steps = cfg.run.steps.as_ref().map(|runner| aegis_gate::Steps {
+        runner: runner.clone(),
+        results: runner.results(),
+    });
     // Each directory's own container, fetch and cache (#71).
     let parts = profiles.parts()[1..]
         .iter()
@@ -249,8 +259,19 @@ pub(crate) async fn gate(
             ))
         })
         .collect::<Result<Vec<_>, LifecycleError>>()?;
-    let sandbox = sandbox(cfg, root)?;
-    let sonar = sonar_step(cfg)?;
+    let (sandbox, fetch, build_cache) = match steps {
+        Some(_) => (None, None, None),
+        None => (
+            sandbox(cfg, root)?,
+            fetch_step(cfg, &root.profile),
+            build_cache(cfg, root),
+        ),
+    };
+    // The scanner needs the server's network and token: no step of the runner.
+    let sonar = match steps {
+        Some(_) => None,
+        None => sonar_step(cfg)?,
+    };
     let gate_cancel = CancelToken::new();
     // Stops the gate when the job is cancelled, and when this future is
     // dropped (a server aborting the job).
@@ -272,8 +293,8 @@ pub(crate) async fn gate(
         job_dir.join("gate"),
         Duration::from_secs(cfg.run.step_timeout_s),
         sandbox,
-        fetch_step(cfg, &root.profile),
-        build_cache(cfg, root),
+        fetch,
+        build_cache,
         answer
             .allowed_test_changes
             .iter()
@@ -327,6 +348,7 @@ pub(crate) async fn gate(
             })
             .collect();
         run_gate(&GateRequest {
+            steps,
             tofu_state: tofu_state.as_deref(),
             repo: &repo,
             base: &base,

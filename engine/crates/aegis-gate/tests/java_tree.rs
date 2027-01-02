@@ -77,6 +77,7 @@ fn gate(repo: &Repo, allowed: &[&str]) -> GateReport {
     let allowed: BTreeSet<String> = allowed.iter().map(|a| (*a).to_owned()).collect();
     let (dir, work) = (repo.dir(), repo.work().join("gate"));
     run_gate(&GateRequest {
+        steps: None,
         tofu_state: None,
         repo: &dir,
         base: "main",

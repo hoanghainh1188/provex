@@ -216,14 +216,26 @@ fn write_formatted(
     // follow it to others (rustfmt and `mod`, #88).
     let input = profile.edit_stdin.then_some(text);
     let shown = ws.display(path);
-    let result = formatter::run(
-        command,
-        &ws.root().join(&part.dir),
-        part.relative(&shown).unwrap_or(&shown),
-        ws.format_container_of(part).as_ref(),
-        input,
-        cancel,
-    );
+    let relative = part.relative(&shown).unwrap_or(&shown);
+    let result = match ws.steps() {
+        Some(steps) => {
+            let file = formatter::StepFile {
+                folder: &part.dir,
+                relative,
+                text,
+                on_stdin: profile.edit_stdin,
+            };
+            formatter::run_as_step(steps, command, file, cancel)
+        }
+        None => formatter::run(
+            command,
+            &ws.root().join(&part.dir),
+            relative,
+            ws.format_container_of(part).as_ref(),
+            input,
+            cancel,
+        ),
+    };
     let rejection = match result {
         Ok(Ok(None)) => return ws.read_named_text(path).map(Ok),
         Ok(Ok(Some(formatted))) => {

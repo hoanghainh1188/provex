@@ -307,7 +307,36 @@ impl Repo {
         );
     }
 
+    /// The gate whose commands `steps` runs (#157), with a Sonar server named.
+    pub fn gate_stepped(
+        &self,
+        profile: &ResolvedProfile,
+        repro: Option<&Repro>,
+        steps: aegis_gate::Steps,
+        sonar: Option<aegis_gate::SonarStep>,
+        sandbox: Option<Sandbox>,
+    ) -> Result<GateReport, aegis_gate::GateError> {
+        self.try_gate(
+            profile,
+            GateOptions {
+                repro,
+                steps: Some(steps),
+                sonar,
+                sandbox,
+                ..GateOptions::default()
+            },
+        )
+    }
+
     fn gate_full(&self, profile: &ResolvedProfile, options: GateOptions<'_>) -> GateReport {
+        self.try_gate(profile, options).unwrap()
+    }
+
+    fn try_gate(
+        &self,
+        profile: &ResolvedProfile,
+        options: GateOptions<'_>,
+    ) -> Result<GateReport, aegis_gate::GateError> {
         let GateOptions {
             repro,
             step_timeout,
@@ -320,11 +349,14 @@ impl Repo {
             dependency_policy,
             test_mode,
             tofu_state,
+            steps,
+            sonar,
         } = options;
         let allowed = BTreeSet::new();
         let dir = self.dir();
         let work = self.work();
         run_gate(&GateRequest {
+            steps,
             tofu_state,
             repo: &dir,
             base: "main",
@@ -340,7 +372,7 @@ impl Repo {
             build_cache: None,
             allowed_tests: allowed_tests.iter().map(|t| (*t).to_owned()).collect(),
             reference_groups: reference_groups.to_vec(),
-            sonar: None,
+            sonar,
             audit,
             scope: aegis_gate::ScopePolicy::default(),
             secrets: aegis_gate::SecretPolicy::default(),
@@ -349,7 +381,6 @@ impl Repo {
             dependency_policy,
             test_mode,
         })
-        .unwrap()
     }
 }
 
@@ -367,6 +398,8 @@ struct GateOptions<'a> {
     dependency_policy: aegis_gate::DependencyPolicy,
     test_mode: aegis_gate::TestMode,
     tofu_state: Option<&'a Path>,
+    steps: Option<aegis_gate::Steps>,
+    sonar: Option<aegis_gate::SonarStep>,
 }
 
 impl Default for GateOptions<'_> {
@@ -383,6 +416,8 @@ impl Default for GateOptions<'_> {
             dependency_policy: Default::default(),
             test_mode: Default::default(),
             tofu_state: None,
+            steps: None,
+            sonar: None,
         }
     }
 }

@@ -36,11 +36,12 @@ pub mod secrets;
 mod sidecar;
 mod sonar;
 mod spawn;
+mod steps;
 mod tofu_state;
 pub mod untrusted;
 
 pub use build_cache::{BuildCache, LAST_USED, REFRESHED, mark_refreshed, mark_used};
-pub use command::{CancelToken, Exit, INHERITED_ENV, Ran, Runner, out_of_memory};
+pub use command::{CancelToken, Exit, INHERITED_ENV, OUTPUT_LOST, Ran, Runner, out_of_memory};
 pub use data_contract::{
     DataContractFailure, MANIFEST_PATH, MAX_ROWS, Upstream, data_contract_failure, failing_rows,
     show_command,
@@ -53,8 +54,11 @@ pub use docker::{CREATED_LABEL, OWNER_LABEL};
 pub use egress::{Egress, EgressSession};
 pub use error::GateError;
 pub use failures::{DID_NOT_FINISH, failing_tests, failing_tests_with};
-pub use gate::{AuditPolicy, FetchStep, GateRequest, ReferenceGroup, Repro, TestMode, run_gate};
-pub use git::changed_lines;
+pub use gate::{
+    AuditPolicy, FetchStep, GateRequest, ReferenceGroup, Repro, TestMode, needs_more_than_a_step,
+    run_gate,
+};
+pub use git::{changed_lines, write_revision};
 pub use orphans::{ORPHAN_AGE, Swept, sweep_orphans, sweep_orphans_on_first_use};
 pub use parts::GatePart;
 pub use report::{
@@ -69,3 +73,6 @@ pub use secret_scan::{SecretException, SecretFinding, SecretPolicy, SecretScan, 
 pub use sidecar::{SIDECAR_PREFIX, SidecarSession, SidecarSpec, Sidecars, check_sidecars};
 pub use sonar::{Flow, FlowLocation, SonarIssue, SonarStep, TextRange, open_issues};
 pub use spawn::{SpawnRetry, retry_busy};
+pub use steps::{
+    StepCommand, StepEnd, StepOutput, StepRunner, StepSource, Steps, run_step, step_env,
+};

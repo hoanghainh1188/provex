@@ -133,6 +133,10 @@ impl<'a> Run<'a> {
                 let why = format!("`{}` timed out on the base revision", repro.test);
                 return Ok(report(name, StepStatus::Failed, &ran, why));
             }
+            (e, _) if e.cut_short() => {
+                let why = format!("`{}` on the base revision: {}", repro.test, exit_text(e));
+                return Ok(report(name, StepStatus::Failed, &ran, why));
+            }
             // A policy check fails on the base when it reports the named
             // check failing, whatever the exit code.
             (_, Some(format)) if policy => {
@@ -209,7 +213,7 @@ impl<'a> Run<'a> {
         let Some(format) = self.part.profile.gate.test_output.filter(|_| policy) else {
             return exit.success();
         };
-        if exit == Exit::TimedOut {
+        if exit.cut_short() {
             return false;
         }
         let log = read_log(&patched.log);
@@ -237,8 +241,11 @@ impl<'a> Run<'a> {
         let Some(format) = self.part.profile.gate.test_output else {
             return Ok(None);
         };
-        let stopped =
-            |r: &Ran| !r.exit.success() && stopped_before_tests(format, &read_log(&r.log));
+        let stopped = |r: &Ran| {
+            !r.exit.success()
+                && !r.exit.cut_short()
+                && stopped_before_tests(format, &read_log(&r.log))
+        };
         if !stopped(base) {
             return Ok(None);
         }

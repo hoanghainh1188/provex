@@ -9,8 +9,11 @@ mod events;
 mod gateway;
 mod keys;
 mod limits;
+mod runner_steps;
 mod server;
+mod step_socket;
 mod steps;
+mod trees;
 
 use aegis_router::JobLimits;
 use aws_lc_rs::digest::{SHA256, digest};
@@ -25,8 +28,10 @@ use provex_contract::{
     AgentAdapter, Invariant, ParseError, PositiveInt, RUN_CONTRACT_SCHEMA_VERSION, RunContract,
     Sha256, StartRequest, epoch_millis, parse_contract,
 };
+pub use runner_steps::{RunnerSteps, StepImage};
 use serde::Deserialize;
 pub use server::{Job, ServeConfig, ServeError, Served, SessionKey, serve};
+pub use step_socket::StepSocket;
 pub use steps::{Steps, UnknownStep};
 
 /// A larger envelope is refused without reading it.

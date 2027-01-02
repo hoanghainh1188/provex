@@ -56,6 +56,7 @@ mod deprecations;
 mod drive;
 mod env;
 mod gating;
+mod governed_env;
 
 /// A job's sandbox, fetch step and build cache for one part of a repo, for
 /// the pre-flight check's baseline gate (#599).

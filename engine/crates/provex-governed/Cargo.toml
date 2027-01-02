@@ -8,6 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+aegis-gate = { path = "../aegis-gate" }
 aegis-lang = { path = "../aegis-lang" }
 aegis-ledger = { path = "../aegis-ledger" }
 aegis-provider = { path = "../aegis-provider" }
@@ -21,12 +22,14 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 subtle.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-util.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
+aegis-aci = { path = "../aegis-aci" }
 serde_json_canonicalizer.workspace = true
-tokio = { workspace = true, features = ["io-util", "macros", "rt", "test-util"] }
+tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "test-util"] }
 wiremock.workspace = true
 
 [lints]

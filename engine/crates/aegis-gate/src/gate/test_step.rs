@@ -26,7 +26,7 @@ impl<'a> Run<'a> {
                 let why = format!("the tests were killed by a signal:\n{}", tail(&patched.log));
                 return fail(&[&patched], why);
             }
-            e @ Exit::OutOfMemory { .. } => {
+            e @ (Exit::OutOfMemory { .. } | Exit::Truncated) => {
                 let why = format!("the tests: {}:\n{}", exit_text(e), tail(&patched.log));
                 return fail(&[&patched], why);
             }
@@ -66,6 +66,18 @@ impl<'a> Run<'a> {
         let on_base = match base.exit {
             Exit::Cancelled => return Ok(StepReport::skipped(name, Skip::Cancelled)),
             e if e.success() => BTreeSet::new(),
+            e if e.cut_short() => {
+                return fail(
+                    &[&patched, &base],
+                    format!(
+                        "the tests fail ({}), and on the base revision they did not finish \
+                         ({}), so there is nothing to compare:\n{}",
+                        exit_text(patched.exit),
+                        exit_text(e),
+                        tail(&patched.log)
+                    ),
+                );
+            }
             _ => {
                 // With no test run on the base, its failures and the
                 // patch's cannot be compared: a patch that leaves the
@@ -131,7 +143,9 @@ impl<'a> Run<'a> {
             let passed = report(name, StepStatus::Passed, &ran, detail);
             return Ok(as_on_base(passed, !on_base.is_empty()));
         }
-        let Some(update) = self.part.profile.gate.update_references.clone() else {
+        // A step's own tree is not the change: what it rewrote would be lost.
+        let update = self.part.profile.gate.update_references.clone();
+        let Some(update) = update.filter(|_| self.req.steps.is_none()) else {
             return fail(
                 &ran,
                 format!(
@@ -228,7 +242,9 @@ impl<'a> Run<'a> {
                 if ran.exit == Exit::Cancelled {
                     return Ok(None);
                 }
-                let (failing, unclear) = if ran.exit.success() {
+                let (failing, unclear) = if ran.exit.cut_short() {
+                    (BTreeSet::new(), true)
+                } else if ran.exit.success() {
                     let output = read_log(&ran.log);
                     (BTreeSet::new(), missed(format, &output, suspects))
                 } else {
@@ -251,12 +267,15 @@ impl<'a> Run<'a> {
         if again.exit == Exit::Cancelled {
             return Ok(None);
         }
-        let failing = if again.exit.success() {
-            BTreeSet::new()
-        } else {
-            read(&again)
-        };
-        still.retain(|t| failing.contains(t));
+        // Cut short, it clears no test.
+        if !again.exit.cut_short() {
+            let failing = if again.exit.success() {
+                BTreeSet::new()
+            } else {
+                read(&again)
+            };
+            still.retain(|t| failing.contains(t));
+        }
         runs.push(again);
         Ok(Some((runs, still)))
     }
@@ -280,7 +299,7 @@ impl<'a> Run<'a> {
         let updated = self.run_in(&argv, false, "update-references")?;
         match updated.exit {
             Exit::Cancelled => return Ok(StepReport::skipped(name, Skip::Cancelled)),
-            Exit::TimedOut | Exit::Signal | Exit::OutOfMemory { .. } => {
+            Exit::TimedOut | Exit::Signal | Exit::OutOfMemory { .. } | Exit::Truncated => {
                 let why = format!(
                     "updating the reference outputs {}:\n{}",
                     exit_text(updated.exit),

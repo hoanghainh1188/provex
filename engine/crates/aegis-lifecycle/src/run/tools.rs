@@ -100,7 +100,14 @@ pub(crate) fn tool_specs(
     // With the gate in containers, `edit`'s formatter and `run_tests` run
     // there too: the machine needs no language tools (#104), and the test
     // sees what the gate's would (#137), on the daemon the gate uses (#278).
-    let sandboxed = sandbox(cfg, root)?;
+    let sandboxed = match &cfg.run.steps {
+        // They run as steps the ACI asks the engine for (ADR-C05 D2).
+        Some(steps) => {
+            args.extend(["--step-socket".into(), steps.socket().display().to_string()]);
+            None
+        }
+        None => sandbox(cfg, root)?,
+    };
     let aci_env = match sandboxed {
         Some(_) => docker_client_env(|k| std::env::var(k).ok()),
         None => vec![],

@@ -170,6 +170,11 @@ pub struct RunSection {
     /// pool's commands rather than this file.
     #[serde(default)]
     pub execution_pool: Option<ExecutionPool>,
+    /// The runner's steps (ADR-C05 D2), set by the governed mode, never read
+    /// from a file: they run every command of the repo, and nothing runs in a
+    /// container of this process's own or on this machine.
+    #[serde(skip)]
+    pub steps: Option<std::sync::Arc<provex_governed::RunnerSteps>>,
 }
 
 /// `[run.tofu]` (#760): where OpenTofu gets its providers, on an
