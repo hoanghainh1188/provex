@@ -283,7 +283,10 @@ export class StubDocker {
         {
           Id: x.id,
           Name: `/${x.name}`,
-          Config: { Labels: (x.spec.Labels as Record<string, string> | undefined) ?? null },
+          Config: {
+            Image: x.spec.Image,
+            Labels: (x.spec.Labels as Record<string, string> | undefined) ?? null,
+          },
           State: {
             Status: x.running ? 'running' : 'created',
             Running: x.running,

@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 
 import { createSimplePolicyEngine } from '@provex/adapter-policy-simple';
-import type { RunStatus } from '@provex/platform-contracts';
+import type { RunStatus, ToolGrant } from '@provex/platform-contracts';
 import { sql } from 'kysely';
 
 import type { TenantScope } from '../../../packages/core/src/db/tenant-scope.js';
@@ -30,7 +30,23 @@ export interface EngineRun extends EventRun {
   readonly personA: string;
 }
 
-export async function seedEngineRun(t: TestDatabase, status: RunStatus): Promise<EngineRun> {
+export interface EngineRunOptions {
+  readonly autonomyLevel?: 'L1' | 'L2';
+  readonly toolGrants?: readonly ToolGrant[];
+  /** Links a spec with this text, as G2 approves it. */
+  readonly spec?: string;
+}
+
+export const SPEC_PATH = 'docs/specs/labels.md';
+export const PLAN_SUMMARY = 'Add Japanese labels to the product list.';
+
+export async function seedEngineRun(
+  t: TestDatabase,
+  status: RunStatus,
+  options: EngineRunOptions = {},
+): Promise<EngineRun> {
+  const toolGrants = options.toolGrants ?? [];
+  const tools = ['git', 'editor', ...toolGrants.map((grant) => `tool:${grant.tool_key}`)];
   const slug = `events-${crypto.randomUUID().slice(0, 8)}`;
   const tenant = await t.app.system.createTenant({ slug, name: slug });
   const scope = t.app.forTenant(parseTenantId(tenant.id));
@@ -49,13 +65,25 @@ export async function seedEngineRun(t: TestDatabase, status: RunStatus): Promise
     riskTier: 'low',
     dataClass: 'internal',
   });
+  if (options.spec !== undefined) {
+    await registry.linkSpec(scope, intent.id, {
+      path: SPEC_PATH,
+      commitSha: 'a'.repeat(40),
+      contentSha256: crypto.createHash('sha256').update(options.spec).digest('hex'),
+      structure: 'manual_heading',
+      acceptanceCriteria: 1,
+      actorType: 'human',
+      actorId: personA,
+    });
+  }
   const plan = await registry.submitPlan(scope, intent.id, {
     plannedFiles: ['src/products/**'],
+    summary: PLAN_SUMMARY,
     planSha256: SHA('b'),
     actorType: 'human',
     actorId: personA,
   });
-  const agent = await seedAgent(scope, personA, { version: '1.4.0', tools: ['git', 'editor'] });
+  const agent = await seedAgent(scope, personA, { version: '1.4.0', tools });
   const { run, envelope } = await issueEngineRunContract(
     scope,
     {
@@ -67,13 +95,13 @@ export async function seedEngineRun(t: TestDatabase, status: RunStatus): Promise
         version: '1.4.0',
         instructionsSha256: SHA('c'),
         rootInstructionsSha256: null,
-        tools: ['git', 'editor'],
+        tools,
         runtimeImageDigest: `sha256:${SHA('e')}`,
         modelRef: MODEL,
       },
-      planTools: ['editor', 'git'],
-      toolGrants: [],
-      autonomyLevel: 'L2',
+      planTools: tools,
+      toolGrants,
+      autonomyLevel: options.autonomyLevel ?? 'L2',
       maxBudgetUsd: '2',
       maxIterations: 40,
       maxDurationMin: 60,

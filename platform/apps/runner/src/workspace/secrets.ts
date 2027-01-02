@@ -292,7 +292,22 @@ function sha256(data: Buffer | string): string {
 }
 
 /** Scans the added lines of the run's patch (see the header). Never throws. */
-export async function scanDiffForSecrets(input: ScanInput): Promise<SecretScan> {
+export function scanDiffForSecrets(input: ScanInput): Promise<SecretScan> {
+  return scanForSecrets(input, () => addedLines(input.patch));
+}
+
+/** #120: scans a text of the agent with the same rules. No path allowlist applies. Never throws. */
+export function scanTextForSecrets({
+  text,
+  ...input
+}: Omit<ScanInput, 'patch'> & { readonly text: string }): Promise<SecretScan> {
+  return scanForSecrets(input, () => [{ path: '', text }]);
+}
+
+async function scanForSecrets(
+  input: Omit<ScanInput, 'patch'>,
+  filesOf: () => AddedFile[],
+): Promise<SecretScan> {
   const root = path.join(input.cloneDir, 'secret-scan');
   const base = { findings: 0, ruleIds: [] as string[], scannerVersion: null };
   let rules: SecretScanRules = 'built_in';
@@ -319,7 +334,7 @@ export async function scanDiffForSecrets(input: ScanInput): Promise<SecretScan> 
 
     let files: AddedFile[];
     try {
-      files = addedLines(input.patch);
+      files = filesOf();
     } catch {
       return failed('diff_unreadable');
     }

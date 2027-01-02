@@ -55,6 +55,8 @@ export async function createWorkerRuns(options: {
   readonly signer: RunContractSigner;
   readonly wrapper: SecretWrapper;
   readonly logger?: SecretsLogger;
+  /** #120: the worker's evidence store, which may read `evidence/diffs/*`. */
+  readonly reports?: PublishDeps['reports'];
   /** X04 PR 3a: the index of a project's documents; absent when `knowledge-db` is off. */
   readonly knowledge?: KnowledgeDeps;
   /** X06 PR 2: the code index of a project; absent when `knowledge-db` is off. */
@@ -104,7 +106,12 @@ export async function createWorkerRuns(options: {
           ? { databaseCredentials: options.databaseCredentials }
           : {}),
       },
-      publish: { registry: options.registry, gitHost: options.gitHost, wrapper: options.wrapper },
+      publish: {
+        registry: options.registry,
+        gitHost: options.gitHost,
+        wrapper: options.wrapper,
+        ...(options.reports ? { reports: options.reports } : {}),
+      },
       g6: { gitHost: options.gitHost },
       costController,
       models: () => gateway.listModels(),

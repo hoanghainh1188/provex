@@ -35,7 +35,7 @@ import {
   type EvidenceStore,
   type PolicyEngine,
   type ProjectConfig,
-  type RunContract,
+  type RunContractView,
 } from '@provex/platform-contracts';
 import { parseTenantId, type PlatformDatabase, type RunEventPayload } from '@provex/core';
 
@@ -52,6 +52,8 @@ export interface ChangesDeps {
   readonly db: PlatformDatabase;
   readonly docker: DockerClient;
   readonly settings: RunnerSettings;
+  /** #120: the folder of the sandbox with the change. Default: `/workspace`. */
+  readonly changePath?: string;
   /** The evidence store of diffs (key prefix `diffs/`). */
   readonly evidence: EvidenceStore;
   /** The scope check of the project's policy engine. */
@@ -105,7 +107,7 @@ export function checkChangedPaths(
 /** Computes, stores and checks the run's changes (see the header). */
 export async function storeChanges(
   deps: ChangesDeps,
-  contract: RunContract,
+  contract: RunContractView,
   cloneDir: string,
 ): Promise<CheckedChanges> {
   const whole = await computeRunPatch(deps, contract, cloneDir);
@@ -221,7 +223,7 @@ export function memoryPathsSha256(paths: readonly string[]): string {
 /** Splits the memory part out of the staged change when the project lets runs propose memory. */
 async function memoryPart(
   deps: ChangesDeps,
-  contract: RunContract,
+  contract: RunContractView,
   cloneDir: string,
   whole: Proposal,
 ): Promise<MemorySplit | null> {
@@ -238,7 +240,11 @@ async function memoryPart(
 }
 
 /** The diff of the index once the memory part is out: the code part. */
-function codePart(deps: ChangesDeps, contract: RunContract, cloneDir: string): Promise<Proposal> {
+function codePart(
+  deps: ChangesDeps,
+  contract: RunContractView,
+  cloneDir: string,
+): Promise<Proposal> {
   return diffIndex(path.join(cloneDir, 'repo'), path.join(cloneDir, 'home'), contract.base_sha, {
     timeoutMs: deps.settings.git.timeoutMs,
     maxPatchBytes: deps.settings.workspaceMaxBytes,

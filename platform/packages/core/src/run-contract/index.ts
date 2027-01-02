@@ -32,3 +32,5 @@ export {
   type RunContractVerification,
   type VerifyDeps,
 } from './verify.js';
+export { parseStoredContract } from './stored.js';
+export { contractView, readContractView } from './view.js';

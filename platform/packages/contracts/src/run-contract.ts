@@ -7,7 +7,11 @@
 // bytes are the same after a round trip through PostgreSQL jsonb. Lists that act as sets
 // (`allowed_tools`, `allowed_models`, `egress_allowlist`) must be sorted and unique, so the same
 // set always gives the same bytes.
-import { isSandboxAdapterCode, type SandboxAdapterCode } from './agent.js';
+import {
+  isSandboxAdapterCode,
+  type AgentAdapterCode,
+  type SandboxAdapterCode,
+} from './agent.js';
 import {
   BACKING_SERVICE_PATTERN,
   IMAGE_DIGEST_PATTERN,
@@ -141,6 +145,23 @@ export interface RunContract {
   /** ISO 8601 UTC with milliseconds, for example `2026-09-26T08:00:00.000Z`. */
   readonly issued_at: string;
   readonly expires_at: string;
+}
+
+/**
+ * What running, checking and publishing a run read of its contract, whatever the schema (#120). A
+ * contract of schemas 3 to 5 is one; of schema 6 the core makes one (`contractView`).
+ */
+export interface RunContractView extends Omit<
+  RunContract,
+  | 'schema_version'
+  | 'agent_adapter'
+  | 'instructions_sha256'
+  | 'root_instructions_sha256'
+  | 'issued_at'
+  | 'expires_at'
+> {
+  readonly schema_version: RunContract['schema_version'] | 6;
+  readonly agent_adapter: AgentAdapterCode;
 }
 
 /** What the worker hands to the runner. */

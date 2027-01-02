@@ -17,7 +17,6 @@
 import {
   codeIndexReadRole,
   knowledgeReadRole,
-  validateRunContract,
   type RedactedSecret,
   type RunDatabaseCredentials,
   type SecretWrapper,
@@ -27,6 +26,7 @@ import {
 import type { CostController } from '../cost/controller.js';
 import { fromMicros, toMicros } from '../cost/money.js';
 import type { TenantScope } from '../db/tenant-scope.js';
+import { readContractView } from '../run-contract/view.js';
 
 /** The permissions whose tools read one of the project's indexes (ADR-M89, ADR-M108). */
 const READ_DOCUMENTS = 'read_documents';
@@ -132,8 +132,7 @@ export async function issueToolSecrets(
 export async function runToolGrants(scope: TenantScope, runId: string): Promise<ToolGrant[]> {
   const stored = await scope.runContracts.getByRunId(runId);
   if (!stored) return [];
-  const checked = validateRunContract(stored.contract_json);
-  return checked.ok ? [...(checked.contract.tool_grants ?? [])] : [];
+  return [...(readContractView(stored.contract_json)?.tool_grants ?? [])];
 }
 
 /**

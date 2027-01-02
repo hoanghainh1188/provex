@@ -13,12 +13,8 @@
 // snapshot still records the versions and the documents.
 import crypto from 'node:crypto';
 
-import {
-  validateRunContract,
-  type AgentFileReads,
-  type EvidenceStore,
-} from '@provex/platform-contracts';
-import type { RunEventRow, SpecRef, TenantScope } from '@provex/core';
+import type { AgentFileReads, EvidenceStore } from '@provex/platform-contracts';
+import { readContractView, type RunEventRow, type SpecRef, type TenantScope } from '@provex/core';
 
 export const SNAPSHOT_SCHEMA_VERSION = 1;
 /**
@@ -202,9 +198,8 @@ export async function recordContextSnapshot(
   const run = await scope.runs.getById(runId);
   const stored = await scope.runContracts.getByRunId(runId);
   if (!run || !stored) return;
-  const checked = validateRunContract(stored.contract_json);
-  if (!checked.ok) return;
-  const { contract } = checked;
+  const contract = readContractView(stored.contract_json);
+  if (!contract) return;
   const events = await scope.runEvents.list(runId);
   // Only a run whose agent started read anything; one snapshot per run (a release is retried).
   if (!events.some((event) => event.event_type === 'agent_started')) return;

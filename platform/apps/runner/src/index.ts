@@ -56,6 +56,11 @@ export {
   type Followed,
   type FollowEngine,
 } from './engine/follow.js';
+export { EngineAdapter, type EngineAdapterDeps } from './engine/adapter.js';
+export { chainApplied, type AppliedInterceptor } from './interceptors.js';
+export { engineProfile } from './engine/profile.js';
+export { engineTask } from './engine/task.js';
+export { workspaceProfile, type SandboxProfile } from './sandbox/profile.js';
 export { buildEngineSpec, buildStepSpec, type StepRequest, type StepRun } from './engine/spec.js';
 export {
   parseStepImages,

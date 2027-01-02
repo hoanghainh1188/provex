@@ -120,6 +120,7 @@ async function main(): Promise<void> {
       signer: openbao.transit(),
       wrapper: openbao.wrapping(),
       logger,
+      ...(releases ? { reports: releases.store } : {}),
       ...(knowledge?.deps
         ? {
             knowledge: {

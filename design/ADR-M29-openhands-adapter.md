@@ -29,6 +29,12 @@ All Agent Server behaviour below was checked on the pinned image (node24 built o
   - `getStatus` returns an agent state (`running`, `finished`, `max_iterations`, `stopped`, `error`, `stuck`) and the step count, not a `run_status`: the runner decides the run status.
   - `stop` interrupts (cancels the model call in flight).
   - New `commitWork` (QUESTIONS #80, §2.5). `collectOutputs(handle, baseSha)` returns the files changed since `base_sha`.
+- Since #120 (ADR-C05) the interface also serves an agent that ends by itself and leaves no log. All of it is optional; the OpenHands and OpenCode adapters do not use it:
+  - `getStatus` may say `busy` (a step is at work, so the run is not stalled), `stopCause` (the limit the agent stopped at) and `errorCode`.
+  - `stop` gets the reason. `halt` ends every process of the agent; the runner calls it before it reads the changes.
+  - `report` gives the agent's report, which is untrusted text.
+  - An adapter without `commitWork` and `collectOutputs` leaves no commit and no log: the number of changed files comes from the runner's diff.
+  - The runner registers each adapter with a sandbox profile (`agent/profiles.ts`): the image, the volumes, the container and where the change is.
 - Errors are `AgentError` codes; the runner renders them from the catalog (`agent.error.*`), like `GitHostError` (ADR-M23). Errors never carry text from the Agent Server.
 
 ### 2.2. What the conversation gets
@@ -229,3 +235,4 @@ Small local models have small context windows (`num_ctx` 32768, §2.9). The mode
 | 0.4 | 2026-10-06 | Claude (coordinator), approved by Harry | Open items: the API-model run before M-F (QUESTIONS #81) |
 | 0.5 | 2026-10-16 | Harry | Accepted (the design is built and merged; open items stay follow-ups) |
 | 0.6 | 2026-10-24 | Claude (task X11), approved by Harry in the X11 plan (QUESTIONS #551–#555) | §2.10: context condensing (what Agent Server 1.48.0 offers, the configuration, rule M35, the request, counts and summaries, the numbers); §3: two rows |
+| 0.7 | 2027-01-02 | Claude Code (#120), approved by Harry with the amendment of ADR-C05 | §2.1: the optional parts of the interface and the sandbox profiles, for the ProvEx Engine |

@@ -25,13 +25,13 @@ import {
   TOOL_GATEWAY_URL,
   type AgentCondensing,
   type AgentTask,
-  type RunContract,
+  type RunContractView,
 } from '@provex/platform-contracts';
 
 import { condenserOf } from './condensing.js';
 
 export interface ConversationRequestInput {
-  readonly contract: RunContract;
+  readonly contract: RunContractView;
   readonly model: string;
   readonly llmBaseUrl: string;
   /** The virtual key, revealed only here. */
@@ -72,7 +72,7 @@ export const FINISH_RULE = '- When the task is done, call the finish tool with a
 
 /** The OpenHands task message (`buildTaskMessage` of `@provex/agent-kit` with its last rule). */
 export function taskMessage(
-  contract: RunContract,
+  contract: RunContractView,
   task: AgentTask,
   workingDir: string,
   nonce?: string,

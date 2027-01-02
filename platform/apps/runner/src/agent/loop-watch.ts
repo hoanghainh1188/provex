@@ -47,9 +47,12 @@ export class LoopWatch {
    * Looks at one successful status read. Returns the stop when one is due; identical calls
    * first, because they say more about what went wrong.
    */
-  observe(status: Pick<AgentRunStatus, 'events' | 'identicalCalls'>): LoopStop | undefined {
+  observe(
+    status: Pick<AgentRunStatus, 'events' | 'identicalCalls' | 'busy'>,
+  ): LoopStop | undefined {
     const now = this.#clock();
-    if (status.events !== this.#events) {
+    // A command that runs is progress, however long it takes (ADR-C05 D7).
+    if (status.events !== this.#events || status.busy === true) {
       this.#events = status.events;
       this.#lastProgressAt = now;
     }

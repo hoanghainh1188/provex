@@ -48,10 +48,12 @@ import {
   type AgentRunHandle,
   type AgentRunState,
   type AgentRunStatus,
+  type AgentStopCause,
+  type AgentStopReason,
   type CondensingState,
   type ProjectConfig,
   type RedactedSecret,
-  type RunContract,
+  type RunContractView,
   type RunKeySpendReader,
   type FinalRunStatus,
   type RunStatus,
@@ -107,7 +109,7 @@ export interface AgentDriveDeps {
    * it an L1 run that finished fails (`proposal_unavailable`).
    */
   readonly proposal?: (
-    contract: RunContract,
+    contract: RunContractView,
     sandbox: Sandbox,
   ) => Promise<{ changedFiles: number }>;
   /**
@@ -115,7 +117,19 @@ export interface AgentDriveDeps {
    * stores the diff as evidence and records `changes_checked`; returns the number of changed
    * paths. Without it such a run fails (`changes_unavailable`).
    */
-  readonly changes?: (contract: RunContract, sandbox: Sandbox) => Promise<{ changedFiles: number }>;
+  readonly changes?: (
+    contract: RunContractView,
+    sandbox: Sandbox,
+  ) => Promise<{ changedFiles: number }>;
+  /**
+   * #120 (ADR-C05): cleans, scans and stores what a succeeded agent says about its work, for the pull
+   * request. Untrusted text. A failure never changes the run.
+   */
+  readonly report?: (
+    contract: RunContractView,
+    text: string,
+    virtualKey: RedactedSecret,
+  ) => Promise<void>;
   /**
    * Reads the spend of the run's key with the key itself (C07, ADR-M34 §2.6). Without it the
    * runner does not watch the budget; the gateway's cap still blocks calls.
@@ -138,6 +152,8 @@ export interface AgentDriveDeps {
    * Without it a run whose plan was read from a file fails (`task_unavailable`, `no_clone`).
    */
   readonly planFile?: PlanFileReader;
+  /** #120: reads the spec from the kept clone, for an agent that does not read it itself. */
+  readonly specFile?: PlanFileReader;
   /** U10 (ADR-M113): reads uploaded Low-risk plans from SeaweedFS (`evidence/plans/*`). */
   readonly planStore?: Pick<import('@provex/platform-contracts').EvidenceStore, 'get'>;
   /** X13 PR 2: the memory notes of the run's kept clone (ADR-M74 §2.6). */
@@ -145,7 +161,7 @@ export interface AgentDriveDeps {
 }
 
 export interface AgentRunRequest {
-  readonly contract: RunContract;
+  readonly contract: RunContractView;
   readonly sandbox: Sandbox;
   /** Model chosen by the caller (the agent's pinned model, QUESTIONS #79). */
   readonly model: string;
@@ -190,7 +206,7 @@ export interface AgentRunResult {
 }
 
 /** The fixed author of the platform's commit: it names the agent (G7 producer, FR-11, #80). */
-export function agentCommitAuthor(contract: RunContract): { name: string; email: string } {
+export function agentCommitAuthor(contract: RunContractView): { name: string; email: string } {
   return { name: 'sdlc-agent', email: `agent-${contract.agent_id}@agents.sdlc.invalid` };
 }
 
@@ -250,17 +266,26 @@ function nowOf(deps: AgentDriveDeps): Date {
 }
 
 /** LiteLLM's `alias:port` must be in the contract's egress list, or the agent cannot reach it. */
-export function llmReachable(contract: RunContract, llmBaseUrl: string): boolean {
+export function llmReachable(contract: RunContractView, llmBaseUrl: string): boolean {
   const url = new URL(llmBaseUrl);
   return contract.egress_allowlist.includes(`${url.hostname}:${url.port}`);
 }
+
+const OUTCOME_OF_CAUSE: Readonly<Record<AgentStopCause, EndOutcome>> = {
+  budget: 'max_budget',
+  duration: 'max_duration',
+  iterations: 'max_iterations',
+  loop: 'loop_detected',
+};
 
 /** Outcome of an agent that stopped by itself. */
 export function outcomeOf(
   state: AgentRunState,
   iterations: number,
   maxIterations: number,
+  stopCause?: AgentStopCause,
 ): AgentOutcome {
+  if (stopCause !== undefined) return OUTCOME_OF_CAUSE[stopCause];
   if (state === 'finished') return 'finished';
   if (state === 'stuck') return 'stuck';
   if (state === 'max_iterations') return 'max_iterations';
@@ -283,6 +308,9 @@ export interface Polled {
   readonly killed?: boolean;
   /** Loop detection stopped the run (C11 PR 2). */
   readonly loop?: LoopStop;
+  /** #120: why the agent ended by itself (`AgentRunStatus`). */
+  readonly stopCause?: AgentStopCause;
+  readonly errorCode?: string;
   /** X11: condensing counts of the agent's last status. */
   readonly condensations?: number;
   readonly eventsForgotten?: number;
@@ -329,16 +357,43 @@ export async function pollUntilDone(
   }
 }
 
+/** Which limit the runner stops the agent for. */
+export function stopReasonOf(polled: Pick<Polled, 'overBudget' | 'loop'>): AgentStopReason {
+  if (polled.overBudget) return 'budget';
+  return polled.loop ? 'loop' : 'duration';
+}
+
+/** After a kill order no code of the run may run for long, whatever grace other stops get (ADR-C05 D8). */
+const KILL_GRACE_MAX_MS = 30_000;
+
+/** True when `work` ended in time. Rejects with it. */
+async function within(work: Promise<void>, ms: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  try {
+    return await Promise.race([work.then(() => true), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Interrupt, then wait up to the grace period. `kill`: the agent did not stop in time. */
 export async function stopAtTimeCap(
   deps: PollDeps,
   handle: AgentRunHandle,
+  reason: AgentStopReason,
 ): Promise<{ method: 'interrupt' | 'kill'; iterations: number | undefined }> {
   const clock = clockOf(deps);
   const sleep = sleepOf(deps);
-  const graceEnd = clock() + deps.settings.agent.stopGraceMs;
+  const { stopGraceMs } = deps.settings.agent;
+  const graceMs = reason === 'kill' ? Math.min(stopGraceMs, KILL_GRACE_MAX_MS) : stopGraceMs;
+  const graceEnd = clock() + graceMs;
   try {
-    await deps.adapter.stop(handle);
+    if (!(await within(deps.adapter.stop(handle, reason), graceMs))) {
+      return { method: 'kill', iterations: undefined };
+    }
   } catch {
     return { method: 'kill', iterations: undefined };
   }
@@ -357,7 +412,7 @@ export async function stopAtTimeCap(
 async function endRun(
   deps: AgentDriveDeps,
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   change: {
     readonly outcome: AgentOutcome;
     readonly status: FinalRunStatus;
@@ -399,7 +454,7 @@ async function endRun(
 async function failRun(
   deps: AgentDriveDeps,
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   reason: string,
 ): Promise<AgentRunResult> {
   await scope.runEvents.append(contract.run_id, 'agent_failed', { reason });
@@ -442,7 +497,6 @@ export async function driveAgent(
     await discardFeedbackToken(scope, contract.run_id, feedback);
     throw new AgentRunError('run_not_running');
   }
-  const killRequested = () => isStopping(scope, contract.run_id);
 
   let handle: AgentRunHandle;
   let watch: SpendWatch | undefined;
@@ -464,9 +518,17 @@ export async function driveAgent(
     );
     condensing = condenser.state;
     taskLoading = true; // from here `readRunFeedback` uses or revokes the token
-    const loaded = await loadAgentTask(scope, contract, feedback, deps.planFile, deps.planStore);
+    const texts = deps.adapter.input === 'texts';
+    const loaded = await loadAgentTask(
+      scope,
+      contract,
+      feedback,
+      deps.planFile,
+      deps.planStore,
+      texts ? { reader: deps.specFile } : undefined,
+    );
     // X13 PR 2 (ADR-M74 §2.6): approved memory notes, or none; never fails the run.
-    const memory = await loadMemory(scope, contract, config.memory, deps.memoryFiles);
+    const memory = await loadMemory(scope, contract, config.memory, deps.memoryFiles, !texts);
     const task = {
       ...loaded,
       ...(memory === undefined ? {} : { memory }),
@@ -506,18 +568,51 @@ export async function driveAgent(
     if (!taskLoading) await discardFeedbackToken(scope, contract.run_id, feedback);
     return failRun(deps, scope, contract, failureCode(error));
   }
-  await scope.runEvents.append(contract.run_id, 'agent_started', {
-    max_iterations: contract.max_iterations,
-    max_duration_min: contract.max_duration_min,
-    // Left out when off, so a run without condensing has the same event as before X11.
-    ...(condensing === 'off' ? {} : { condensing }),
-  });
+  try {
+    await scope.runEvents.append(contract.run_id, 'agent_started', {
+      max_iterations: contract.max_iterations,
+      max_duration_min: contract.max_duration_min,
+      // Left out when off, so a run without condensing has the same event as before X11.
+      ...(condensing === 'off' ? {} : { condensing }),
+    });
+    return await driveStarted(deps, scope, request, {
+      handle,
+      watch,
+      condensing,
+      noProgressWindowMs: config.run.loop_detection.no_progress_window_minutes * 60_000,
+    });
+  } finally {
+    // Whatever happened above. The caller removes the sandbox, also when this fails.
+    await deps.adapter.halt?.(handle).catch(() => undefined);
+  }
+}
 
+interface StartedAgent {
+  readonly handle: AgentRunHandle;
+  readonly watch: SpendWatch | undefined;
+  readonly condensing: CondensingState;
+  readonly noProgressWindowMs: number;
+}
+
+async function driveStarted(
+  deps: AgentDriveDeps,
+  scope: TenantScope,
+  request: AgentRunRequest,
+  { handle, watch, condensing, noProgressWindowMs }: StartedAgent,
+): Promise<AgentRunResult> {
+  const { contract, sandbox } = request;
+  const killRequested = () => isStopping(scope, contract.run_id);
+  /** False when a process of the run may still run. */
+  const halted = async () =>
+    (await deps.adapter.halt?.(handle).then(
+      () => true,
+      () => false,
+    )) ?? true;
   const deadline = clockOf(deps)() + contract.max_duration_min * 60_000;
   const loops = new LoopWatch(
     {
       identicalCallsMax: contract.loop_threshold,
-      noProgressWindowMs: config.run.loop_detection.no_progress_window_minutes * 60_000,
+      noProgressWindowMs,
     },
     clockOf(deps),
   );
@@ -533,11 +628,13 @@ export async function driveAgent(
       loops,
     );
   } catch (error) {
+    await halted();
     return failRun(deps, scope, contract, failureCode(error));
   }
   // The activity's cancel of a run that is being killed is the kill (C11).
   if (polled.killed || (polled.cancelled && (await killRequested()))) {
-    const stopped = await stopAtTimeCap(deps, handle);
+    const stopped = await stopAtTimeCap(deps, handle, 'kill');
+    await halted();
     await scope.runEvents.append(contract.run_id, 'agent_stopped', {
       reason: 'killed',
       method: stopped.method,
@@ -553,12 +650,18 @@ export async function driveAgent(
     return result;
   }
   if (polled.cancelled) {
-    const stopped = await stopAtTimeCap(deps, handle);
+    const stopped = await stopAtTimeCap(deps, handle, 'cancelled');
+    await halted();
     await scope.runEvents.append(contract.run_id, 'agent_stopped', {
       reason: 'cancelled',
       method: stopped.method,
     });
     return failRun(deps, scope, contract, 'cancelled');
+  }
+
+  if (polled.errorCode !== undefined) {
+    await halted();
+    return endFailed(deps, scope, request, polled.errorCode);
   }
 
   let outcome: AgentOutcome;
@@ -573,7 +676,7 @@ export async function driveAgent(
         idle_minutes: polled.loop.idle_minutes,
       });
     }
-    const stopped = await stopAtTimeCap(deps, handle);
+    const stopped = await stopAtTimeCap(deps, handle, stopReasonOf(polled));
     await scope.runEvents.append(contract.run_id, 'agent_stopped', {
       reason,
       method: stopped.method,
@@ -582,7 +685,7 @@ export async function driveAgent(
     iterations = stopped.iterations ?? iterations;
     reachable = stopped.method === 'interrupt';
   } else {
-    outcome = outcomeOf(polled.state, polled.iterations, contract.max_iterations);
+    outcome = outcomeOf(polled.state, polled.iterations, contract.max_iterations, polled.stopCause);
     // The gateway refuses calls past the key's cap and records spend late (ADR-M34 §2.6).
     if (
       outcome === 'agent_error' &&
@@ -591,6 +694,30 @@ export async function driveAgent(
     ) {
       outcome = 'max_budget';
     }
+  }
+
+  // What the agent says and wrote: its words while it still answers, its change once it is gone.
+  const report =
+    outcome === 'finished' ? await deps.adapter.report?.(handle).catch(() => undefined) : undefined;
+  if (!(await halted())) return failRun(deps, scope, contract, 'agent_not_stopped');
+  // Its last events can have ended the run already.
+  const now = await scope.runs.getById(contract.run_id);
+  if (now?.status === 'failed') {
+    return {
+      outcome: 'failed',
+      status: now.status,
+      stopReason: now.stop_reason ?? undefined,
+      outputs: undefined,
+    };
+  }
+  // A kill that landed after the last poll: the same order as every kill (ADR-M42 §2.6).
+  // An agent that ends its run itself can have ended it, killed too.
+  const endedKilled = now?.status === 'stopped_killed' && deps.adapter.halt !== undefined;
+  if (now?.status === 'stopping' || endedKilled) {
+    const fields = condensingFields(condensing, polled);
+    const result = await endKilled(deps, scope, contract, iterations, fields);
+    if (result.status === 'stopped_killed') await storeKilledEvidence(deps, scope, request);
+    return result;
   }
 
   let commit: 'committed' | 'nothing' | undefined;
@@ -608,7 +735,7 @@ export async function driveAgent(
   }
   if (reachable) {
     try {
-      if (outcome === 'finished' && !proposalOnly) {
+      if (outcome === 'finished' && !proposalOnly && deps.adapter.commitWork) {
         const done = await deps.adapter.commitWork(handle, {
           branch: contract.branch,
           author: agentCommitAuthor(contract),
@@ -616,8 +743,8 @@ export async function driveAgent(
         });
         commit = done.committed ? 'committed' : 'nothing';
       }
-      outputs = await deps.adapter.collectOutputs(handle, contract.base_sha);
-      iterations = outputs.iterations;
+      outputs = await deps.adapter.collectOutputs?.(handle, contract.base_sha);
+      iterations = outputs?.iterations ?? iterations;
     } catch (error) {
       return failRun(deps, scope, contract, failureCode(error));
     }
@@ -628,14 +755,20 @@ export async function driveAgent(
     : STATUS_OF[outcome as EndOutcome];
   const stopReason = STOP_REASON_OF[outcome as EndOutcome];
   // C07: every run that goes to G5 has its changes checked outside the sandbox first.
+  let checked: { changedFiles: number } | undefined;
   if (TO_G5.includes(status)) {
     if (!deps.changes) return failRun(deps, scope, contract, 'changes_unavailable');
     try {
-      await deps.changes(contract, sandbox);
+      checked = await deps.changes(contract, sandbox);
     } catch {
       return failRun(deps, scope, contract, 'changes_unavailable');
     }
   }
+  if (report !== undefined && status === 'succeeded') {
+    await deps.report?.(contract, report, request.virtualKey).catch(() => undefined);
+  }
+  // An agent that counts its own files keeps its number; the diff counts for the others.
+  const counted = proposed ?? (deps.adapter.collectOutputs ? undefined : checked);
   const set = await endRun(deps, scope, contract, {
     outcome,
     status,
@@ -644,7 +777,7 @@ export async function driveAgent(
     // What the sandbox reports is not the result of an L1 run: no head commit is recorded.
     outputs: proposalOnly ? undefined : outputs,
     commit,
-    ...(proposed ? { changedFiles: proposed.changedFiles } : {}),
+    ...(counted ? { changedFiles: counted.changedFiles } : {}),
     condensed: condensingFields(condensing, polled),
   });
   const reads = outputs ? { reads: outputs.reads } : {};
@@ -660,6 +793,32 @@ export async function driveAgent(
   };
 }
 
+/** Ends the run of an agent that failed with a code. The adapter recorded the failure. */
+async function endFailed(
+  deps: AgentDriveDeps,
+  scope: TenantScope,
+  request: AgentRunRequest,
+  code: string,
+): Promise<AgentRunResult> {
+  const { contract } = request;
+  const now = nowOf(deps);
+  const ended = await scope.runs.end(contract.run_id, {
+    from: ['running'],
+    to: 'failed',
+    source: 'runner',
+    now,
+    finishedAt: now,
+    stopReason: code,
+  });
+  // The adapter ends the run itself when it loses the agent.
+  const status = ended ?? (await scope.runs.getById(contract.run_id))?.status;
+  if (status === 'stopped_killed') {
+    await storeKilledEvidence(deps, scope, request);
+    return { outcome: 'killed', status, stopReason: KILLED, outputs: undefined };
+  }
+  return { outcome: 'failed', status, stopReason: code, outputs: undefined };
+}
+
 /** The run was moved to `stopping` (C11). A read error is not a kill: the next poll reads again. */
 async function isStopping(scope: TenantScope, runId: string): Promise<boolean> {
   try {
@@ -673,7 +832,7 @@ async function isStopping(scope: TenantScope, runId: string): Promise<boolean> {
 async function endKilled(
   deps: AgentDriveDeps,
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   iterations: number | undefined,
   condensed: ReturnType<typeof condensingFields> = {},
 ): Promise<AgentRunResult> {
@@ -693,7 +852,8 @@ async function endKilled(
   });
   return {
     outcome: 'killed',
-    status,
+    // Its agent can have ended it first, killed too (`RunRepository.end`).
+    status: status ?? (await scope.runs.getById(contract.run_id))?.status,
     stopReason: KILLED,
     outputs: undefined,
   };
@@ -761,7 +921,7 @@ const TO_G5: readonly RunStatus[] = [
 function spendWatchFor(
   deps: AgentDriveDeps,
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   key: RedactedSecret,
   config: ProjectConfig,
 ): SpendWatch | undefined {

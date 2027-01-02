@@ -1113,11 +1113,18 @@ The worker signs every Run Contract, every evaluation contract and every task-ch
 - Check the period: `bao read -field=auto_rotate_period transit/keys/run-contract` (seconds; 7776000 = 90 days), with the admin token inside the OpenBao container.
 - Rotate at once by hand (for example after an access review): `bao write -f transit/keys/run-contract/rotate` with a root token.
 
+**Public keys for the ProvEx Engine** (#120, `design/ADR-C05-engine-in-governed-run.md` D4). The engine cannot reach OpenBao, so the runner hands it the public keys from `SDLC_RUNNER_CONTRACT_VERIFIERS`. They are not secret. Skip this when no agent uses the adapter `provex-engine`.
+
+1. Read them: `bao read -format=json transit/keys/run-contract`, with the admin token inside the OpenBao container. Each entry of `data.keys` has the version and its `public_key` (base64).
+2. Set `SDLC_RUNNER_CONTRACT_VERIFIERS=<version>:<public_key>,<version>:<public_key>` in the `.env` of the runner's host, and start the runner again.
+3. Do this after **every** rotation, the automatic one too. Until then, runs of the engine fail with `public_key_missing`; runs of other agents go on.
+
 **Revocation of a leaked or doubtful key version.** The key cannot be exported, so a leak means someone could make OpenBao sign: treat it as a leaked root or worker token first (section 8.2). Then, with a root token:
 
 1. Rotate: `bao write -f transit/keys/run-contract/rotate`. Note the new version: `bao read -field=latest_version transit/keys/run-contract`.
 2. Refuse every older version: `bao write transit/keys/run-contract/config min_decryption_version=<new version>`. From now on Transit refuses every signature of an older version, and the runner refuses those contracts (`bad_signature`). A run or an evaluation whose contract was issued before this step does not start; start the intent's run, or the evaluation, again.
-3. Record it in the operations log with the old and the new version.
+3. Take the old version out of `SDLC_RUNNER_CONTRACT_VERIFIERS`, when it is set, and start the runner again.
+4. Record it in the operations log with the old and the new version.
 
 **Check that nothing still uses an old version.** Contracts that have not expired, by key version (read only, as the operator):
 
@@ -1186,6 +1193,7 @@ Keep one log per installation. Never write a share, a token or a secret ID in it
 
 | Version | Date | Author | Notes |
 |---|---|---|---|
+| 0.60 | 2027-01-02 | Claude Code (#120) | Section 8.4: the public keys of the Run Contract key for the ProvEx Engine (`SDLC_RUNNER_CONTRACT_VERIFIERS`), also after a rotation and a revocation |
 | 0.59 | 2026-12-13 | Claude Code (task X05 PR 3c) | Section 5j: `worker-purge` also has its rights on `evidence/documents/*` (documents uploaded to a project); run `worker-purge-credentials` again after the upgrade (ADR-M51 0.9) |
 | 0.58 | 2026-12-12 | Claude Code (U10 plan purge fix) | Section 5j: `worker-purge` also has its rights on `evidence/plans/*` (uploaded plans); run `worker-purge-credentials` again after the upgrade (ADR-M51 0.8) |
 | 0.57 | 2026-11-21 | Claude Code (task A10, PR 3a) | New section 3.3: the checklist of the first deployment on the server, with the runner condition of QUESTIONS #455 and the resource measurement (`pnpm measure`). Section 8.3 rewritten: `pnpm openbao:bootstrap rekey` (with `--pgp-keys` and `--cancel`); the new shares replace the old ones only after two of them came back; a backup from before a rekey needs the old shares. Tested with throw-away keys (`pnpm test:openbao`), not yet with real PGP keys. Two troubleshooting rows |

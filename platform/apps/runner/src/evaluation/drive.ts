@@ -10,7 +10,7 @@
 // returned to the caller, which keeps it in memory; nothing here writes to the database.
 import {
   AgentError,
-  type AgentAdapter,
+  type WorkspaceAgentAdapter,
   type AgentOutputs,
   type AgentRunHandle,
   type AgentTask,
@@ -32,6 +32,7 @@ import {
   STATUS_OF,
   STOP_REASON_OF,
   stopAtTimeCap,
+  stopReasonOf,
   failureCode,
   type AgentOutcome,
   type EndOutcome,
@@ -46,7 +47,7 @@ import type { RunnerSettings } from '../settings.js';
 export interface EvaluationDriveDeps {
   readonly docker: DockerClient;
   readonly settings: RunnerSettings;
-  readonly adapter: AgentAdapter;
+  readonly adapter: WorkspaceAgentAdapter;
   /** Reads the spend of the run's key with the key itself. Without it only the gateway's cap holds. */
   readonly spendReader?: RunKeySpendReader;
   /** The project's effective configuration: the budget shares and the loop window. */
@@ -157,7 +158,7 @@ export async function driveEvaluationAgent(
     return failed(failureCode(error));
   }
   if (polled.cancelled) {
-    await stopAtTimeCap(poll, handle);
+    await stopAtTimeCap(poll, handle, 'cancelled');
     return {
       outcome: 'cancelled',
       status: null,
@@ -172,7 +173,7 @@ export async function driveEvaluationAgent(
   let reachable = true;
   if (polled.timedOut || polled.overBudget || polled.loop) {
     outcome = polled.overBudget ? 'max_budget' : (polled.loop?.reason ?? 'max_duration');
-    const stopped = await stopAtTimeCap(poll, handle);
+    const stopped = await stopAtTimeCap(poll, handle, stopReasonOf(polled));
     iterations = stopped.iterations ?? iterations;
     reachable = stopped.method === 'interrupt';
   } else {

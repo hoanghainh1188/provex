@@ -245,6 +245,15 @@ describe('loadMemory', () => {
     expect(last()?.payload).toEqual({ reason: 'off', files: 0, chars: 0, truncated: 'no' });
   });
 
+  it('gives no notes to an agent that cannot take them, and says so (#120)', async () => {
+    const set = workerHash(withNotes);
+    const approved = contract({ reason: 'approved', version: 4, set_sha256: set });
+    await expect(
+      loadMemory(scope, approved, LIMITS, reader(root, 10_000), false),
+    ).resolves.toBeUndefined();
+    expect(last()?.payload).toEqual({ reason: 'unsupported', files: 0, chars: 0, truncated: 'no' });
+  });
+
   it('a contract without memory (schema 2–4) records nothing', async () => {
     const before = events.length;
     await expect(

@@ -161,7 +161,7 @@ describe('neither adapter loads the memory folder by itself (ADR-M74 §2.1)', ()
         baseUrl: 'http://litellm:4000',
         virtualKey: secret(VIRTUAL_KEY),
       },
-    } as StartAgentRun;
+    } as unknown as StartAgentRun;
     const config = globalConfig(input);
     expect(config).not.toHaveProperty('instructions');
     expect(JSON.stringify(config)).not.toContain(MEMORY_DIR);

@@ -22,7 +22,7 @@ import type { RunnerSettings } from '../settings.js';
 import { teardownTools } from '../tools/teardown.js';
 import { runNetworkHosts } from './hosts.js';
 import { planEgress, runNetworkSpec } from './network.js';
-import { buildSandboxSpec } from './spec.js';
+import { workspaceProfile, type SandboxProfile } from './profile.js';
 
 /** Why provisioning stopped before the sandbox was ready (run event `provisioning_failed`). */
 export type ProvisioningFailure =
@@ -35,6 +35,7 @@ export type ProvisioningFailure =
   | 'workspace_too_large'
   | 'workspace_invalid' // a hard link, device, FIFO, socket or path escape in the repository
   | 'image_unavailable'
+  | 'public_key_missing' // #120: the runner has no public key of the version that signed the contract
   | 'image_not_configured' // X03: the project has no sandbox image for the agent's adapter
   | 'adapter_unavailable' // X03: this runner has no adapter of the contract's `agent_adapter`
   | 'adapter_mismatch' // X03: the image's `sdlc.agent.adapter` label names another adapter
@@ -62,6 +63,8 @@ export interface CreateSandboxInput {
    * label must name it; an image without the label is an OpenHands image (built before X03).
    */
   readonly adapter: AgentAdapterCode;
+  /** #120: the adapter's volumes and container. Default: one container on the workspace. */
+  readonly profile?: SandboxProfile;
   /** The contract's `egress_allowlist`. */
   readonly egressAllowlist: readonly string[];
   /** Tar archive extracted into `/workspace` before the sandbox starts (the cloned repository). */
@@ -164,8 +167,10 @@ export async function createSandbox(
   await ensureAdapterImage(docker, input.image, input.adapter);
 
   const sessionApiKey = randomKey();
+  const profile = input.profile ?? workspaceProfile;
   try {
     if (!input.workspaceReserved) await docker.volumeCreate(names.volume, labels);
+    await profile.createVolumes?.(docker, settings, input.runId, input.tenantId);
     await docker.networkCreate(runNetworkSpec(names, labels));
     const attachable = settings.egressServices.map((s) => s.container);
     for (const service of egress.services) {
@@ -175,18 +180,14 @@ export async function createSandbox(
     const toolKey = input.startTools ? await input.startTools(names, labels) : undefined;
     // H06: gVisor has no Docker DNS; the names of the run network go into /etc/hosts.
     const hosts = settings.sandboxRuntime ? await runNetworkHosts(docker, names.network) : [];
-    const spec = buildSandboxSpec(
-      {
-        names,
-        labels,
-        image: input.image,
-        sessionApiKey,
-        agentSecretKey: randomKey(),
-        hosts,
-      },
-      settings,
-    );
-    const containerId = await docker.containerCreate(names.container, spec);
+    const containerId = await profile.createContainer(docker, settings, {
+      names,
+      labels,
+      image: input.image,
+      sessionApiKey,
+      agentSecretKey: randomKey(),
+      hosts,
+    });
     if (input.workspaceTar) await docker.putArchive(containerId, '/workspace', input.workspaceTar);
     await docker.containerStart(containerId);
     return {

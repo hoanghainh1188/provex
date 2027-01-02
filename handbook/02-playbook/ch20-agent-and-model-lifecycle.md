@@ -138,6 +138,8 @@ Rules the platform enforces:
 3. **The approval.** Approve it with `--purpose activate`, as for any agent. The approvers check the digest: the platform cannot prove yet who built the image.
 4. **A new image, model or prompt.** Each one is a new version: suspend, `adlc admin agent update --key <key> --version <next> --runtime-image <name>@sha256:<digest>`, then approve again. Until then the agent takes no run.
 
+- **Not in production yet.** The runner refuses every run of the engine (`interceptor_not_enforceable`) until the model gateway applies interceptors (#122).
+- **Public keys.** The engine checks the signature of its Run Contract itself. The server operator gives the runner the public keys (`SDLC_RUNNER_CONTRACT_VERIFIERS`, runbook T11 §8.4). Without the key that signed the contract, a run fails with `public_key_missing`.
 - **Trust tier.** `show` and the dashboard give the tier `first_party`. The platform sets it from the adapter; nobody can enter it.
 - **Model names.** An allowed model with `@` or `+` in its name does not fit the engine's Run Contract, and `run.contract_validity_minutes` is at most 1440. Otherwise G4 fails with the check `engine_contract_invalid`, and the intent waits until you change the value.
 - **No evaluation yet.** Evaluations run OpenHands and OpenCode only. A project with `agents.evaluation.mode: required` therefore cannot activate an engine agent.
@@ -475,3 +477,4 @@ Old context must not quietly come back through caches, indexes or copied instruc
 | 1.12 | 2026-12-12 | Claude Code (task X05, PR 3a) | §20.5c: uploaded documents: the keys `knowledge.uploads` and `access.document_write_roles` (ADR-M89 §2.8) |
 | 1.13 | 2026-12-12 | Claude Code (task X05, PR 3b) | §20.5c: runs read uploaded documents: the data class rule, the path `uploads/<name>`, the reader, the limits, `document_unreadable` (ADR-M89 1.5 §2.8) |
 | 1.14 | 2027-01-01 | Claude Code (#114) | §20.5b: registering the ProvEx Engine: the adapter `provex-engine`, its image in the register, the trust tier (ADR-C07) |
+| 1.15 | 2027-01-02 | Claude Code (#120) | §20.5b: engine runs are refused until #122; the public keys the runner needs (ADR-C05) |

@@ -1,8 +1,8 @@
 // Reads the run's workspace out of its sandbox, and stores the proposal of an L1 run (task C06
 // session 2b, D-09 T09, design/ADR-M33 §2.9, QUESTIONS #111).
 //
-// `exportWorkspace` reads `/workspace` with Docker's archive endpoint only from the run's own
-// sandbox: the container must have the run's sandbox name and this runner's instance and run
+// `exportWorkspace` reads the folder with the change (`/workspace`, or what the adapter's sandbox
+// profile names) with Docker's archive endpoint only from the run's own sandbox: the container must have the run's sandbox name and this runner's instance and run
 // labels. The archive is untrusted (`untar.ts`) and streamed: paths the ignore rules of
 // `base_sha` ignore (`ignore.ts`, `node_modules`) are read past, never kept.
 //
@@ -12,10 +12,11 @@
 // `proposal_stored` (hash and counts only).
 import path from 'node:path';
 
-import type { EvidenceStore, RunContract } from '@provex/platform-contracts';
+import type { EvidenceStore, RunContractView } from '@provex/platform-contracts';
 import { parseTenantId, type PlatformDatabase } from '@provex/core';
 
 import type { DockerClient } from '../docker/client.js';
+import { WORKSPACE_PATH } from '../docker/guard.js';
 import { RunnerError } from '../errors.js';
 import { runNames, runOfLabels } from '../names.js';
 import type { RunnerSettings } from '../settings.js';
@@ -58,13 +59,14 @@ export async function exportWorkspace(
   settings: Pick<RunnerSettings, 'instance' | 'workspaceMaxBytes' | 'exportMaxBytes'>,
   runId: string,
   filter?: EntryFilter,
+  changePath: string = WORKSPACE_PATH,
 ): Promise<WorkspaceEntry[]> {
   const container = await ownSandbox(docker, settings, runId);
-  const archive = await docker.getArchive(container, '/workspace');
+  const archive = await docker.getArchive(container, changePath);
   try {
     return await untarWorkspace(
       archive,
-      'workspace',
+      path.posix.basename(changePath),
       {
         maxBytes: settings.workspaceMaxBytes,
         maxEntries: MAX_WORKSPACE_ENTRIES,
@@ -82,7 +84,7 @@ export async function exportWorkspace(
 
 /** Exports the workspace and lays it over the runner's clone; the file contents go out of scope. */
 async function exportAndMirror(
-  deps: Pick<ProposalDeps, 'docker' | 'settings'>,
+  deps: Pick<ProposalDeps, 'docker' | 'settings' | 'changePath'>,
   runId: string,
   repoDir: string,
   home: string,
@@ -90,7 +92,13 @@ async function exportAndMirror(
   neutraliseAttributes(repoDir);
   const ignore = await IgnoreChecker.start(repoDir, home, deps.settings.git.timeoutMs);
   try {
-    const entries = await exportWorkspace(deps.docker, deps.settings, runId, ignore.filter);
+    const entries = await exportWorkspace(
+      deps.docker,
+      deps.settings,
+      runId,
+      ignore.filter,
+      deps.changePath,
+    );
     mirrorWorkspace(repoDir, entries);
     return { asked: ignore.asked };
   } finally {
@@ -103,6 +111,8 @@ export interface ProposalDeps {
   readonly docker: DockerClient;
   readonly settings: RunnerSettings;
   readonly evidence: EvidenceStore;
+  /** #120: the folder of the sandbox with the change. Default: `/workspace`. */
+  readonly changePath?: string;
 }
 
 export interface StoredProposal {
@@ -118,8 +128,8 @@ export interface StoredProposal {
  * (C06 2b) and the diff of every run (C07, ADR-M34 §2.2).
  */
 export async function computeRunPatch(
-  deps: Pick<ProposalDeps, 'docker' | 'settings'>,
-  contract: Pick<RunContract, 'run_id' | 'base_sha'>,
+  deps: Pick<ProposalDeps, 'docker' | 'settings' | 'changePath'>,
+  contract: Pick<RunContractView, 'run_id' | 'base_sha'>,
   cloneDir: string,
 ): Promise<Proposal> {
   const repoDir = path.join(cloneDir, 'repo');
@@ -137,7 +147,7 @@ export async function computeRunPatch(
  */
 export async function storeProposal(
   deps: ProposalDeps,
-  contract: RunContract,
+  contract: RunContractView,
   cloneDir: string,
 ): Promise<StoredProposal> {
   const proposal = await computeRunPatch(deps, contract, cloneDir);

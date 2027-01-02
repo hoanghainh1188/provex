@@ -4,7 +4,7 @@
 // cleans and caps the text (`memory` of the project configuration at the run's start), and the
 // adapter puts it in its own nonce block. Any failure: the run goes on **without** memory; it
 // never fails for memory. The text goes to the agent only: `memory_read` holds codes and counts.
-import type { MemoryTextBlock, ProjectConfig, RunContract } from '@provex/platform-contracts';
+import type { MemoryTextBlock, ProjectConfig, RunContractView } from '@provex/platform-contracts';
 import type { TenantScope } from '@provex/core';
 
 import type { MemoryFilesReader } from '../workspace/memory-files.js';
@@ -16,7 +16,8 @@ const TEXT_CUT_NOTE = '\n[The platform cut the notes here.]';
 type MemoryReason =
   | 'read'
   | 'off'
-  | Exclude<NonNullable<RunContract['memory']>['reason'], 'approved'>
+  | 'unsupported' // #120: the agent has no input for notes
+  | Exclude<NonNullable<RunContractView['memory']>['reason'], 'approved'>
   | 'hash_mismatch'
   | 'unreadable';
 
@@ -37,7 +38,7 @@ export function renderMemory(
 
 async function record(
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   reason: MemoryReason,
   block?: MemoryTextBlock,
 ): Promise<void> {
@@ -61,14 +62,16 @@ async function record(
  */
 export async function loadMemory(
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   limits: ProjectConfig['memory'],
   reader: MemoryFilesReader | undefined,
+  supported = true,
 ): Promise<MemoryTextBlock | undefined> {
   const memory = contract.memory;
   if (memory === undefined) return undefined;
   // Turned off since G4: off at once, whatever the contract says.
   if (limits.mode === 'off') return record(scope, contract, 'off').then(() => undefined);
+  if (!supported) return record(scope, contract, 'unsupported').then(() => undefined);
   if (memory.reason !== 'approved') {
     return record(scope, contract, memory.reason).then(() => undefined);
   }

@@ -26,6 +26,7 @@ import {
   type AgentRunRequest,
   type AgentRunResult,
 } from './agent/drive.js';
+import { RUN_PROFILES } from './agent/profiles.js';
 import { adapterCodes, adapterFor, type AgentAdapters } from './agent/adapters.js';
 import { discardFeedbackToken } from './agent/feedback.js';
 import { RunnerError } from './errors.js';
@@ -43,7 +44,8 @@ import type { TeardownReason } from './sandbox/lifecycle.js';
 import { storeChanges } from './workspace/changes.js';
 import { storeProposal } from './workspace/export.js';
 import { memoryFilesReader } from './workspace/memory-files.js';
-import { planFileReader } from './workspace/plan-file.js';
+import { storeReport } from './workspace/report.js';
+import { planFileReader, specFileReader } from './workspace/plan-file.js';
 
 export interface RunnerHooks {
   /** Called after each clean-up (start or sweep); `main` writes the heartbeat file here. */
@@ -205,12 +207,13 @@ export class Runner {
   }
 
   /** B09 PR 2: the plan file reader of a run whose clone this process kept. */
-  #planFileFor(runId: string): Pick<AgentDriveDeps, 'planFile' | 'memoryFiles'> {
+  #planFileFor(runId: string): Pick<AgentDriveDeps, 'planFile' | 'specFile' | 'memoryFiles'> {
     const cloneDir = this.#clones.get(runId);
     if (!cloneDir) return {};
     const timeoutMs = this.#deps.settings.git.timeoutMs;
     return {
       planFile: planFileReader(cloneDir, timeoutMs),
+      specFile: specFileReader(cloneDir, timeoutMs),
       // X13 PR 2: the memory notes come from the same kept clone.
       memoryFiles: memoryFilesReader(cloneDir, timeoutMs),
     };
@@ -224,7 +227,11 @@ export class Runner {
     const deps = { db: this.#deps.db, docker: this.#deps.docker, settings: this.#deps.settings };
     return {
       proposal: async (contract) => {
-        const stored = await storeProposal({ ...deps, evidence }, contract, cloneDir);
+        const stored = await storeProposal(
+          { ...deps, evidence, changePath: RUN_PROFILES[contract.agent_adapter].changePath },
+          contract,
+          cloneDir,
+        );
         return { changedFiles: stored.changedFiles };
       },
     };
@@ -234,7 +241,7 @@ export class Runner {
    * The changes step of a run whose clone this process kept (C07): the diff as evidence, checked
    * with the project's policy engine against the contract's plan.
    */
-  #changesFor(runId: string): Pick<AgentDriveDeps, 'changes'> {
+  #changesFor(runId: string): Pick<AgentDriveDeps, 'changes' | 'report'> {
     const cloneDir = this.#clones.get(runId);
     const evidence = this.#agent.diffEvidence;
     if (!cloneDir || !evidence) return {};
@@ -246,12 +253,22 @@ export class Runner {
         const policy = createSimplePolicyEngine({ config });
         const checked = await storeChanges(
           // X13 PR 3a: the memory configuration decides whether the memory part is split out.
-          { db, docker, settings, evidence, policy, memory: config.memory },
+          {
+            db,
+            docker,
+            settings,
+            evidence,
+            policy,
+            memory: config.memory,
+            changePath: RUN_PROFILES[contract.agent_adapter].changePath,
+          },
           contract,
           cloneDir,
         );
         return { changedFiles: checked.changedFiles };
       },
+      report: (contract, text, virtualKey) =>
+        storeReport({ db, settings, evidence }, contract, cloneDir, text, virtualKey),
     };
   }
 

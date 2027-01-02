@@ -12,7 +12,7 @@
 // - Commits: the platform commits what the agent left, with a fixed author that names the agent,
 //   so G7 counts the agent as a producer (FR-11, QUESTIONS #80).
 import type { ProjectConfig } from './project-config.js';
-import type { RunContract } from './run-contract.js';
+import type { RunContractView } from './run-contract.js';
 import type { RedactedSecret } from './secrets.js';
 
 /**
@@ -136,6 +136,12 @@ export interface AgentTask {
     readonly path: string;
     readonly commitSha: string;
     readonly contentSha256: string;
+    /**
+     * #120 (ADR-C05 D4): the text of the spec, for an adapter with `input: 'texts'` only. Read by the
+     * runner from its own clone, hash checked against the spec approved at G2, cleaned and capped.
+     * Untrusted in the prompt. In memory only.
+     */
+    readonly text?: SpecTextBlock;
   };
   /** The plan approved at G3. `plannedFiles` equals the contract's `planned_files`. */
   readonly plan: {
@@ -202,6 +208,12 @@ export interface PlanTaskTextBlock {
   readonly truncated: boolean;
 }
 
+/** The text of a spec, cleaned and capped by the runner (`SPEC_TEXT_MAX_CHARS`). */
+export interface SpecTextBlock {
+  readonly text: string;
+  readonly truncated: boolean;
+}
+
 /** The text of a request for changes, capped by the runner (`REVIEW_FEEDBACK_MAX_CHARS`). */
 export interface ReviewFeedbackText {
   /** `review`: a pull request review and its line comments; `comment`: a `/request-changes G7`. */
@@ -212,7 +224,7 @@ export interface ReviewFeedbackText {
 }
 
 export interface StartAgentRun {
-  readonly contract: RunContract;
+  readonly contract: RunContractView;
   readonly endpoint: AgentEndpoint;
   readonly model: AgentModelAccess;
   readonly task: AgentTask;
@@ -255,6 +267,12 @@ export interface AgentRunHandle {
 export type AgentRunState =
   'running' | 'finished' | 'max_iterations' | 'stopped' | 'error' | 'stuck';
 
+/** Which limit an agent that enforces limits itself ended at (#120, ADR-C05 D7). */
+export type AgentStopCause = 'budget' | 'duration' | 'iterations' | 'loop';
+
+/** Why the runner stops an agent: a kill, a cancel of the activity, or a limit it watches. */
+export type AgentStopReason = 'kill' | 'cancelled' | 'budget' | 'duration' | 'loop';
+
 export interface AgentRunStatus {
   readonly state: AgentRunState;
   /** Agent steps so far (one model reply each). */
@@ -270,6 +288,15 @@ export interface AgentRunStatus {
    * the canonical arguments. Counts only; the arguments are client data.
    */
   readonly identicalCalls: number;
+  /** #120: a command of the run is running, which is progress however long it takes. */
+  readonly busy?: boolean;
+  /** #120: with `stopped`: the limit at which the agent ended by itself. */
+  readonly stopCause?: AgentStopCause;
+  /**
+   * #120: with `error`: why, as a code. It is the run's `stop_reason` as it stands, and the adapter
+   * has recorded the failure already.
+   */
+  readonly errorCode?: string;
   /** X11: condensations so far (counts only; the summaries are client data). */
   readonly condensations?: number;
   /** X11: events removed from the model's view by those condensations (they stay in the log). */
@@ -330,12 +357,25 @@ export interface AgentAdapter {
   startRun(input: StartAgentRun): Promise<AgentRunHandle>;
   getStatus(handle: AgentRunHandle): Promise<AgentRunStatus>;
   /** Asks the agent to stop at once (cancels the model call in flight). */
-  stop(handle: AgentRunHandle): Promise<void>;
+  stop(handle: AgentRunHandle, reason: AgentStopReason): Promise<void>;
+  /**
+   * What the agent gets (#120). `texts`: only the texts of `startRun`, so the runner reads the spec
+   * for it, and hands over no memory notes. Default: the agent reads the workspace itself.
+   */
+  readonly input?: 'workspace' | 'texts';
+  /**
+   * Ends every process of the run (#120). After it nothing the agent started can change its work.
+   * Called on every way out of a run that started, so more than once. Rejects when a process may
+   * still run. Without it the runner kills the sandbox where it has to.
+   */
+  halt?(handle: AgentRunHandle): Promise<void>;
+  /** What a finished agent says about its work (#120): untrusted text, or nothing. */
+  report?(handle: AgentRunHandle): Promise<string | undefined>;
   /**
    * Commits what the agent left uncommitted on the run's branch, with `author` (QUESTIONS #80).
    * Refuses when `HEAD` is not on `branch` any more (`branch_changed`).
    */
-  commitWork(
+  commitWork?(
     handle: AgentRunHandle,
     input: {
       readonly branch: string;
@@ -344,8 +384,12 @@ export interface AgentAdapter {
     },
   ): Promise<AgentCommit>;
   /** Changed files since `baseSha`, the last commit, the step count and the log. */
-  collectOutputs(handle: AgentRunHandle, baseSha: string): Promise<AgentOutputs>;
+  collectOutputs?(handle: AgentRunHandle, baseSha: string): Promise<AgentOutputs>;
 }
+
+/** An adapter whose agent works, and leaves commits and a log, in the sandbox's workspace. */
+export type WorkspaceAgentAdapter = AgentAdapter &
+  Required<Pick<AgentAdapter, 'commitWork' | 'collectOutputs'>>;
 
 /** Why an agent call failed. Codes only; the texts are in the message catalog (NFR-08). */
 export const AGENT_ERROR_CODES = [

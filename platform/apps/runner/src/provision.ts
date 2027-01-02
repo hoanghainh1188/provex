@@ -28,20 +28,19 @@ import {
   knowledgeSchema,
   codeIndexSchema,
   CODE_INDEX_FORMAT,
-  sandboxImageFor,
   type AgentAdapterCode,
   type AgentFileReads,
   type EvidenceStore,
   type ProjectConfig,
   type RedactedSecret,
-  type RunContract,
+  type RunContractView,
   type RunContractRejectReason,
   type RunContractVerifier,
   type SecretUnwrapper,
   type ToolGrant,
-  type SandboxAdapterCode,
 } from '@provex/platform-contracts';
 import {
+  contractView,
   loadEffectiveConfig,
   parseTenantId,
   verifyRunContract,
@@ -77,6 +76,8 @@ import {
   type GitTokenRevoker,
 } from './tokens.js';
 import type { FeedbackReader } from './agent/feedback.js';
+import { RUN_PROFILES } from './agent/profiles.js';
+import { chainApplied, type AppliedInterceptor } from './interceptors.js';
 import { CloneError, cloneForRun } from './workspace/git.js';
 import { packDirectory } from './workspace/tar.js';
 
@@ -109,6 +110,13 @@ export interface RunnerDeps {
    * fails before the clone (`adapter_unavailable`). Undefined: not checked (provisioning tests).
    */
   readonly agentAdapters?: readonly AgentAdapterCode[];
+  /**
+   * #120 (ADR-C05 D9): the interceptors the model gateway applies. Default: none, so a contract with a
+   * chain is refused (`interceptor_not_enforceable`).
+   */
+  readonly interceptors?: readonly AppliedInterceptor[];
+  /** As in `VerifyDeps` (ADR-C06 D4). Only a test sets it before #125. */
+  readonly shadowRun?: boolean;
   /** X04 PR 3b: where the `knowledge_read` lists go (the runner's diff evidence store). */
   readonly knowledgeEvidence?: EvidenceStore;
 }
@@ -131,7 +139,7 @@ export interface ProvisionRequest {
 export type ProvisionResult =
   | {
       readonly ok: true;
-      readonly contract: RunContract;
+      readonly contract: RunContractView;
       readonly sandbox: Sandbox;
       /**
        * The runner's own clone of the run (`<workDir>/run-…` with `repo` and `home`), kept until
@@ -172,6 +180,8 @@ export async function provisionRun(
     // X04 (ADR-M69 §2.6): grants this runner can turn into the gateway's configuration, with only
     // the backing services it was configured with (X04 PR 3b).
     toolGrantsEnforceable: (grants) => toolGrantsEnforceable(grants, deps.settings.toolServices),
+    interceptorsEnforceable: (chain) => chainApplied(deps.interceptors ?? [], chain),
+    ...(deps.shadowRun === true ? { shadowRun: true } : {}),
     ...(deps.now ? { now: deps.now } : {}),
   });
   if (!verified.ok) {
@@ -181,7 +191,8 @@ export async function provisionRun(
       ...(verified.runId ? { runId: verified.runId } : {}),
     };
   }
-  const { contract } = verified;
+  const contract = contractView(verified.contract);
+  const profile = RUN_PROFILES[contract.agent_adapter];
   const runId = contract.run_id;
   const scope = deps.db.forTenant(parseTenantId(contract.tenant_id));
   if (!deps.held.hold(runId)) {
@@ -218,14 +229,10 @@ export async function provisionRun(
       if (!planEgress(contract.egress_allowlist, deps.settings.egressServices).ok) {
         throw new ProvisioningError('egress_not_enforceable');
       }
-      // Schema 6 is for the ProvEx Engine, which this runner cannot drive yet (#120).
-      if (
-        contract.schema_version === 6 ||
-        (deps.agentAdapters && !deps.agentAdapters.includes(contract.agent_adapter))
-      ) {
+      if (deps.agentAdapters && !deps.agentAdapters.includes(contract.agent_adapter)) {
         throw new ProvisioningError('adapter_unavailable');
       }
-      image = await projectImage(scope, contract.project_id, contract.agent_adapter);
+      image = await profile.imageOf(scope, verified.contract, deps.settings);
       tools = await toolSetup(scope, contract, deps, request);
       cloneStarted = Date.now();
       repoDir = await cloneForRun(deps.settings.git, {
@@ -256,6 +263,7 @@ export async function provisionRun(
       tenantId: contract.tenant_id,
       image,
       adapter: contract.agent_adapter,
+      profile,
       egressAllowlist: contract.egress_allowlist,
       workspaceTar,
       workspaceReserved: true,
@@ -385,7 +393,7 @@ interface ToolSetup {
  */
 async function toolSetup(
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   deps: RunnerDeps,
   request: ProvisionRequest,
 ): Promise<ToolSetup | undefined> {
@@ -447,7 +455,7 @@ const INDEX_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 async function toolRuntime(
   deps: RunnerDeps,
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   grant: ToolGrant,
   model: string | null,
   request: ProvisionRequest,
@@ -507,7 +515,7 @@ async function toolRuntime(
 async function codeToolRuntime(
   deps: RunnerDeps,
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   grant: ToolGrant,
   request: ProvisionRequest,
 ): Promise<ToolRuntime> {
@@ -579,23 +587,6 @@ function startToolsOf(
     }
     return started.key;
   };
-}
-
-/** The project's image for the adapter (X03, QUESTIONS #522, #528). */
-async function projectImage(
-  scope: TenantScope,
-  projectId: string,
-  adapter: SandboxAdapterCode,
-): Promise<string> {
-  let sandbox: ProjectConfig['sandbox'];
-  try {
-    sandbox = (await loadEffectiveConfig(scope.projectConfigs, projectId)).config.sandbox;
-  } catch {
-    throw new ProvisioningError('config_unavailable');
-  }
-  const image = sandboxImageFor(sandbox, adapter);
-  if (image === undefined) throw new ProvisioningError('image_not_configured');
-  return image;
 }
 
 /** Waits for the image's health check (image contract, ADR-M25 §2.3). */

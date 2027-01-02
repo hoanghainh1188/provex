@@ -43,6 +43,11 @@ export interface FollowEngine {
    * and ends the run.
    */
   readonly signal: AbortSignal;
+  /**
+   * True once the runner itself stops the engine (D8). An engine that is then gone has done what it
+   * was told, so the follower does not end the run as lost: the caller knows why it ended.
+   */
+  readonly stopping?: () => boolean;
   /** Gets every answer once its events are stored: its `step`, `progress` and `state`. */
   readonly onAnswer?: (answer: PollResponse) => void;
   /** Gets codes only, for the log. */
@@ -163,7 +168,9 @@ async function hasExited({ docker, runId }: FollowEngine): Promise<boolean> {
 }
 
 /** Kills the engine and waits for its end. False when Docker did not confirm it. */
-async function killEngine(input: FollowEngine): Promise<boolean> {
+export async function killEngine(
+  input: Pick<FollowEngine, 'docker' | 'runId' | 'onProblem'>,
+): Promise<boolean> {
   const { container } = runNames(input.runId);
   try {
     await input.docker.containerKill(container);
@@ -175,7 +182,11 @@ async function killEngine(input: FollowEngine): Promise<boolean> {
   }
 }
 
-async function recordRefusal(scope: TenantScope, input: FollowEngine, error: RunEventsRefused) {
+async function recordRefusal(
+  scope: TenantScope,
+  input: Pick<FollowEngine, 'runId' | 'onProblem'>,
+  error: RunEventsRefused,
+) {
   input.onProblem?.(error.reason, error.events);
   await scope.runEvents.append(input.runId, 'engine_events_refused', {
     reason: error.reason,
@@ -196,6 +207,7 @@ async function lost(input: FollowEngine): Promise<Followed> {
   const { scope, runId } = input;
   // A queue that may still change is not read.
   if (await killEngine(input)) await storeQueue(input);
+  if (input.stopping?.() === true) return { outcome: 'aborted' };
   const status = await scope.transaction(async (tx) => {
     await tx.runEventsV1.recordEngineLost(runId, new Date());
     return fail(tx, runId, ENGINE_LOST);
@@ -204,7 +216,9 @@ async function lost(input: FollowEngine): Promise<Followed> {
 }
 
 /** Stores what the dead engine had not handed over. What cannot be read or is refused is lost. */
-async function storeQueue(input: FollowEngine): Promise<void> {
+export async function storeQueue(
+  input: Pick<FollowEngine, 'scope' | 'docker' | 'settings' | 'runId' | 'onProblem'>,
+): Promise<void> {
   try {
     const events = await readEventQueue(input.docker, input.settings, input.runId);
     await input.scope.runEventsV1.receive(input.runId, events);

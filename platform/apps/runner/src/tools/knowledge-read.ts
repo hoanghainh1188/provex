@@ -15,11 +15,10 @@ import crypto from 'node:crypto';
 import {
   CODE_INDEX_FORMAT,
   KNOWLEDGE_READ_LOG_EVENT,
-  validateRunContract,
   type EvidenceStore,
   type ToolGrant,
 } from '@provex/platform-contracts';
-import type { TenantScope } from '@provex/core';
+import { readContractView, type TenantScope } from '@provex/core';
 
 import type { DockerClient } from '../docker/client.js';
 import { toolObjectNames } from '../names.js';
@@ -99,9 +98,8 @@ export async function recordKnowledgeRead(
 ): Promise<void> {
   const stored = await scope.runContracts.getByRunId(runId);
   if (!stored) return;
-  const checked = validateRunContract(stored.contract_json);
-  if (!checked.ok) return;
-  const { contract } = checked;
+  const contract = readContractView(stored.contract_json);
+  if (!contract) return;
   // X06 PR 2 (ADR-M108 §2.8): a `read_code` tool writes the same lines, with file IDs and hashes.
   const grants = (contract.tool_grants ?? []).filter(
     (g: ToolGrant) =>

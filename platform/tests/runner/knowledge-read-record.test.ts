@@ -14,6 +14,8 @@ import { describe, expect, it } from 'vitest';
 
 import { recordKnowledgeRead, toolObjectNames } from '../../apps/runner/src/index.js';
 import type { DockerClient } from '../../apps/runner/src/docker/client.js';
+import { buildEngineRunContract } from '../../packages/core/src/run-contract/index.js';
+import { engineFacts } from '../run-contract/engine-helpers.js';
 import { contract } from '../run-contract/helpers.js';
 import { RUN_ID } from './helpers';
 
@@ -36,13 +38,16 @@ const grant = (key: string, permissions: ToolGrant['permissions']) =>
     max_calls: 100,
   }) as ToolGrant;
 
-function world(logs: string | Error, permissions: ToolGrant['permissions'] = ['read_documents']) {
-  const stored = contract({
+function world(
+  logs: string | Error,
+  permissions: ToolGrant['permissions'] = ['read_documents'],
+  stored: { readonly intent_id: string } = contract({
     schema_version: 3,
     run_id: RUN_ID,
     allowed_tools: ['editor', 'tool:project-docs'],
     tool_grants: [grant('project-docs', permissions)],
-  });
+  }),
+) {
   const events: { event_type: string; payload: Record<string, unknown> }[] = [];
   const items: Record<string, unknown>[] = [];
   const scope = {
@@ -127,6 +132,21 @@ describe('recording knowledge_read (AC5)', () => {
     expect(w.items).toEqual([
       expect.objectContaining({ kind: 'knowledge_read', runId: RUN_ID, sizeBytes: list.length }),
     ]);
+  });
+
+  it('#120: the grants of a stored contract of schema 6 are read too', async () => {
+    const tools = ['editor', 'tool:project-docs'];
+    const v6 = buildEngineRunContract(
+      engineFacts({
+        runId: RUN_ID,
+        agent: { ...engineFacts().agent, tools },
+        planTools: tools,
+        toolGrants: [grant('project-docs', ['read_documents'])],
+      }),
+    );
+    const w = world(`${line}\n`, ['read_documents'], v6);
+    await recordKnowledgeRead(w.docker, w.scope, w.evidence, RUN_ID);
+    expect(w.events.map((e) => e.event_type)).toEqual(['knowledge_read']);
   });
 
   it('X06: a read_code tool records its files against the code index of the run', async () => {

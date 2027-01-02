@@ -10,7 +10,9 @@ export type AgentRunFailure =
   | 'proposal_unavailable' // an L1 run finished, but this runner cannot store proposals (C06)
   | 'proposal_failed' // the proposal could not be computed or stored (C06, ADR-M33 §2.9)
   // the feedback of the request for changes the run answers cannot be read or used (E01 PR 2)
-  | 'feedback_unavailable';
+  | 'feedback_unavailable'
+  | 'agent_not_stopped' // a process of the run may still run, so its change is not read (#120)
+  | 'events_not_stored'; // the database refuses what the agent sent, for good (#120)
 
 export class AgentRunError extends RunnerError {
   constructor(readonly reason: AgentRunFailure) {
