@@ -12,6 +12,7 @@ ADR-C01 D3: no side reads the other's database; everything crosses here.
 | `fixtures/valid`, `fixtures/invalid` | Shared test cases; both sides must agree on every one | — |
 | `fixtures/signed` | An envelope the platform's own code built and signed with a key for tests only, and its public key. The platform's test writes it; the engine's test must accept it (ADR-C06 D6) | Control → Engine |
 | `fixtures/fingerprint` | Sets of `fingerprint_components` and the fingerprint each one must give (I3). The platform's issuing code and the engine's check both compute every one (ADR-C07 D7) | — |
+| `fixtures/planned-files` | Patterns of `planned_files`, and whether each matches a file on the platform (G5) and in the engine's gate. The engine may be stricter, never looser (ADR-C05 D5) | — |
 | `src/` | The parse functions of `@provex/contracts`: schema + invariants | — |
 | `scripts/check.mjs` | Runs every fixture through the parse functions | — |
 | `parity/` | Compares the TypeScript and the Rust parser | — |

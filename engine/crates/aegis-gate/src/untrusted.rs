@@ -22,6 +22,10 @@ const TAGS: &[&str] = &[
     "contracts",
     "dependencies",
     "sub-jobs",
+    // A governed job (ADR-C05 D5).
+    "task-spec",
+    "task-plan",
+    "task-feedback",
 ];
 
 /// Zero-width space: the text still reads the same, but is no tag.

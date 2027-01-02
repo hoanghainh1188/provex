@@ -1225,6 +1225,63 @@ fn scope_enforcement_blocks_deleted_test_files_when_configured() {
     );
 }
 
+/// A governed job (ADR-C05 D5): `enforce` is off, and the gate fails all the same.
+#[test]
+fn a_change_the_plan_does_not_name_fails_the_gate() {
+    let rust = profile(
+        Language::Rust,
+        "[gate]\nformat = false\nlint = false\nrepro_test = false\ntest = [\"true\"]\ncoverage = false\n",
+    );
+    let repo = Repo::new("rust", &[]);
+    repo.write("src/planned.rs", "\n");
+    repo.write("src/other.rs", "\n");
+    let dir = repo.dir();
+    let (allowed, work) = (Default::default(), repo.work());
+    let scope_of = |files: &[&str]| {
+        let report = aegis_gate::run_gate(&aegis_gate::GateRequest {
+            steps: None,
+            tofu_state: None,
+            repo: &dir,
+            base: "main",
+            profile: &rust,
+            allowed: &allowed,
+            repro: None,
+            work_dir: &work,
+            env: vec![],
+            step_timeout: Duration::from_secs(10),
+            cancel: CancelToken::new(),
+            sandbox: None,
+            fetch: None,
+            build_cache: None,
+            allowed_tests: vec![],
+            reference_groups: vec![],
+            sonar: None,
+            audit: Default::default(),
+            secrets: aegis_gate::SecretPolicy::default(),
+            scope: aegis_gate::ScopePolicy {
+                planned: Some(aegis_gate::PlannedChanges {
+                    folder: String::new(),
+                    files: files.iter().map(|f| f.to_string()).collect(),
+                }),
+                ..Default::default()
+            },
+            parts: vec![],
+            sidecars: None,
+            dependency_policy: Default::default(),
+            test_mode: Default::default(),
+        })
+        .unwrap();
+        let scope = report.step(StepName::Scope).unwrap();
+        (scope.status.clone(), scope.detail.clone())
+    };
+
+    let (status, detail) = scope_of(&["src/planned.rs"]);
+    assert_eq!(status, StepStatus::Failed);
+    assert!(detail.contains("src/other.rs"), "{detail}");
+    assert!(!detail.contains("src/planned.rs"), "{detail}");
+    assert_eq!(scope_of(&["src/*.rs"]).0, StepStatus::Passed);
+}
+
 #[test]
 fn scope_enforcement_blocks_added_test_skips_when_configured() {
     let rust = profile(

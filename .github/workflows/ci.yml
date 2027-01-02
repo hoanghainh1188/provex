@@ -319,6 +319,8 @@ jobs:
       - run: pnpm check:contracts
       - run: pnpm --filter @provex/contracts check:parity
       - run: cargo test --locked -p provex-contract -p provex-contract-codegen -p provex-governed
+      # Reads `contracts/fixtures/planned-files`.
+      - run: cargo test --locked -p aegis-gate --lib planned
 
   ci-ok:
     if: always()

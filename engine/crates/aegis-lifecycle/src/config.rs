@@ -709,6 +709,7 @@ impl RepoConfig {
             allow_test_deletion: p.allow_test_deletion,
             allow_test_skips: p.allow_test_skips,
             enforce: p.enforce,
+            planned: None,
         }
     }
 

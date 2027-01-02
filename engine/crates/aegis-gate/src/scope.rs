@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::GateError;
 use crate::git::{self, Change};
+use crate::planned::PlannedChanges;
 
 /// Configuration for scope enforcement and limits.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +24,9 @@ pub struct ScopePolicy {
     pub allow_test_skips: bool,
     /// Whether scope violations fail the gate (`true`) or only warn & flag reviewer (`false`).
     pub enforce: bool,
+    /// The only files the patch may change, of a governed job (ADR-C05 D5):
+    /// any other fails the gate, whatever `enforce` says.
+    pub planned: Option<PlannedChanges>,
 }
 
 /// Known patterns that mark tests as ignored or skipped across supported languages.
@@ -109,6 +113,8 @@ pub struct ScopeViolations {
     pub deleted_test_files: Vec<String>,
     pub added_test_skips: Vec<(String, String)>, // (file, pattern)
     pub warnings: Vec<String>,
+    /// Files outside [`ScopePolicy::planned`].
+    pub not_planned: Vec<String>,
 }
 
 impl ScopeViolations {
@@ -118,10 +124,18 @@ impl ScopeViolations {
             && self.deleted_test_files.is_empty()
             && self.added_test_skips.is_empty()
             && self.warnings.is_empty()
+            && self.not_planned.is_empty()
     }
 
     pub fn summary(&self) -> String {
         let mut lines = Vec::new();
+        if !self.not_planned.is_empty() {
+            lines.push(format!(
+                "files the plan of this task does not allow to change ({}), undo them: {}",
+                self.not_planned.len(),
+                self.not_planned.join(", ")
+            ));
+        }
         if let Some((actual, limit)) = self.file_limit_exceeded {
             lines.push(format!("changed files ({actual}) exceeded limit ({limit})"));
         }
@@ -165,6 +179,12 @@ pub fn analyze_scope(
 ) -> Result<ScopeViolations, GateError> {
     let mut violations = ScopeViolations {
         file_count: changes.len(),
+        not_planned: changes
+            .iter()
+            .map(|c| &c.path)
+            .filter(|path| policy.planned.as_ref().is_some_and(|p| !p.allows(path)))
+            .cloned()
+            .collect(),
         ..Default::default()
     };
 

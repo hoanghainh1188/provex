@@ -79,7 +79,8 @@ impl<'a> Run<'a> {
         )?;
 
         let detail = violations.summary();
-        if self.req.scope.enforce && !violations.is_empty() {
+        let outside_plan = !violations.not_planned.is_empty();
+        if outside_plan || (self.req.scope.enforce && !violations.is_empty()) {
             Ok(StepReport {
                 name,
                 status: StepStatus::Failed,
