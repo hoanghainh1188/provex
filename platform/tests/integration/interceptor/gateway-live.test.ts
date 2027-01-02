@@ -109,7 +109,10 @@ describe.skipIf(!enabled)('#122: LiteLLM and the Interceptor Service (live)', ()
   afterEach(() => rig.setFault({ fault: 'none' }));
 
   /** A running run with its virtual key. The key may call more models than the contract allows. */
-  async function start(change: object = {}): Promise<{ run: EngineRun; key: string }> {
+  async function start(
+    change: object = {},
+    limits: { messagesOnly?: true } = {},
+  ): Promise<{ run: EngineRun; key: string }> {
     const run = await seedEngineRun(t, 'running');
     await changeContract(t, run.runId, change);
     const { slug } = (await t.app.system.getTenant(parseTenantId(run.tenantId)))!;
@@ -132,6 +135,7 @@ describe.skipIf(!enabled)('#122: LiteLLM and the Interceptor Service (live)', ()
       models: [MODEL, SECOND, EMBEDDING],
       durationMinutes: 60,
       tenantGroupId,
+      ...limits,
     });
     return { run, key: issued.key.reveal() };
   }
@@ -366,6 +370,40 @@ describe.skipIf(!enabled)('#122: LiteLLM and the Interceptor Service (live)', ()
         expectBlocked(refused, 'model_not_allowed');
         expect(rig.providerCalls, route).toEqual([]);
       }
+    });
+
+    it('the key of a ProvEx Engine run: messages and its own spend, nothing else', async () => {
+      const { key } = await start({ allowed_models: [MODEL, EMBEDDING] }, { messagesOnly: true });
+      expect((await message(key)).status).toBe(200);
+      const info = await fetch(`${rig.url}/key/info`, { headers: { 'x-litellm-api-key': key } });
+      expect(info.status).toBe(200);
+      // Token IDs: LiteLLM asks no guardrail for them, so the key must not open the route.
+      const closed: [string, object][] = [
+        ['/v1/embeddings', { model: EMBEDDING, input: [1, 2, 3] }],
+        ['/embeddings', { model: EMBEDDING, input: [1, 2, 3] }],
+        ['/v1/chat/completions', chatBody()],
+        ['/chat/completions', chatBody()],
+        ['/v1/messages/count_tokens', chatBody()],
+      ];
+      for (const [route, body] of closed) {
+        expect((await post(key, route, body)).status, route).toBe(403);
+        expect(rig.providerCalls, route).toEqual([]);
+      }
+    });
+
+    // The known limit of ADR-C08 D6. When this test fails, LiteLLM has changed: read D6 again.
+    it.each([
+      ['image', { type: 'base64', media_type: 'image/png', data: 'AAAA' }],
+      ['document', { type: 'text', media_type: 'text/plain', data: PROMPT }],
+    ])('a message with only an %s is checked after the call, not before', async (type, source) => {
+      const messages = [{ role: 'user', content: [{ type, source }] }];
+      const { key } = await start({ interceptors: [] }, { messagesOnly: true });
+      const alone = await message(key, { messages });
+      expectBlocked(alone, 'interceptor_chain_mismatch');
+      expect(rig.hookCalls.map((c) => c.hook)).toEqual(['post_llm']);
+      // The engine always sends a system prompt: with any text the chain runs first.
+      expectBlocked(await message(key, { messages, system: PROMPT }), 'interceptor_chain_mismatch');
+      expect(rig.providerCalls).toEqual([]);
     });
 
     it('every other route is closed, for the run key and for the master key', async () => {

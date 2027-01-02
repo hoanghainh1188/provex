@@ -4,7 +4,7 @@
 // - D3: the trust tier comes from the platform.
 // - D4: `prepareRun` issues a Run Contract v6 for it, with the real Cost Controller; the runner
 //   refuses it until the gateway applies its interceptors (#122), and that ends after `run.contract_attempts_max` contracts.
-import type { ModelGateway } from '@provex/platform-contracts';
+import type { CreateRunKey, ModelGateway } from '@provex/platform-contracts';
 import { parseContract } from '@provex/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -148,7 +148,11 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
     const gateway = {
       ensureTenantBudget: () => Promise.resolve({ tenantGroupId: 'group' }),
       createRunKey: (input: Parameters<ModelGateway['createRunKey']>[0]) => {
-        keys.push({ models: input.models, maxBudgetUsd: input.maxBudgetUsd });
+        keys.push({
+          models: input.models,
+          maxBudgetUsd: input.maxBudgetUsd,
+          messagesOnly: input.messagesOnly,
+        });
         return Promise.resolve({
           keyId: SHA('1'),
           key: { reveal: () => 'sk-virtual' },
@@ -156,7 +160,7 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
         });
       },
     } as unknown as ModelGateway;
-    const keys: { models: readonly string[]; maxBudgetUsd: string }[] = [];
+    const keys: Pick<CreateRunKey, 'models' | 'maxBudgetUsd' | 'messagesOnly'>[] = [];
 
     const deps = () => {
       const controller = new CostController({
@@ -227,7 +231,7 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
         allowed_models: [MODEL],
       });
       // The Cost Controller read the models and the cap from the contract v6.
-      expect(keys).toEqual([{ models: [MODEL], maxBudgetUsd: '2' }]);
+      expect(keys).toEqual([{ models: [MODEL], maxBudgetUsd: '2', messagesOnly: true }]);
     });
 
     it('pins the repository root file in the fingerprint too', async () => {

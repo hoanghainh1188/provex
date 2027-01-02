@@ -87,6 +87,14 @@ describe('AC2: createRunKey', () => {
     });
   });
 
+  it('a key for messages only opens no other route that takes a prompt (ADR-C08 D6)', async () => {
+    stub.on('POST', '/key/generate', () => ({
+      body: { key: 'sk-virtual-XYZ', token: HASH, expires: '2026-09-26T10:15:00Z' },
+    }));
+    await gateway.createRunKey({ ...KEY_INPUT, messagesOnly: true });
+    expect(stub.requests[0]!.body).toMatchObject({ allowed_routes: ['/v1/messages', '/key/info'] });
+  });
+
   it('never shows the virtual key in logs or JSON; reveal() gives it', async () => {
     stub.on('POST', '/key/generate', () => ({
       body: { key: 'sk-virtual-SECRET', token: HASH, expires: '2026-09-26T10:15:00Z' },

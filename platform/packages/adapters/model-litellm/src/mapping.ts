@@ -85,6 +85,12 @@ export function usdFromNumber(value: unknown): string {
   return fraction ? `${whole}.${fraction}` : `${whole}`;
 }
 
+/**
+ * LiteLLM v1.116.0 asks no guardrail about an embedding of token IDs, so the key of a run with
+ * interceptors does not open that route (ADR-C08 D6). The gateway's own exact list still applies.
+ */
+const MESSAGES_ONLY_ROUTES = ['/v1/messages', '/key/info'] as const;
+
 /** Body of `POST /key/generate`. */
 export function keyGenerateBody(input: CreateRunKey): Record<string, unknown> {
   if (!UUID.test(input.runId))
@@ -140,6 +146,7 @@ export function keyGenerateBody(input: CreateRunKey): Record<string, unknown> {
     max_budget: budget,
     duration: `${input.durationMinutes}m`,
     metadata: { ...input.labels, tags: labelTags(input.labels) },
+    ...(input.messagesOnly === true ? { allowed_routes: [...MESSAGES_ONLY_ROUTES] } : {}),
   };
 }
 
