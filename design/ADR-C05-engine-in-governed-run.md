@@ -7,7 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
-| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi. 2027-01-02 (#156, Harry duyệt): D3 thêm "Chi tiết để engine làm server": lệnh, port, thứ tự kiểm một lời gọi, và lúc nào engine thoát. D9 thêm cách engine hiểu mã tool có sẵn, và cách chọn profile ngôn ngữ từ `repo_path`. Lý do: register chỉ có ba mã tool chung, khác tên tool của engine; contract không có ngôn ngữ của repo. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi. 2027-01-02 (#156, Harry duyệt): D3 thêm "Chi tiết để engine làm server": lệnh, port, thứ tự kiểm một lời gọi, và lúc nào engine thoát. D9 thêm cách engine hiểu mã tool có sẵn, và cách chọn profile ngôn ngữ từ `repo_path`. Lý do: register chỉ có ba mã tool chung, khác tên tool của engine; contract không có ngôn ngữ của repo. Không quyết định nào đổi. 2027-01-02 (#157, Harry duyệt): D1 bỏ giới hạn "formatter đọc stdin chưa hỗ trợ", và thêm dbt, OpenTofu vào phần chưa hỗ trợ. D2 thêm "Chi tiết để engine chạy bước": engine đồng bộ cây và chép thư mục dependency thế nào, ACI nhờ engine chạy bước qua đâu, và cách kết thúc nào của bước không pass. Lý do: formatter của Rust cũng đọc stdin, nên giữ giới hạn cũ thì pilot không sửa được file Rust; runner không mount được cache nằm trong `/work`; ACI là process riêng nên cần đường gọi bước. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -41,7 +41,8 @@ Từ dùng trong ADR này:
 - Language server **tắt** ở `governed` trong M1. Nó là process sống lâu, và có server chạy code của
   repo lúc phân tích (ví dụ `build.rs`). ACI đã biết ẩn các tool này khi không có server.
 - Sidecar database chưa hỗ trợ trong M1. Repo cần sidecar thì engine dừng run, không bỏ qua bước test.
-- Formatter chỉ đọc stdin (OpenTofu) cũng chưa hỗ trợ trong M1: yêu cầu bước không có stdin.
+- dbt và OpenTofu cũng chưa hỗ trợ trong M1: bước gate của chúng cần mount hoặc biến môi trường ngoài danh
+  sách ở D2. Engine dừng run, như với sidecar.
 
 ### D2 – Runner tạo container cho từng bước, theo yêu cầu của engine
 
@@ -151,6 +152,9 @@ nâng ở cả hai nơi. Đã thử trên Docker 29.10.2, ngày 2026-12-31:
 | `/state/work` | Cây làm việc của các bước | `/work` khi `tree` là `work` |
 | `/state/base` | Cây base | `/work` khi `tree` là `base` |
 | `/state/cache/<tên>` | Một cache | Chỗ mount ghi trong label |
+| `/state/deps` | Bản sạch của các thư mục dependency mà `fetch` để lại trong cây base (#157) | Không bao giờ |
+
+File tạm của engine và socket của ACI cũng nằm trong volume này, ngoài mọi thư mục mà bước thấy.
 
 Engine tạo các thư mục này trước khi yêu cầu bước. Thiếu thư mục thì Docker từ chối, và bước kết thúc là
 `never_started`.
@@ -177,6 +181,47 @@ giới hạn RAM.
 hiện nay.
 
 *Phiên bản Docker.* Lúc khởi động, runner đọc phiên bản API của Docker và không chạy nếu thấp hơn 1.45.
+
+**Chi tiết để engine chạy bước** (#157):
+
+*Đồng bộ cây.* Trước mỗi bước, engine làm cho cây của bước khớp với nguồn của nó. Nguồn của `work` là
+`/state/change`; nguồn của `base` là một bản base chỉ engine thấy.
+
+- File khác nội dung, khác quyền chạy hoặc khác loại thì bị xoá rồi tạo mới. File giống thì giữ nguyên, để thời
+  gian sửa file không đổi và build tăng dần vẫn đúng.
+- Thứ không có trong nguồn thì bị xoá. Chỉ giữ thư mục có tên nằm trong `cache_dirs` hoặc `dependencies.dirs`
+  của profile, khi nguồn không có thư mục đó. Engine không đọc `.gitignore` cho việc này, vì patch sửa được nó.
+- Engine không đi theo symlink trong cây của bước. Nó chỉ đồng bộ khi không còn bước nào chạy: sau khi một bước
+  bị cắt ngang, engine không chạy bước nào nữa trong run đó, vì container cũ có thể còn đang ghi.
+- `.git` trong cây của bước là một thư mục rỗng, chỉ để có chỗ mount.
+
+*Thư mục dependency.* `node_modules`, `.venv` và tương tự nằm trong cây, nên không thể là cache có tên. Sau
+`fetch` trên cây base, engine chép chúng sang `/state/deps`, rồi từ đó sang cả hai cây. Trước mỗi lần gate, engine
+chép lại, nên bản mà `run_tests` đã sửa không còn khi gate chạy.
+
+*Kết quả trong cây.* Diff luôn lấy từ `/state/change`. Gate tìm report của bước, ví dụ coverage, trong
+`/state/work`, và không đi theo symlink.
+
+*Formatter.* Chạy trên cây `work`. Formatter đọc stdin thì chạy qua một đoạn `sh` cố định của engine; đường dẫn và
+lệnh là tham số, không ghép vào đoạn đó. Engine đọc lại đúng file đã yêu cầu, chỉ khi nó là file thường, là
+UTF-8, và không quá giới hạn của một file nguồn. ACI ghi nội dung đó vào file mà nó đang sửa.
+
+*ACI.* ACI nhờ engine chạy bước qua một Unix socket, mỗi kết nối một yêu cầu. Yêu cầu chỉ có lệnh, thư mục, biến
+môi trường, thời hạn và file cần đọc lại. Engine chọn image, cache, loại bước, và luôn dùng cây `work`. ACI đóng
+kết nối thì engine cắt bước. Ở chế độ này ACI không gọi `docker`, không chạy lệnh nào của profile trong container
+engine, và không mở language server.
+
+*Kết quả của bước:*
+
+| Cách kết thúc | Engine hiểu là |
+| --- | --- |
+| `exited`, output đủ | Exit code của lệnh |
+| `exited`, output bị cắt | Không pass, kể cả khi exit code là 0. Không đem so với base |
+| `timed_out`, `out_of_memory` | Bước fail |
+| `cancelled` | Gate dừng |
+| `never_started`, `refused` | Lỗi của engine, không phải kết quả của patch |
+
+Ở `governed`, gate không tự cập nhật file kết quả mẫu của test (`update_references`).
 
 ### D3 – `contracts/` là điểm nối duy nhất, và có thêm Engine API
 
