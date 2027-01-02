@@ -7,7 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
-| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi. 2027-01-02 (#156, Harry duyệt): D3 thêm "Chi tiết để engine làm server": lệnh, port, thứ tự kiểm một lời gọi, và lúc nào engine thoát. D9 thêm cách engine hiểu mã tool có sẵn, và cách chọn profile ngôn ngữ từ `repo_path`. Lý do: register chỉ có ba mã tool chung, khác tên tool của engine; contract không có ngôn ngữ của repo. Không quyết định nào đổi. 2027-01-02 (#157, Harry duyệt): D1 bỏ giới hạn "formatter đọc stdin chưa hỗ trợ", và thêm dbt, OpenTofu và repo nhiều ngôn ngữ vào phần chưa hỗ trợ. D2 thêm "Chi tiết để engine chạy bước": engine đồng bộ cây và chép thư mục dependency thế nào, ACI nhờ engine chạy bước qua đâu, và cách kết thúc nào của bước không pass. Lý do: formatter của Rust cũng đọc stdin, nên giữ giới hạn cũ thì pilot không sửa được file Rust; runner không mount được cache nằm trong `/work`; ACI là process riêng nên cần đường gọi bước. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi. 2027-01-02 (#156, Harry duyệt): D3 thêm "Chi tiết để engine làm server": lệnh, port, thứ tự kiểm một lời gọi, và lúc nào engine thoát. D9 thêm cách engine hiểu mã tool có sẵn, và cách chọn profile ngôn ngữ từ `repo_path`. Lý do: register chỉ có ba mã tool chung, khác tên tool của engine; contract không có ngôn ngữ của repo. Không quyết định nào đổi. 2027-01-02 (#157, Harry duyệt): D1 bỏ giới hạn "formatter đọc stdin chưa hỗ trợ", và thêm dbt, OpenTofu và repo nhiều ngôn ngữ vào phần chưa hỗ trợ. D2 thêm "Chi tiết để engine chạy bước": engine đồng bộ cây và chép thư mục dependency thế nào, ACI nhờ engine chạy bước qua đâu, và cách kết thúc nào của bước không pass. Lý do: formatter của Rust cũng đọc stdin, nên giữ giới hạn cũ thì pilot không sửa được file Rust; runner không mount được cache nằm trong `/work`; ACI là process riêng nên cần đường gọi bước. Không quyết định nào đổi 2027-01-02 (#158, Harry duyệt): D1 thêm "Chi tiết của image engine": nội dung image, user, lệnh health check. D2 thêm "Chi tiết của các image bước": gồm ngôn ngữ nào, label được tạo từ đâu, và engine biết image bước của mình bằng cách nào. Lý do: engine phải gửi digest và tên cache trong mỗi yêu cầu bước, nhưng process trong container không đọc được label của chính image đó. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -44,6 +44,16 @@ Từ dùng trong ADR này:
 - dbt và OpenTofu cũng chưa hỗ trợ trong M1: bước gate của chúng cần mount hoặc biến môi trường ngoài danh
   sách ở D2. Engine dừng run, như với sidecar.
 - Repo khai báo nhiều thư mục có ngôn ngữ riêng (`repo.dirs`) cũng chưa hỗ trợ trong M1: engine dừng run.
+
+**Chi tiết của image engine** (#158):
+
+- Image cuối đi từ `scratch`. Nó chỉ có `aegis-local`, `aegis-aci`, git cùng các thư viện git cần, chứng chỉ CA, và file
+  danh sách image bước (D2). Không có shell, trình quản lý package, trình biên dịch hay interpreter. Test liệt kê mọi
+  file chạy được trong image và so với danh sách này.
+- User là 10001. `/workspace` và `/state` có sẵn, rỗng, thuộc user này, vì Docker chép chủ sở hữu của thư mục sang
+  volume mới.
+- Lệnh mặc định là `aegis-local serve --mode governed`. Health check của image là `aegis-local health`: lệnh này gọi
+  `GET /health` trên chính container, và thành công khi nhận 204. Cần lệnh riêng vì image không có `curl` hay shell.
 
 ### D2 – Runner tạo container cho từng bước, theo yêu cầu của engine
 
@@ -227,6 +237,23 @@ engine, và không mở language server.
 | `never_started`, `refused` | Lỗi của engine, không phải kết quả của patch |
 
 Ở `governed`, gate không tự cập nhật file kết quả mẫu của test (`update_references`).
+
+**Chi tiết của các image bước** (#158):
+
+- Có chín image, mỗi profile được hỗ trợ một image: `step-dotnet`, `step-go`, `step-helm`, `step-java`, `step-kotlin`,
+  `step-node`, `step-php`, `step-python`, `step-rust`. dbt và OpenTofu không có, vì M1 chưa hỗ trợ (D1).
+- Chúng dùng lại Dockerfile của `standalone` ở `engine/docker/<tên>/`, không có bản thứ hai. Dockerfile không đặt
+  `USER`, vì egress proxy của `standalone` cũng chạy bằng image Python. Runner luôn đặt user 10001, và guard từ chối
+  container bước có user khác.
+- Cạnh mỗi Dockerfile có `step-image.json`: phần của image đó trong label (`name`, `caches`, `writable`). Một test của
+  engine so file này với `[sandbox]` của profile, nên hai nơi không lệch nhau được.
+- Lệnh build tạo các image bước trước, lấy digest, ghép các file trên thành một JSON, rồi build image engine. JSON đó
+  vào label cho runner, và vào `/etc/provex/step-images.json` cho engine. Hai bản là cùng một giá trị của lần build.
+- Engine đọc file này lúc `serve` khởi động. Thiếu hoặc sai dạng thì engine thoát ngay, như khi thiếu session key.
+- Engine chọn image theo profile: `aegis-sandbox-<tên>` trong profile ứng với `step-<tên>`. Không có image tương ứng,
+  hoặc cache không khớp với profile, thì engine dừng run.
+- Image nền của các image bước chưa ghim theo digest, nên hai lần build cách nhau có thể ra image khác. Digest trong
+  label vẫn ghim đúng image đã build, và image khác thì fingerprint của agent cũng khác.
 
 ### D3 – `contracts/` là điểm nối duy nhất, và có thêm Engine API
 
