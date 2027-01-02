@@ -46,6 +46,8 @@ describe('run event payloads', () => {
       'diff_stored',
       'changes_checked',
       'secrets_scanned',
+      'report_stored',
+      'report_withheld',
       'diff_measured',
       'dependencies_scanned',
       'branch_pushed',

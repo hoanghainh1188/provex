@@ -44,6 +44,7 @@ import type { TeardownReason } from './sandbox/lifecycle.js';
 import { storeChanges } from './workspace/changes.js';
 import { storeProposal } from './workspace/export.js';
 import { memoryFilesReader } from './workspace/memory-files.js';
+import { storeReport } from './workspace/report.js';
 import { planFileReader, specFileReader } from './workspace/plan-file.js';
 
 export interface RunnerHooks {
@@ -240,7 +241,7 @@ export class Runner {
    * The changes step of a run whose clone this process kept (C07): the diff as evidence, checked
    * with the project's policy engine against the contract's plan.
    */
-  #changesFor(runId: string): Pick<AgentDriveDeps, 'changes'> {
+  #changesFor(runId: string): Pick<AgentDriveDeps, 'changes' | 'report'> {
     const cloneDir = this.#clones.get(runId);
     const evidence = this.#agent.diffEvidence;
     if (!cloneDir || !evidence) return {};
@@ -266,6 +267,8 @@ export class Runner {
         );
         return { changedFiles: checked.changedFiles };
       },
+      report: (contract, text, virtualKey) =>
+        storeReport({ db, settings, evidence }, contract, cloneDir, text, virtualKey),
     };
   }
 

@@ -77,6 +77,7 @@ export {
   type PreparePublishResult,
   type PublishDeps,
 } from './publish.js';
+export type { RunReportWithheldReason } from './run-report.js';
 export {
   lastPushedHead,
   MAX_PUBLISH_ATTEMPTS,

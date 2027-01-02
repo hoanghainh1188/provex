@@ -67,5 +67,6 @@
   "0066-knowledge-uploads-key.ts": "3ad51ebeccf6d14655ec801ade37e945329f56bc7f5db183f936720b0dfcd6ba",
   "0067-housekeeping-tenant-check.ts": "56de612c4b19477674fd021d6f4c58bdcd5b05d933c57d88d104b4e05b697607",
   "0068-agent-runtime-image.ts": "d53775a55e275be5138bc8ab7f2e27bc874180054670f18d8ebc62c5863cddb4",
-  "0069-run-events-v1.ts": "623ba37fbb448bf8490a0a2ffcfbc8e37fe0e46765edacfbe683b8a79862ca31"
+  "0069-run-events-v1.ts": "623ba37fbb448bf8490a0a2ffcfbc8e37fe0e46765edacfbe683b8a79862ca31",
+  "0070-run-report-evidence.ts": "ec01d91d5cbd0c23e95b4ef65b1304593481466a3a00db0cf9d4b3a11614baea"
 }

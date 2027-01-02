@@ -30,6 +30,8 @@ export const EVIDENCE_KINDS = [
   'context_snapshot',
   /** X13 PR 3a (ADR-M74 §2.5): the memory part of a run's change, pushed to its memory branch. */
   'memory_diff',
+  /** #120 (ADR-C05): what the agent of a succeeded run says about its work, for the pull request. */
+  'run_report',
 ] as const;
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 

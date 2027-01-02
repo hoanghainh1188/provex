@@ -69,6 +69,7 @@ import { migration0066KnowledgeUploadsKey } from './0066-knowledge-uploads-key.j
 import { migration0067HousekeepingTenantCheck } from './0067-housekeeping-tenant-check.js';
 import { migration0068AgentRuntimeImage } from './0068-agent-runtime-image.js';
 import { migration0069RunEventsV1 } from './0069-run-events-v1.js';
+import { migration0070RunReportEvidence } from './0070-run-report-evidence.js';
 import type { SqlMigration } from './define.js';
 
 export const MIGRATIONS: Readonly<Record<string, SqlMigration>> = {
@@ -141,4 +142,5 @@ export const MIGRATIONS: Readonly<Record<string, SqlMigration>> = {
   '0067-housekeeping-tenant-check': migration0067HousekeepingTenantCheck,
   '0068-agent-runtime-image': migration0068AgentRuntimeImage,
   '0069-run-events-v1': migration0069RunEventsV1,
+  '0070-run-report-evidence': migration0070RunReportEvidence,
 };

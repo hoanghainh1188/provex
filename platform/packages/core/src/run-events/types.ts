@@ -219,6 +219,12 @@ export const RUN_EVENT_TYPES = {
     cause: 'code?',
   },
   /**
+   * The agent's report for the pull request (#120, ADR-C05): stored as evidence `run_report`, or
+   * withheld with a code (`virtual_key`, `secret_found`, `scan_failed`, `store_failed`).
+   */
+  report_stored: { sha256: 'sha256', size_bytes: 'count' },
+  report_withheld: { reason: 'code' },
+  /**
    * The size of the run's change a person must review (H05, ADR-M95 §2.2), measured by the runner
    * outside the sandbox from the staged diff: `result` `measured` or `failed` (with `cause`). The
    * review counts leave out the generated files (lock files, and the files the base commit's

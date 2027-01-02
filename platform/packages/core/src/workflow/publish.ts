@@ -10,13 +10,14 @@
 //
 // `finishPublish`, after the push: finds the open pull request from the agent branch into the
 // default branch, or opens it (title and body from the message catalog, coded values only: the
-// pilot repository is public, QUESTIONS #123), checks that it shows the pushed commit, and links
+// pilot repository is public, QUESTIONS #123; the one text is the agent's report, ADR-C05), checks that it shows the pushed commit, and links
 // it to the intent (`intents.pr_number`, audit `intent.pr_linked`, notice `pr_opened`). A pull
 // request whose head is not the pushed commit means someone else changed the branch: the run event
 // `publish_refused` (`branch_moved`) and the G6 step pauses the intent (QUESTIONS #156).
 // Both are idempotent: the database says what is done, so a retry finds its way.
 import {
   GitHostError,
+  type EvidenceStore,
   type GitHostAdapter,
   type PullRequestInfo,
   type RedactedSecret,
@@ -32,6 +33,7 @@ import { assertActionAllowed } from '../escalation/freeze.js';
 import { readContractView } from '../run-contract/view.js';
 import { projectRepoRef } from './g4-proposal.js';
 import { hotlBlockWindowOpenUntil } from './hotl.js';
+import { readRunReport, reportSection } from './run-report.js';
 import { latestRun, MAX_PUBLISH_ATTEMPTS, publishState } from './publish-state.js';
 
 /**
@@ -48,6 +50,8 @@ export interface PublishDeps {
     'issueShortLivedToken' | 'openPullRequest' | 'findOpenPullRequest'
   >;
   readonly wrapper: SecretWrapper;
+  /** #120: reads the report of a run (`evidence/diffs/*`). Without it the body says there is none. */
+  readonly reports?: Pick<EvidenceStore, 'get'>;
 }
 
 export type PreparePublishResult =
@@ -154,7 +158,13 @@ export async function finishPublish(
           head: run.branch,
           base: project.default_branch,
           title: t('pr.title', { code: peek.code, run_short: run.id.slice(0, 8) }),
-          body: await pullRequestBody(scope, peek, run, state.pushed.diffSha256),
+          body: await pullRequestBody(
+            scope,
+            peek,
+            run,
+            state.pushed.diffSha256,
+            await readRunReport(scope, deps.reports, run),
+          ),
         }));
     } catch (error) {
       if (!(error instanceof GitHostError)) throw error;
@@ -237,26 +247,29 @@ async function refuse(tx: TenantScope, runId: string, reason: string): Promise<v
 
 /**
  * Template T2 filled with coded values only (QUESTIONS #123): codes, IDs and hashes; never the
- * intent's title or description, the paths, or any text from the agent.
+ * intent's title or description or the paths. At the end, in its own block, the agent's report.
  */
 export async function pullRequestBody(
   scope: TenantScope,
   intent: Intent,
   run: Run,
   diffSha256: string,
+  report?: string,
 ): Promise<string> {
   const stored = await scope.runContracts.getByRunId(run.id);
   const contract = readContractView(stored?.contract_json);
   const agent = await scope.agents.getById(run.agent_id);
-  return t('pr.body', {
+  const body = t('pr.body', {
     code: intent.code,
     issue: intent.issue_number === null ? '' : t('pr.issue', { issue: intent.issue_number }),
     run_id: run.id,
     agent: agent?.agent_key ?? '—',
     agent_version: run.agent_version,
+    adapter: codeOr(contract?.agent_adapter),
     model: agent?.version === run.agent_version ? (agent.model_ref ?? '—') : '—',
     autonomy: codeOr(contract?.autonomy_level),
     plan_sha256: codeOr(contract?.plan_sha256),
     diff_sha256: diffSha256,
   });
+  return `${body}\n\n${reportSection(report)}`;
 }
