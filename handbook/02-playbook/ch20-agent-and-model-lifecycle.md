@@ -133,7 +133,7 @@ Rules the platform enforces:
 
 **Registering the ProvEx Engine** (`design/ADR-C07-engine-in-agent-register.md`). The ProvEx Engine is the platform's own agent, with the adapter `provex-engine`. Its image holds only the engine, so every project uses the same image. The image is part of the agent version:
 
-1. **The image.** The server operator builds it with `just engine-image`. The command prints the image as `<name>@sha256:<digest>`.
+1. **The image.** The server operator builds it with `just engine-image`, which first builds the step images it lists. The command prints the engine image as `<name>@sha256:<digest>`.
 2. **The agent.** Register it with `--adapter provex-engine --runtime-image <name>@sha256:<digest>` and the same options as above. The platform refuses an engine agent without an image, and an image on an agent with another adapter.
 3. **The approval.** Approve it with `--purpose activate`, as for any agent. The approvers check the digest: the platform cannot prove yet who built the image.
 4. **A new image, model or prompt.** Each one is a new version: suspend, `adlc admin agent update --key <key> --version <next> --runtime-image <name>@sha256:<digest>`, then approve again. Until then the agent takes no run.

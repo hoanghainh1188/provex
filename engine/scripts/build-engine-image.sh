@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds the engine image (design/ADR-C07 D5) and prints its name pinned by digest, which goes into
-# the agent register: `adlc admin agent register … --adapter provex-engine --runtime-image <it>`.
+# Builds the step images and the engine image that lists them (design/ADR-C05 D1, D2, ADR-C07 D5), and
+# prints the name of the engine image pinned by digest, which goes into the agent register: `adlc admin agent register … --adapter provex-engine --runtime-image <it>`.
 #
 #   engine/scripts/build-engine-image.sh          # build; needs the containerd image store
 #   engine/scripts/build-engine-image.sh --push   # and push to the registry on this machine
@@ -29,19 +29,40 @@ version="$(sed -n '/^\[workspace\.package\]$/,/^\[/s/^version = "\(.*\)"$/\1/p' 
 revision="$(git -C "$root" rev-parse --short=12 HEAD)"
 # Never label a build of uncommitted changes as the commit.
 [ -z "$(git -C "$root" status --porcelain)" ] || revision="$revision-dirty"
-name="$registry/provex/engine"
-tag="$name:$version-$revision"
+names="$registry/provex"
+tag="$version-$revision"
 
-docker build --pull --provenance=false \
-  --build-arg "ENGINE_VERSION=$version" \
-  --label "org.opencontainers.image.revision=$revision" \
-  -f "$root/engine/docker/engine/Dockerfile" -t "$tag" "$root" >&2
-[ "$push" -eq 0 ] || docker push "$tag" >&2
-
-pinned="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$tag" |
-  grep "^$name@sha256:" | head -n 1 || true)"
-[ -n "$pinned" ] || {
-  echo "this Docker Engine gives an image its digest at the push: run again with --push" >&2
-  exit 1
+build() { # <name> <docker build arguments>…
+  name="$names/$1:$tag"
+  shift
+  docker build --pull --provenance=false \
+    --label "org.opencontainers.image.revision=$revision" -t "$name" "$@" >&2
+  [ "$push" -eq 0 ] || docker push "$name" >&2
 }
-echo "$pinned"
+
+digest() { # <name>
+  found="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$names/$1:$tag" |
+    sed -n "s|^$names/$1@\(sha256:[0-9a-f]*\)$|\1|p" | head -n 1)"
+  [ -n "$found" ] || {
+    echo "this Docker Engine gives an image its digest at the push: run again with --push" >&2
+    return 1
+  }
+  echo "$found"
+}
+
+# Every folder with a step-image.json: its part of the label `dev.provex.step-images`.
+list=''
+for part in "$root"/engine/docker/*/step-image.json; do
+  folder="$(dirname "$part")"
+  step="step-$(basename "$folder")"
+  build "$step" "$folder"
+  step_digest="$(digest "$step")"
+  # No value in these files has a space.
+  list="$list${list:+,}\"$step_digest\":$(tr -d '[:space:]' <"$part")"
+done
+
+build engine --build-arg "ENGINE_VERSION=$version" \
+  --build-arg "STEP_IMAGES={\"version\":1,\"images\":{$list}}" \
+  -f "$root/engine/docker/engine/Dockerfile" "$root"
+engine_digest="$(digest engine)"
+echo "$names/engine@$engine_digest"
