@@ -43,7 +43,13 @@ import type {
   RedactedSecret,
   SecretUnwrapper,
 } from '@provex/platform-contracts';
-import { parseTenantId, publishState, type PlatformDatabase, type TenantScope } from '@provex/core';
+import {
+  parseTenantId,
+  publishState,
+  readContractView,
+  type PlatformDatabase,
+  type TenantScope,
+} from '@provex/core';
 import { Redacted } from '@provex/secrets';
 
 import { RunnerError } from '../errors.js';
@@ -173,7 +179,8 @@ async function readFacts(scope: TenantScope, runId: string): Promise<Facts> {
   if (!run || run.status !== 'succeeded' || run.finished_at === null) {
     throw new Refused('not_succeeded');
   }
-  const contract = (await scope.runContracts.getByRunId(runId))?.contract_json;
+  const stored = await scope.runContracts.getByRunId(runId);
+  const contract = readContractView(stored?.contract_json);
   const repo = contract?.repo;
   const branch = contract?.branch;
   const baseSha = contract?.base_sha;

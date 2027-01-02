@@ -16,7 +16,7 @@ import {
   type AgentTask,
   type EvidenceStore,
   type PlanTaskTextBlock,
-  type RunContract,
+  type RunContractView,
 } from '@provex/platform-contracts';
 import {
   PLAN_MAX_BYTES,
@@ -97,7 +97,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 function verifyAndRenderPlanBytes(
   bytes: Buffer,
   intentCode: string,
-  contract: RunContract,
+  contract: RunContractView,
 ): { block: PlanTaskTextBlock; skippedFields: number } {
   if (createHash('sha256').update(bytes).digest('hex') !== contract.plan_sha256) {
     throw new PlanUnavailableError('hash_mismatch');
@@ -123,7 +123,7 @@ function verifyAndRenderPlanBytes(
 async function readPlanTaskText(
   intentCode: string,
   plan: Plan,
-  contract: RunContract,
+  contract: RunContractView,
   reader: PlanFileReader | undefined,
   planStore: Pick<EvidenceStore, 'get'> | undefined,
 ): Promise<{ block: PlanTaskTextBlock; skippedFields: number }> {
@@ -153,7 +153,7 @@ async function readPlanTaskText(
  */
 async function loadPlanTaskText(
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   plan: Plan,
   reader: PlanFileReader | undefined,
   planStore: Pick<EvidenceStore, 'get'> | undefined,
@@ -195,7 +195,7 @@ async function followsCiFailure(scope: TenantScope, intentId: string): Promise<b
 
 export async function loadAgentTask(
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   feedback: FeedbackAccess = {},
   planFile?: PlanFileReader,
   planStore?: Pick<EvidenceStore, 'get'>,

@@ -147,7 +147,8 @@ key. Platform không bao giờ tin key này.
 - Code đọc lại contract đã lưu chưa hiểu v6, ở sáu chỗ: Cost Controller (#114 sửa, ADR-C07 D4), snapshot,
   `tools/credentials.ts`, `knowledge-read.ts` của runner, `workflow/publish.ts` của core (dùng
   `autonomy_level`, v6 không có), và `workspace/publish.ts` của runner (dùng `agent_id`, v6 đặt trong
-  `agent`). #120 sửa năm chỗ còn lại, #121 test phần chi phí, trước khi có run engine thật.
+  `agent`). #120 đã sửa năm chỗ còn lại: chúng đọc contract qua `readContractView` của core. #121 test phần chi
+  phí, trước khi có run engine thật.
 
 ## 5. Việc đi kèm trong cùng PR
 

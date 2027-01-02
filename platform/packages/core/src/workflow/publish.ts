@@ -29,6 +29,7 @@ import type { TenantScope } from '../db/tenant-scope.js';
 import type { Registry } from '../registry/registry.js';
 import { EscalationError } from '../escalation/errors.js';
 import { assertActionAllowed } from '../escalation/freeze.js';
+import { readContractView } from '../run-contract/view.js';
 import { projectRepoRef } from './g4-proposal.js';
 import { hotlBlockWindowOpenUntil } from './hotl.js';
 import { latestRun, MAX_PUBLISH_ATTEMPTS, publishState } from './publish-state.js';
@@ -244,7 +245,8 @@ export async function pullRequestBody(
   run: Run,
   diffSha256: string,
 ): Promise<string> {
-  const contract = (await scope.runContracts.getByRunId(run.id))?.contract_json;
+  const stored = await scope.runContracts.getByRunId(run.id);
+  const contract = readContractView(stored?.contract_json);
   const agent = await scope.agents.getById(run.agent_id);
   return t('pr.body', {
     code: intent.code,

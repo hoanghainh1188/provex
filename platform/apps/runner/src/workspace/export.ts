@@ -12,7 +12,7 @@
 // `proposal_stored` (hash and counts only).
 import path from 'node:path';
 
-import type { EvidenceStore, RunContract } from '@provex/platform-contracts';
+import type { EvidenceStore, RunContractView } from '@provex/platform-contracts';
 import { parseTenantId, type PlatformDatabase } from '@provex/core';
 
 import type { DockerClient } from '../docker/client.js';
@@ -119,7 +119,7 @@ export interface StoredProposal {
  */
 export async function computeRunPatch(
   deps: Pick<ProposalDeps, 'docker' | 'settings'>,
-  contract: Pick<RunContract, 'run_id' | 'base_sha'>,
+  contract: Pick<RunContractView, 'run_id' | 'base_sha'>,
   cloneDir: string,
 ): Promise<Proposal> {
   const repoDir = path.join(cloneDir, 'repo');
@@ -137,7 +137,7 @@ export async function computeRunPatch(
  */
 export async function storeProposal(
   deps: ProposalDeps,
-  contract: RunContract,
+  contract: RunContractView,
   cloneDir: string,
 ): Promise<StoredProposal> {
   const proposal = await computeRunPatch(deps, contract, cloneDir);

@@ -17,7 +17,7 @@ import {
   MEMORY_DIR,
   type AgentTask,
   type AgentTool,
-  type RunContract,
+  type RunContractView,
 } from '@provex/platform-contracts';
 
 /** The project instruction file every agent reads (OpenHands: `load_project_skills`; OpenCode by itself). */
@@ -49,7 +49,7 @@ function isAgentTool(tool: string): tool is AgentTool {
  * Only an adapter that wires the gateway passes `registerTools`; any other refuses them.
  */
 export function toolsOf(
-  contract: RunContract,
+  contract: RunContractView,
   options: { readonly registerTools?: boolean } = {},
 ): AgentTool[] {
   const tools: AgentTool[] = [];
@@ -63,7 +63,7 @@ export function toolsOf(
 }
 
 /** Checks the task against the contract before anything reaches the sandbox. */
-export function checkTask(contract: RunContract, task: AgentTask): void {
+export function checkTask(contract: RunContractView, task: AgentTask): void {
   const { spec, plan } = task;
   if (
     !SAFE_PATH.test(spec.path) ||
@@ -267,7 +267,7 @@ export interface TaskMessageOptions {
 }
 
 export function buildTaskMessage(
-  contract: RunContract,
+  contract: RunContractView,
   task: AgentTask,
   workingDir: string,
   options: TaskMessageOptions,
@@ -317,7 +317,7 @@ export function buildTaskMessage(
  * (`repo_path`, schema 4) inside the repository at `workingDir`, or the repository itself. Git
  * commands and the file-read report keep using `workingDir`.
  */
-export function agentWorkingDir(contract: RunContract, workingDir: string): string {
+export function agentWorkingDir(contract: RunContractView, workingDir: string): string {
   const folder = contract.repo_path ?? '';
   return folder === '' ? workingDir : `${workingDir}/${folder}`;
 }

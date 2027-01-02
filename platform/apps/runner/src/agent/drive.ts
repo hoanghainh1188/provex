@@ -51,7 +51,7 @@ import {
   type CondensingState,
   type ProjectConfig,
   type RedactedSecret,
-  type RunContract,
+  type RunContractView,
   type RunKeySpendReader,
   type FinalRunStatus,
   type RunStatus,
@@ -107,7 +107,7 @@ export interface AgentDriveDeps {
    * it an L1 run that finished fails (`proposal_unavailable`).
    */
   readonly proposal?: (
-    contract: RunContract,
+    contract: RunContractView,
     sandbox: Sandbox,
   ) => Promise<{ changedFiles: number }>;
   /**
@@ -115,7 +115,10 @@ export interface AgentDriveDeps {
    * stores the diff as evidence and records `changes_checked`; returns the number of changed
    * paths. Without it such a run fails (`changes_unavailable`).
    */
-  readonly changes?: (contract: RunContract, sandbox: Sandbox) => Promise<{ changedFiles: number }>;
+  readonly changes?: (
+    contract: RunContractView,
+    sandbox: Sandbox,
+  ) => Promise<{ changedFiles: number }>;
   /**
    * Reads the spend of the run's key with the key itself (C07, ADR-M34 §2.6). Without it the
    * runner does not watch the budget; the gateway's cap still blocks calls.
@@ -145,7 +148,7 @@ export interface AgentDriveDeps {
 }
 
 export interface AgentRunRequest {
-  readonly contract: RunContract;
+  readonly contract: RunContractView;
   readonly sandbox: Sandbox;
   /** Model chosen by the caller (the agent's pinned model, QUESTIONS #79). */
   readonly model: string;
@@ -190,7 +193,7 @@ export interface AgentRunResult {
 }
 
 /** The fixed author of the platform's commit: it names the agent (G7 producer, FR-11, #80). */
-export function agentCommitAuthor(contract: RunContract): { name: string; email: string } {
+export function agentCommitAuthor(contract: RunContractView): { name: string; email: string } {
   return { name: 'sdlc-agent', email: `agent-${contract.agent_id}@agents.sdlc.invalid` };
 }
 
@@ -250,7 +253,7 @@ function nowOf(deps: AgentDriveDeps): Date {
 }
 
 /** LiteLLM's `alias:port` must be in the contract's egress list, or the agent cannot reach it. */
-export function llmReachable(contract: RunContract, llmBaseUrl: string): boolean {
+export function llmReachable(contract: RunContractView, llmBaseUrl: string): boolean {
   const url = new URL(llmBaseUrl);
   return contract.egress_allowlist.includes(`${url.hostname}:${url.port}`);
 }
@@ -357,7 +360,7 @@ export async function stopAtTimeCap(
 async function endRun(
   deps: AgentDriveDeps,
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   change: {
     readonly outcome: AgentOutcome;
     readonly status: FinalRunStatus;
@@ -399,7 +402,7 @@ async function endRun(
 async function failRun(
   deps: AgentDriveDeps,
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   reason: string,
 ): Promise<AgentRunResult> {
   await scope.runEvents.append(contract.run_id, 'agent_failed', { reason });
@@ -673,7 +676,7 @@ async function isStopping(scope: TenantScope, runId: string): Promise<boolean> {
 async function endKilled(
   deps: AgentDriveDeps,
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   iterations: number | undefined,
   condensed: ReturnType<typeof condensingFields> = {},
 ): Promise<AgentRunResult> {
@@ -761,7 +764,7 @@ const TO_G5: readonly RunStatus[] = [
 function spendWatchFor(
   deps: AgentDriveDeps,
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   key: RedactedSecret,
   config: ProjectConfig,
 ): SpendWatch | undefined {

@@ -22,7 +22,7 @@ import {
   type GitHostAdapter,
   type RedactedSecret,
   type ReviewFeedbackText,
-  type RunContract,
+  type RunContractView,
   type SecretUnwrapper,
 } from '@provex/platform-contracts';
 import {
@@ -73,7 +73,7 @@ export function capFeedback(raw: string): { readonly text: string; readonly trun
  */
 export async function readRunFeedback(
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   access: FeedbackAccess,
 ): Promise<ReviewFeedbackText | undefined> {
   const state = { opened: false };
@@ -108,7 +108,7 @@ export async function discardFeedbackToken(
 
 async function readFeedback(
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   access: FeedbackAccess,
   state: { opened: boolean },
 ): Promise<ReviewFeedbackText | undefined> {
@@ -204,7 +204,7 @@ async function readSource(
 
 async function unavailable(
   scope: TenantScope,
-  contract: RunContract,
+  contract: RunContractView,
   reason: string,
 ): Promise<AgentRunError> {
   await scope.runEvents.append(contract.run_id, 'feedback_unavailable', { reason });

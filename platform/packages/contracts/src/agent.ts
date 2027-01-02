@@ -12,7 +12,7 @@
 // - Commits: the platform commits what the agent left, with a fixed author that names the agent,
 //   so G7 counts the agent as a producer (FR-11, QUESTIONS #80).
 import type { ProjectConfig } from './project-config.js';
-import type { RunContract } from './run-contract.js';
+import type { RunContractView } from './run-contract.js';
 import type { RedactedSecret } from './secrets.js';
 
 /**
@@ -212,7 +212,7 @@ export interface ReviewFeedbackText {
 }
 
 export interface StartAgentRun {
-  readonly contract: RunContract;
+  readonly contract: RunContractView;
   readonly endpoint: AgentEndpoint;
   readonly model: AgentModelAccess;
   readonly task: AgentTask;

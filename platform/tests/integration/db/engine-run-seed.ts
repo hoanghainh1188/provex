@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 
 import { createSimplePolicyEngine } from '@provex/adapter-policy-simple';
-import type { RunStatus } from '@provex/platform-contracts';
+import type { RunStatus, ToolGrant } from '@provex/platform-contracts';
 import { sql } from 'kysely';
 
 import type { TenantScope } from '../../../packages/core/src/db/tenant-scope.js';
@@ -30,7 +30,18 @@ export interface EngineRun extends EventRun {
   readonly personA: string;
 }
 
-export async function seedEngineRun(t: TestDatabase, status: RunStatus): Promise<EngineRun> {
+export interface EngineRunOptions {
+  readonly autonomyLevel?: 'L1' | 'L2';
+  readonly toolGrants?: readonly ToolGrant[];
+}
+
+export async function seedEngineRun(
+  t: TestDatabase,
+  status: RunStatus,
+  options: EngineRunOptions = {},
+): Promise<EngineRun> {
+  const toolGrants = options.toolGrants ?? [];
+  const tools = ['git', 'editor', ...toolGrants.map((grant) => `tool:${grant.tool_key}`)];
   const slug = `events-${crypto.randomUUID().slice(0, 8)}`;
   const tenant = await t.app.system.createTenant({ slug, name: slug });
   const scope = t.app.forTenant(parseTenantId(tenant.id));
@@ -55,7 +66,7 @@ export async function seedEngineRun(t: TestDatabase, status: RunStatus): Promise
     actorType: 'human',
     actorId: personA,
   });
-  const agent = await seedAgent(scope, personA, { version: '1.4.0', tools: ['git', 'editor'] });
+  const agent = await seedAgent(scope, personA, { version: '1.4.0', tools });
   const { run, envelope } = await issueEngineRunContract(
     scope,
     {
@@ -67,13 +78,13 @@ export async function seedEngineRun(t: TestDatabase, status: RunStatus): Promise
         version: '1.4.0',
         instructionsSha256: SHA('c'),
         rootInstructionsSha256: null,
-        tools: ['git', 'editor'],
+        tools,
         runtimeImageDigest: `sha256:${SHA('e')}`,
         modelRef: MODEL,
       },
-      planTools: ['editor', 'git'],
-      toolGrants: [],
-      autonomyLevel: 'L2',
+      planTools: tools,
+      toolGrants,
+      autonomyLevel: options.autonomyLevel ?? 'L2',
       maxBudgetUsd: '2',
       maxIterations: 40,
       maxDurationMin: 60,
