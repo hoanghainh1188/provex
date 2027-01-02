@@ -1,0 +1,5 @@
+{
+  "name": "step-dotnet",
+  "caches": { "nuget": "/home/aegis/.nuget/packages" },
+  "writable": ["/home/aegis"]
+}

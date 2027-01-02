@@ -1,0 +1,5 @@
+{
+  "name": "step-php",
+  "caches": { "composer": "/home/aegis/.cache/composer" },
+  "writable": ["/home/aegis"]
+}

@@ -11,6 +11,7 @@ mod keys;
 mod limits;
 mod runner_steps;
 mod server;
+mod step_images;
 mod step_socket;
 mod steps;
 mod trees;
@@ -31,6 +32,7 @@ use provex_contract::{
 pub use runner_steps::{RunnerSteps, StepImage};
 use serde::Deserialize;
 pub use server::{Job, ServeConfig, ServeError, Served, SessionKey, serve};
+pub use step_images::{StepImages, StepImagesError};
 pub use step_socket::StepSocket;
 pub use steps::{Steps, UnknownStep};
 

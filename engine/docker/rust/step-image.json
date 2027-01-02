@@ -1,0 +1,5 @@
+{
+  "name": "step-rust",
+  "caches": { "cargo-git": "/usr/local/cargo/git", "cargo-registry": "/usr/local/cargo/registry" },
+  "writable": ["/home/aegis", "/usr/local/cargo"]
+}

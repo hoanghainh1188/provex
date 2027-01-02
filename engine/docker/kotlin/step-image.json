@@ -1,0 +1,5 @@
+{
+  "name": "step-kotlin",
+  "caches": { "gradle-caches": "/home/aegis/.gradle/caches", "gradle-wrapper": "/home/aegis/.gradle/wrapper" },
+  "writable": ["/home/aegis"]
+}

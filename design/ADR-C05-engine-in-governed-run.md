@@ -251,7 +251,7 @@ engine, và không mở language server.
   vào label cho runner, và vào `/etc/provex/step-images.json` cho engine. Hai bản là cùng một giá trị của lần build.
 - Engine đọc file này lúc `serve` khởi động. Thiếu hoặc sai dạng thì engine thoát ngay, như khi thiếu session key.
 - Engine chọn image theo profile: `aegis-sandbox-<tên>` trong profile ứng với `step-<tên>`. Không có image tương ứng,
-  hoặc cache không khớp với profile, thì engine dừng run.
+  hoặc cache không khớp với profile, thì engine từ chối contract ngay khi nhận `start` (`folder_not_enforceable`).
 - Image nền của các image bước chưa ghim theo digest, nên hai lần build cách nhau có thể ra image khác. Digest trong
   label vẫn ghim đúng image đã build, và image khác thì fingerprint của agent cũng khác.
 

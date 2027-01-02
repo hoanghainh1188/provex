@@ -5,20 +5,25 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use provex_governed::{
-    MAX_ENVELOPE_BYTES, ServeConfig, Served, SessionKey, VerifyingKeys, accept, serve,
+    MAX_ENVELOPE_BYTES, ServeConfig, Served, SessionKey, StepImages, VerifyingKeys, accept, serve,
 };
-use tokio::net::TcpListener;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::time::timeout;
 
 use crate::Args;
 
-/// The address and folders the runner expects in the engine's container
+/// The port and folders the runner expects in the engine's container
 /// (ADR-C05 D3).
-const ADDRESS: &str = "0.0.0.0:8000";
+pub const PORT: u16 = 8000;
 const WORKSPACE: &str = "/workspace";
 const STATE: &str = "/state";
+/// Written when the image is built (`engine/docker/engine/Dockerfile`).
+const STEP_IMAGES: &str = "/etc/provex/step-images.json";
+const HEALTH_WAIT: Duration = Duration::from_secs(2);
 const SESSION_KEY_ENV: &str = "SESSION_API_KEY";
 
 /// Where jobs come from.
@@ -99,19 +104,55 @@ pub fn is_serve(args: &Args) -> Result<bool, String> {
     }
 }
 
+/// Whether the command is `health`, which takes nothing.
+pub fn is_health(args: &Args) -> Result<bool, String> {
+    if args.command != "health" {
+        return Ok(false);
+    }
+    let only_health = Args {
+        command: args.command.clone(),
+        ..Args::default()
+    };
+    if *args == only_health {
+        Ok(true)
+    } else {
+        Err("`aegis-local health` takes no flag".into())
+    }
+}
+
+/// The health check of the image, which has no other program for it: whether
+/// the engine of this container answers that it is ready.
+pub async fn is_ready(port: u16) -> bool {
+    timeout(HEALTH_WAIT, status_line(port))
+        .await
+        .is_ok_and(|line| line.is_ok_and(|line| line == *b"HTTP/1.1 204"))
+}
+
+async fn status_line(port: u16) -> std::io::Result<[u8; 12]> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
+    stream
+        .write_all(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .await?;
+    let mut line = [0; 12];
+    stream.read_exact(&mut line).await?;
+    Ok(line)
+}
+
 /// Serves the Engine API for one run. `true` when the runner has all of it.
 pub async fn serve_run() -> Result<bool, String> {
     let session_key = std::env::var(SESSION_KEY_ENV)
         .ok()
         .and_then(|key| SessionKey::parse(&key))
         .ok_or_else(|| format!("{SESSION_KEY_ENV} is missing or is no session key"))?;
-    let listener = TcpListener::bind(ADDRESS)
+    let step_images = step_images(Path::new(STEP_IMAGES))?;
+    let listener = TcpListener::bind(("0.0.0.0", PORT))
         .await
-        .map_err(|e| format!("cannot listen on {ADDRESS}: {e}"))?;
+        .map_err(|e| format!("cannot listen on port {PORT}: {e}"))?;
     let config = ServeConfig {
         session_key,
         workspace: WORKSPACE.into(),
         state: STATE.into(),
+        step_images,
     };
     // No job yet (#119): an accepted contract ends as failed.
     match serve(listener, config, |_| async { None }).await {
@@ -120,6 +161,11 @@ pub async fn serve_run() -> Result<bool, String> {
         Ok(Served::NoStart) => Err("no start came".into()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+fn step_images(file: &Path) -> Result<StepImages, String> {
+    let json = std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    StepImages::from_json(&json).map_err(|e| format!("{}: {e}", file.display()))
 }
 
 /// Checks the contract and prints the verdict; `true` when it is accepted.
@@ -263,6 +309,55 @@ mod tests {
         ] {
             assert!(is_serve(argv).is_err(), "{argv:?}");
         }
+    }
+
+    #[test]
+    fn health_takes_nothing() {
+        let is_health = |argv: &[&str]| is_health(&parse(argv).unwrap());
+        assert_eq!(is_health(&["health"]), Ok(true));
+        assert_eq!(is_health(&["serve", "--mode", "governed"]), Ok(false));
+        assert!(is_health(&["health", "--mode", "governed"]).is_err());
+    }
+
+    /// The answer of a server on a port of its own, as the health check sees it.
+    async fn ready_with(answer: &'static [u8]) -> bool {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 512];
+            let read = stream.read(&mut request).await.unwrap();
+            assert!(request[..read].starts_with(b"GET /health HTTP/1.1\r\n"));
+            stream.write_all(answer).await.unwrap();
+        });
+        let ready = is_ready(port).await;
+        server.await.unwrap();
+        ready
+    }
+
+    #[tokio::test]
+    async fn only_a_204_is_ready() {
+        assert!(ready_with(b"HTTP/1.1 204 No Content\r\n\r\n").await);
+        assert!(!ready_with(b"HTTP/1.1 503 Service Unavailable\r\n\r\n").await);
+        assert!(!ready_with(b"HTTP/1.1").await);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        assert!(!is_ready(port).await, "nobody listens");
+    }
+
+    /// An engine that could ask for no step does not start.
+    #[test]
+    fn a_missing_or_broken_list_of_step_images_is_an_error() {
+        let dir = std::env::temp_dir().join(format!("aegis-step-images-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = step_images(&dir.join("missing.json"));
+        let file = dir.join("broken.json");
+        std::fs::write(&file, "{}").unwrap();
+        let broken = step_images(&file);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(missing.unwrap_err().contains("missing.json"));
+        assert!(broken.unwrap_err().contains("broken.json"));
     }
 
     #[test]
