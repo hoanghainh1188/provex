@@ -77,7 +77,7 @@ import {
 } from './tokens.js';
 import type { FeedbackReader } from './agent/feedback.js';
 import { RUN_PROFILES } from './agent/profiles.js';
-import { chainApplied, type AppliedInterceptor } from './engine/interceptors.js';
+import { chainApplied, type AppliedInterceptor } from './interceptors.js';
 import { CloneError, cloneForRun } from './workspace/git.js';
 import { packDirectory } from './workspace/tar.js';
 

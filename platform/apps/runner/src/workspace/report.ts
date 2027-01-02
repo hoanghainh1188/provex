@@ -50,28 +50,28 @@ export async function storeReport(
     return;
   }
   const { text } = capText(cleaned, REPORT_MAX_CHARS, CUT_NOTE);
-  let stored;
   try {
-    stored = await deps.evidence.put(
+    const { uri, sha256, sizeBytes } = await deps.evidence.put(
       contract.tenant_id,
       `${contract.intent_id}/${contract.run_id}.report.txt`,
       Buffer.from(text, 'utf8'),
       'text/plain; charset=utf-8',
     );
+    await scope.transaction(async (tx) => {
+      await tx.evidenceItems.record({
+        intentId: contract.intent_id,
+        runId: contract.run_id,
+        kind: 'run_report',
+        storageUri: uri,
+        sha256,
+        sizeBytes,
+      });
+      await tx.runEvents.append(contract.run_id, 'report_stored', {
+        sha256,
+        size_bytes: sizeBytes,
+      });
+    });
   } catch {
     await withhold('store_failed');
-    return;
   }
-  const { uri, sha256, sizeBytes } = stored;
-  await scope.transaction(async (tx) => {
-    await tx.evidenceItems.record({
-      intentId: contract.intent_id,
-      runId: contract.run_id,
-      kind: 'run_report',
-      storageUri: uri,
-      sha256,
-      sizeBytes,
-    });
-    await tx.runEvents.append(contract.run_id, 'report_stored', { sha256, size_bytes: sizeBytes });
-  });
 }

@@ -156,24 +156,45 @@ class EngineRun {
     if (failed) throw failed.reason;
   }
 
-  /** Ends every process of the run, then stores what the engine had not handed over. */
+  /**
+   * Ends every process of the run, then stores what the engine had not handed over. Rejects only when
+   * a process may still run. The engine does not wait for a step that Docker is slow to end.
+   */
   async halt(): Promise<void> {
     this.#stopping = true;
-    const stepsGone = await this.steps.stop().then(
-      () => true,
-      (error: unknown) => {
-        this.#problem(error, 'step_not_removed');
-        return false;
-      },
-    );
-    const killed = await killEngine(this.#input());
+    const [stepsGone, killed] = await Promise.all([
+      this.steps.stop().then(
+        () => true,
+        (error: unknown) => {
+          this.#problem(error, 'step_not_removed');
+          return false;
+        },
+      ),
+      killEngine(this.#input()),
+    ]);
     this.#abort.abort();
     await this.#following;
     if (!stepsGone || !killed) throw new AgentRunError('agent_not_stopped');
-    if (this.#ended?.outcome === 'aborted') await storeQueue(this.#input());
+    if (this.#failure !== undefined) this.#problem(this.#failure, 'events_not_stored');
+    if (this.#ended?.outcome !== 'aborted') return;
+    try {
+      await storeQueue(this.#input());
+    } catch (error) {
+      this.#problem(error, 'queue_not_stored');
+    }
   }
 
+  /** Undefined without a report, also when the engine does not hand it over. */
   async report(): Promise<string | undefined> {
+    try {
+      return await this.#report();
+    } catch (error) {
+      this.#problem(error, 'report_unavailable');
+      return undefined;
+    }
+  }
+
+  async #report(): Promise<string | undefined> {
     const deadline = performance.now() + RESULT_WAIT_MS;
     for (;;) {
       const result = await this.client.result(CALL_MS);

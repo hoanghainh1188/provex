@@ -363,6 +363,22 @@ export function stopReasonOf(polled: Pick<Polled, 'overBudget' | 'loop'>): Agent
   return polled.loop ? 'loop' : 'duration';
 }
 
+/** After a kill order no code of the run may run for long, whatever grace other stops get (ADR-C05 D8). */
+const KILL_GRACE_MAX_MS = 30_000;
+
+/** True when `work` ended in time. Rejects with it. */
+async function within(work: Promise<void>, ms: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  try {
+    return await Promise.race([work.then(() => true), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Interrupt, then wait up to the grace period. `kill`: the agent did not stop in time. */
 export async function stopAtTimeCap(
   deps: PollDeps,
@@ -371,9 +387,13 @@ export async function stopAtTimeCap(
 ): Promise<{ method: 'interrupt' | 'kill'; iterations: number | undefined }> {
   const clock = clockOf(deps);
   const sleep = sleepOf(deps);
-  const graceEnd = clock() + deps.settings.agent.stopGraceMs;
+  const { stopGraceMs } = deps.settings.agent;
+  const graceMs = reason === 'kill' ? Math.min(stopGraceMs, KILL_GRACE_MAX_MS) : stopGraceMs;
+  const graceEnd = clock() + graceMs;
   try {
-    await deps.adapter.stop(handle, reason);
+    if (!(await within(deps.adapter.stop(handle, reason), graceMs))) {
+      return { method: 'kill', iterations: undefined };
+    }
   } catch {
     return { method: 'kill', iterations: undefined };
   }
@@ -548,14 +568,13 @@ export async function driveAgent(
     if (!taskLoading) await discardFeedbackToken(scope, contract.run_id, feedback);
     return failRun(deps, scope, contract, failureCode(error));
   }
-  await scope.runEvents.append(contract.run_id, 'agent_started', {
-    max_iterations: contract.max_iterations,
-    max_duration_min: contract.max_duration_min,
-    // Left out when off, so a run without condensing has the same event as before X11.
-    ...(condensing === 'off' ? {} : { condensing }),
-  });
-
   try {
+    await scope.runEvents.append(contract.run_id, 'agent_started', {
+      max_iterations: contract.max_iterations,
+      max_duration_min: contract.max_duration_min,
+      // Left out when off, so a run without condensing has the same event as before X11.
+      ...(condensing === 'off' ? {} : { condensing }),
+    });
     return await driveStarted(deps, scope, request, {
       handle,
       watch,
@@ -690,6 +709,15 @@ async function driveStarted(
       stopReason: now.stop_reason ?? undefined,
       outputs: undefined,
     };
+  }
+  // A kill that landed after the last poll: the same order as every kill (ADR-M42 §2.6).
+  // An agent that ends its run itself can have ended it, killed too.
+  const endedKilled = now?.status === 'stopped_killed' && deps.adapter.halt !== undefined;
+  if (now?.status === 'stopping' || endedKilled) {
+    const fields = condensingFields(condensing, polled);
+    const result = await endKilled(deps, scope, contract, iterations, fields);
+    if (result.status === 'stopped_killed') await storeKilledEvidence(deps, scope, request);
+    return result;
   }
 
   let commit: 'committed' | 'nothing' | undefined;

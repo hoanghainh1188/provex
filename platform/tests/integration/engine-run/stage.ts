@@ -69,7 +69,8 @@ export interface StagedRun {
 }
 
 export interface RunOptions {
-  readonly turns: readonly Turn[];
+  /** The turns of the model; a function gets the run's ID. */
+  readonly turns: readonly Turn[] | ((runId: string) => readonly Turn[]);
   readonly summary?: string;
   /** Extra project configuration under `run:`. */
   readonly run?: readonly string[];
@@ -217,11 +218,13 @@ export class Stage {
     );
     if (!started.ok) throw new Error(`not started: ${started.reason}`);
     const { runId } = started.run;
+    this.revokedTokens.length = 0;
+    const { turns } = options;
     const virtualKey = `sk-canary-${hex(16)}`;
     await this.#admin('POST', '/test/keys', {
       key: virtualKey,
       model: SONNET,
-      turns: options.turns,
+      turns: typeof turns === 'function' ? turns(runId) : turns,
     });
     return this.#staged(intent, runId, virtualKey);
   }

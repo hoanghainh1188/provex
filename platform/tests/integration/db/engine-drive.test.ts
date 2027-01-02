@@ -277,6 +277,84 @@ describeDb('#120: the runner drives the ProvEx Engine', () => {
     expect(await v1()).toEqual(['engine:gate_step_finished', 'runner:run_ended']);
   });
 
+  /** The database refuses these rows while `body` runs. */
+  async function refusing(table: string, when: string, body: () => Promise<void>) {
+    await sql`CREATE FUNCTION test_refuse() RETURNS trigger LANGUAGE plpgsql
+      AS 'BEGIN RAISE EXCEPTION ''refused by the test''; END'`.execute(t.owner);
+    await sql`CREATE TRIGGER test_refuse BEFORE INSERT ON ${sql.table(table)}
+      FOR EACH ROW WHEN (${sql.raw(when)}) EXECUTE FUNCTION test_refuse()`.execute(t.owner);
+    try {
+      await body();
+    } finally {
+      await sql`DROP FUNCTION test_refuse CASCADE`.execute(t.owner);
+    }
+  }
+
+  it('ends the engine also when its start cannot be recorded', async () => {
+    await refusing('run_events', `NEW.event_type = 'agent_started'`, async () => {
+      await expect(drive()).rejects.toThrow();
+    });
+    expect(engine.started).toBeDefined();
+    expect(container().running).toBe(false);
+  });
+
+  it('keeps the change of an engine whose last events cannot be stored', async () => {
+    container().exported = packTar([
+      {
+        type: 'file',
+        path: 'events.jsonl',
+        content: Buffer.from(`${json(gateStep(1, run))}\n`),
+      },
+    ]);
+    let now = 0;
+    await refusing('run_events_v1', `NEW.source = 'engine'`, async () => {
+      await drive({ clock: () => (now += 600_000) });
+    });
+    expect(await ended()).toEqual(['stopped_timeout', 'max_duration']);
+    expect(changes).toEqual([false]);
+    expect(problems).toContain('queue_not_stored');
+  });
+
+  it('kills an engine that does not stop also while Docker is slow to create its step', async () => {
+    stub.createDelayMs = 4_000;
+    engine.step = stepRequest();
+    const driving = drive();
+    await expect.poll(() => steps()).toBe(1);
+    await kill();
+    await expect.poll(() => container().running, { timeout: 3_000 }).toBe(false);
+    expect(await driving).toMatchObject({ status: 'stopped_killed' });
+    expect([...stub.containers.values()].map((c) => c.name)).toEqual([sandbox.names.container]);
+  });
+
+  it('a kill after the last poll keeps its order: the key first, then the change', async () => {
+    const order: string[] = [];
+    class KilledAtTheEnd extends EngineAdapter {
+      override async report(handle: Parameters<EngineAdapter['report']>[0]) {
+        await kill();
+        return super.report(handle);
+      }
+    }
+    engine.onStart = () => engine.finish(finished(1, run), {});
+    const result = await drive({
+      adapter: new KilledAtTheEnd({
+        db: t.app as unknown as AgentDriveDeps['db'],
+        docker,
+        settings: config,
+        timing: { pollMs: 5, requestMs: 200, silentMs: 300 },
+      }),
+      changes: () => {
+        order.push('change');
+        return Promise.resolve({ changedFiles: 4 });
+      },
+      keyRevoked: () => {
+        order.push('key');
+        return Promise.resolve(true);
+      },
+    });
+    expect(result).toMatchObject({ outcome: 'killed', status: 'stopped_killed' });
+    expect(order).toEqual(['key', 'change']);
+  });
+
   it('the reason of the runner wins when it stops the engine for the budget', async () => {
     const spendReader: RunKeySpendReader = {
       readOwnSpend: () => Promise.resolve({ spendUsd: '2', maxBudgetUsd: '2' }),

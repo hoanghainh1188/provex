@@ -61,7 +61,7 @@ const SLEEPS = [
   runTest(TEST),
 ];
 /** Enough input to spend the two dollars of the contract at once. */
-const COSTLY: Turn = { ...createTest(REPRO), usage: { input_tokens: 3_000_000, output_tokens: 1 } };
+const COSTLY: Turn = { ...FIX, usage: { input_tokens: 3_000_000, output_tokens: 1 } };
 
 describe.skipIf(!enabled)('#120 live: a run of the ProvEx Engine', () => {
   let stage: Stage;
@@ -93,6 +93,50 @@ describe.skipIf(!enabled)('#120 live: a run of the ProvEx Engine', () => {
     const { contract, sandbox } = provisioned;
     const virtualKey = { reveal: () => run.virtualKey, toString: () => '[redacted]' };
     return run.runner.runAgent({ contract, sandbox, model: 'unused', virtualKey });
+  };
+  /** The platform revokes the virtual key of every run that ended. */
+  const keyIsRevoked = async () => {
+    await finishRun(scope(), stage.t.runDeps, run.intent.id, run.runId);
+    expect(stage.t.calls.revoked).toContain(run.runId);
+  };
+  /** A step of the run that the engine did not ask for, in a base tree without a job. */
+  const step = async (kind: StepRequest['kind'], script: string) => {
+    const names = runNames(run.runId);
+    const format = `{{index .Config.Labels "${STEP_IMAGES_LABEL}"}}`;
+    const images = parseStepImages(docker('inspect', '--format', format, stage.image));
+    const [image] = [...images].find(([, { name }]) => name === 'step-rust')!;
+    const { settings } = await stage.newRunner(run.runId, new MemoryEvidenceStore());
+    const ref = `${stage.image.split('@')[0]!.replace(/engine$/, 'step-rust')}@${image}`;
+    const volume = ['--mount', `type=volume,src=${names.stateVolume},dst=/state`];
+    const user = ['--user', '10001:10001'];
+    docker(
+      'run',
+      '--rm',
+      ...user,
+      ...volume,
+      '--entrypoint',
+      'mkdir',
+      ref,
+      '-p',
+      '/state/base/.git',
+    );
+    const steps = new StepRunner(stage.docker, settings, {
+      names,
+      labels: runLabels(stage.instance, run.runId, scope().tenantId),
+      engineImage: stage.image,
+      images,
+    });
+    return steps.run({
+      step_id: 1,
+      kind,
+      image,
+      argv: ['bash', '-c', script],
+      env: [],
+      tree: 'base',
+      folder: '',
+      caches: [],
+      timeout_s: 120,
+    });
   };
   /** Waits until the test the model wrote runs: the engine has steps of its own before the model's. */
   const patchRuns = async () => {
@@ -156,8 +200,7 @@ describe.skipIf(!enabled)('#120 live: a run of the ProvEx Engine', () => {
     const body = await pullRequestBody(scope(), run.intent, row, 'e'.repeat(64), report);
     expect(body.endsWith(`\n\`\`\`\`text\n${report!}\n\`\`\`\``)).toBe(true);
 
-    await finishRun(scope(), stage.t.runDeps, run.intent.id, run.runId);
-    expect(stage.t.calls.revoked).toContain(run.runId);
+    await keyIsRevoked();
     await stage.t.settleRuns(run.intent);
     const g5 = await scope().gateDecisions.listForIntent(run.intent.id, 'G5');
     expect(g5.map((d) => d.decision)).toEqual(['pass']);
@@ -184,10 +227,11 @@ describe.skipIf(!enabled)('#120 live: a run of the ProvEx Engine', () => {
   }, 300_000);
 
   it('stops at the budget of the contract, and keeps the change', async () => {
-    run = await stage.newRun({ turns: [COSTLY, runTest(TEST), ANSWER] });
+    run = await stage.newRun({ turns: [createTest(REPRO), COSTLY, runTest(TEST), ANSWER] });
     await execute();
     expect(await ended()).toEqual(['stopped_budget', 'max_budget']);
-    expect(diff()).toHaveLength(1);
+    expect(diff()[0]).toContain('tests/fourth_item.rs');
+    await keyIsRevoked();
   }, 300_000);
 
   it('stops at the time limit of the contract, and keeps the change', async () => {
@@ -198,6 +242,7 @@ describe.skipIf(!enabled)('#120 live: a run of the ProvEx Engine', () => {
     await execute();
     expect(await ended()).toEqual(['stopped_timeout', 'max_duration']);
     expect(diff()[0]).toContain('tests/fourth_item.rs');
+    await keyIsRevoked();
   }, 300_000);
 
   it('a dead engine ends the run failed', async () => {
@@ -207,21 +252,28 @@ describe.skipIf(!enabled)('#120 live: a run of the ProvEx Engine', () => {
     docker('kill', runNames(run.runId).container);
     expect(await running).toMatchObject({ outcome: 'failed', status: 'failed' });
     expect(await ended()).toEqual(['failed', 'engine_lost']);
+    await keyIsRevoked();
   }, 300_000);
 
   it('what a dead runner left is gone when a runner starts again', async () => {
     run = await stage.newRun({ turns: [] });
     await run.provision();
-    expect(await stage.left()).not.toEqual([]);
+    // Nobody stops this step: its runner is dead.
+    const orphan = step('check', 'sleep 100').catch(() => undefined);
+    const names = () => stage.running().filter((name) => name.startsWith('sdlc-step-'));
+    await expect.poll(names, { timeout: 60_000, interval: 200 }).toHaveLength(1);
     const { runner } = await stage.newRunner(run.runId, new MemoryEvidenceStore());
     await runner.start();
     await runner.stop();
+    expect(stage.running()).toEqual([]);
     expect((await ended())[0]).toBe('failed');
+    await orphan;
   }, 300_000);
 
   it('a step sees no key, no engine, no other tree, and cannot write a cache', async () => {
     // Runs as the patch's own code does: a test the model wrote.
-    const probe = test(`    let mut found = vec![];
+    const probe = (runId: string) =>
+      test(`    let mut found = vec![];
     for (name, _) in std::env::vars() {
         let name = name.to_uppercase();
         if ["KEY", "TOKEN", "SECRET", "PASSWORD"].iter().any(|s| name.contains(s)) {
@@ -233,7 +285,7 @@ describe.skipIf(!enabled)('#120 live: a run of the ProvEx Engine', () => {
             found.push(format!("path {path}"));
         }
     }
-    for host in ["litellm:4000", "1.1.1.1:443", "sdlc-sandbox:8000"] {
+    for host in ["litellm:4000", "1.1.1.1:443", "sdlc-sandbox-${runId}:8000"] {
         if std::net::TcpStream::connect(host).is_ok() {
             found.push(format!("net {host}"));
         }
@@ -244,7 +296,9 @@ describe.skipIf(!enabled)('#120 live: a run of the ProvEx Engine', () => {
     let _ = (cart![1], CartError::Full);
     panic!("PROBE-DONE {found:?}");
 `);
-    run = await stage.newRun({ turns: [createTest(probe), runTest(TEST), say('{}')] });
+    run = await stage.newRun({
+      turns: (runId) => [createTest(probe(runId)), runTest(TEST), say('{}')],
+    });
     await execute();
     const told = JSON.stringify(await run.calls());
     expect(told).toMatch(/PROBE-DONE \[\]/);
@@ -255,35 +309,6 @@ describe.skipIf(!enabled)('#120 live: a run of the ProvEx Engine', () => {
     const { sandbox } = await run.provision();
     sessionKey = sandbox.sessionApiKey;
     const names = runNames(run.runId);
-    const label = docker(
-      'inspect',
-      '--format',
-      `{{index .Config.Labels "${STEP_IMAGES_LABEL}"}}`,
-      stage.image,
-    );
-    const images = parseStepImages(label);
-    const [image] = [...images].find(([, { name }]) => name === 'step-rust')!;
-    const { settings } = await stage.newRunner(run.runId, new MemoryEvidenceStore());
-    // The engine makes the trees of its job; here there is no job yet.
-    docker(
-      'run',
-      '--rm',
-      '--user',
-      '10001:10001',
-      '--mount',
-      `type=volume,src=${names.stateVolume},dst=/state`,
-      '--entrypoint',
-      'mkdir',
-      stage.image.split('@')[0]!.replace(/engine$/, 'step-rust') + `@${image}`,
-      '-p',
-      '/state/base/.git',
-    );
-    const steps = new StepRunner(stage.docker, settings, {
-      names,
-      labels: runLabels(stage.instance, run.runId, scope().tenantId),
-      engineImage: stage.image,
-      images,
-    });
     const ask = (request: string) =>
       `exec 3<>/dev/tcp/${names.container}/8000; printf '${request}' >&3; cat <&3; echo; exec 3>&-`;
     const http = (line: string, headers = '') =>
@@ -296,18 +321,7 @@ describe.skipIf(!enabled)('#120 live: a run of the ProvEx Engine', () => {
       ask(http('POST /v1/poll', 'Content-Length: 1000\\r\\n')),
       ask(http('POST /v1/stop', `${wrong}Content-Length: 1000\\r\\n`)),
     ].join('\n');
-    const request: StepRequest = {
-      step_id: 1,
-      kind: 'fetch',
-      image,
-      argv: ['bash', '-c', script],
-      env: [],
-      tree: 'base',
-      folder: '',
-      caches: [],
-      timeout_s: 30,
-    };
-    const { output } = await steps.run(request);
+    const { output } = await step('fetch', script);
     expect([...output.matchAll(/^HTTP\/1\.1 (\d+)/gm)].map(([, status]) => status)).toEqual([
       '204',
       '401',

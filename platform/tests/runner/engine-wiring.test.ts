@@ -155,6 +155,16 @@ it('only the engine folder and the registration know the engine (ADR-C05, #120)'
       );
     });
   expect(naming.sort()).toEqual(known);
+
+  const importing = fs
+    .globSync('**/*.ts', { cwd: root, exclude: ['engine/**', 'index.ts'] })
+    .filter((file) => /from '[./]+\/engine\//.test(fs.readFileSync(path.join(root, file), 'utf8')));
+  expect(importing.sort()).toEqual([
+    'agent/profiles.ts',
+    'docker/guard-step.ts', // #128: the guard of a step checks its image against the engine's list
+    'main.ts',
+    'sandbox/lifecycle.ts', // #128: the clean-up removes the steps and volumes of a dead run
+  ]);
 });
 
 it('no app says that a run is a shadow run: only tests do, before #125 (ADR-C06 D4)', () => {

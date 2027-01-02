@@ -20,7 +20,7 @@ Rules for `platform/apps/runner`, the agent and model adapters (`platform/packag
 - A stronger sandbox runtime only from `SDLC_RUNNER_SANDBOX_RUNTIME` (`runsc`, `kata`), only on sandbox, scoring, engine and step containers, never on tool or gateway containers, never on a rootless Engine (ADR-M25 §2.12). [R150]
 - A step of a ProvEx Engine run: one container per command, one at a time, only through `assertSafeStepSpec`, with an image from the engine image's label; only folders of the run's state volume, never `/state/change`; no secret name in its environment; no network for a `check`. After a stop no step starts. Command, paths and output are never logged (ADR-C05 D2, D8). [R166]
 - The Run Events of a ProvEx Engine: confirm a `seq` only after it is stored; a refused event kills the engine and fails the run, logged by code and count only. A lost engine is killed, then its queue is read from the state volume; remove the sandbox only after `followEngine` has returned (ADR-C05 D6, D7). [R168]
-- Only `engine/`, `main.ts` and `agent/profiles.ts` know the ProvEx Engine. Accept an interceptor chain only when the gateway applies exactly each entry; no production code sets `shadowRun` before #125 (ADR-C05 D9). [R169]
+- Only `engine/`, the registration (`main.ts`, `agent/profiles.ts`), `docker/guard-step.ts` and `sandbox/lifecycle.ts` know the ProvEx Engine. Accept an interceptor chain only when the gateway applies exactly each entry; no production code sets `shadowRun` before #125 (ADR-C05 D9). [R169]
 
 ## Commands
 Run from the repo root.

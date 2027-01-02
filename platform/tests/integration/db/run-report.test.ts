@@ -115,6 +115,17 @@ echo '[]'
     expect(await body()).toContain('There is no report for this run.');
   });
 
+  it.each(['the store', 'the record'])('is withheld when %s fails', async (what) => {
+    if (what === 'the store') evidence.put = () => Promise.reject(new Error('down'));
+    // Evidence is never recorded twice at one address, so the second record of the run fails.
+    else {
+      await store('The label was missing.');
+      evidence.objects.clear();
+    }
+    await store('The label was missing.');
+    expect((await events()).at(-1)).toEqual(['report_withheld', { reason: 'store_failed' }]);
+  });
+
   it('opens the pull request without a report that changed or is gone', async () => {
     await store('The label was missing.');
     const [uri] = [...evidence.objects.keys()];
