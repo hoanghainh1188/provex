@@ -41,7 +41,8 @@ Bảng giá có sẵn của LiteLLM cho ba model `jp.` đã gồm 10% phụ phí
 ### D2 – Engine gửi tổng tiền ở cả ba event kết thúc
 
 - `agent_stopped` và `agent_failed` có thêm `cost_usd`, **không bắt buộc**. `agent_finished` giữ nguyên.
-- Engine luôn gửi trường này. Runner và Control plane không gửi, vì không biết số của engine.
+- Engine gửi trường này mỗi khi biết tổng. Job bị bỏ giữa chừng (không tự báo kết thúc) thì engine không
+  biết, nên không gửi; nó không bao giờ gửi 0 thay cho "không biết". Runner và Control plane không gửi, vì không biết số của engine.
 - Ý nghĩa giống `agent_finished`: tổng của cả run, gồm phần trước một lần crash, làm tròn lên 6 chữ số.
 - Vẫn là Run Event v1: event cũ vẫn hợp lệ. Platform cũ sẽ từ chối event mới, nên phải cập nhật platform
   trước image engine.
@@ -61,7 +62,7 @@ Bảng giá có sẵn của LiteLLM cho ba model `jp.` đã gồm 10% phụ phí
 - Platform ghi event `engine_cost_checked` vào `run_events`: `result`, `gateway_cost_usd` và
   `engine_cost_usd` (không có khi engine không gửi). Event này cũng là dấu "đã so".
 - `result` là `within`, `above` (lệch quá 1%) hoặc `no_engine_total` (ví dụ engine chết giữa chừng).
-- `above` còn ghi log mức warning `cost.engine_mismatch`, chỉ có ID của run và hai số tiền.
+- `above` còn ghi log mức warning `worker.engine_cost_mismatch`, chỉ có ID của run và hai số tiền.
 - Kết quả không đổi `cost_records`, không chặn gate nào và không tạo escalation.
 - Event này **không vào Evidence Pack**. Nó tới sau khi run kết thúc, nên có thể đổi `release_sha256` và làm
   mất hiệu lực một lần duyệt G8. Pack vẫn có số chính thức và event kết thúc của engine.

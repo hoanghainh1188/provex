@@ -132,6 +132,7 @@ Each type says which sources may send it. These rules keep the engine from speak
 | `action_executed` comes from `runner` or `control` | `invalid/event-engine-action-executed` |
 | `run_ended` comes from `runner` or `control` | `invalid/event-engine-run-ended` |
 | `gate_step_finished` comes from `engine` only, one per step of its own gate: a known step, `pass`, `fail` or `not_run`, the attempt from 1 and the duration | `valid/event-gate-step-finished`, `invalid/event-gate-step-*` |
+| `agent_stopped` and `agent_failed` may have `cost_usd`, a decimal string: the engine's own total of the run, for comparison only (ADR-C09). Left out when the total is not known | `valid/event-agent-stopped-cost`, `valid/event-agent-stopped-runner`, `valid/event-agent-failed-cost`, `invalid/event-agent-*-cost-number` |
 | There is no `pr_opened`: the pull request opens after G5, when the run is over | `invalid/event-pr-opened` |
 | `contract_rejected` has the reason `egress_not_enforceable` | `valid/event-contract-rejected-egress` |
 

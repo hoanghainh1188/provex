@@ -202,10 +202,24 @@ impl RunEvents {
 
     /// [`JobObserver::observe`], with the error as it is.
     pub(crate) fn tell(&self, event: &JobEvent) -> Result<(), EventsError> {
-        let cancelled = self.stop.get().copied();
         let mut inner = self.lock()?;
-        let said = inner.said(event, cancelled.unwrap_or(AgentStoppedPayloadReason::Kill))?;
+        let said = inner.said(event, self.cancelled())?;
         inner.add(&self.ids, said)
+    }
+
+    /// The last event of a job that did not tell its end: what it spent is not known, so the event
+    /// has no total (ADR-C09 D2).
+    pub(crate) fn ended_unseen(&self, end: JobEnd) -> Result<(), EventsError> {
+        let mut inner = self.lock()?;
+        inner.may_speak()?;
+        let said = ending(end, None, self.cancelled())?;
+        inner.add(&self.ids, said)
+    }
+
+    /// Why the job was cancelled, if it was.
+    fn cancelled(&self) -> AgentStoppedPayloadReason {
+        let reason = self.stop.get().copied();
+        reason.unwrap_or(AgentStoppedPayloadReason::Kill)
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, Inner>, EventsError> {
@@ -221,6 +235,14 @@ impl JobObserver for RunEvents {
 }
 
 impl Inner {
+    /// Only between the accepted contract and the last event.
+    fn may_speak(&self) -> Result<(), EventsError> {
+        if self.so_far.over || self.so_far.accepted.is_none() {
+            return Err(EventsError::OutOfOrder);
+        }
+        Ok(())
+    }
+
     /// The Run Events of `event`, none when the queue has it already. `cancelled`: why the job was
     /// cancelled, if it was.
     fn said(
@@ -228,9 +250,7 @@ impl Inner {
         event: &JobEvent,
         cancelled: AgentStoppedPayloadReason,
     ) -> Result<Vec<Said>, EventsError> {
-        if self.so_far.over || self.so_far.accepted.is_none() {
-            return Err(EventsError::OutOfOrder);
-        }
+        self.may_speak()?;
         match event {
             JobEvent::Started if self.so_far.started => Ok(vec![]),
             JobEvent::Started => {
@@ -242,7 +262,7 @@ impl Inner {
                 let attempt = positive(self.so_far.gate_runs + 1)?;
                 steps.iter().map(|step| gate_step(step, attempt)).collect()
             }
-            JobEvent::Ended { end, totals } => ending(*end, totals, cancelled),
+            JobEvent::Ended { end, totals } => ending(*end, Some(totals), cancelled),
         }
     }
 
@@ -362,17 +382,28 @@ fn gate_step(step: &GateStep, attempt: PositiveInt) -> Result<Said, EventsError>
 
 fn ending(
     end: JobEnd,
-    totals: &JobTotals,
+    totals: Option<&JobTotals>,
     cancelled: AgentStoppedPayloadReason,
 ) -> Result<Vec<Said>, EventsError> {
+    let cost_usd = totals.map(|totals| usd(totals.cost_usd)).transpose()?;
+    let stopped = |reason| {
+        Said::AgentStopped(AgentStoppedPayload {
+            cost_usd: cost_usd.clone(),
+            method: AgentStoppedPayloadMethod::Graceful,
+            reason,
+        })
+    };
     match end {
-        JobEnd::Finished => Ok(vec![Said::AgentFinished(AgentFinishedPayload {
-            changed_files: count(totals.changed_files),
-            cost_usd: usd(totals.cost_usd)?,
-            input_tokens: count(totals.input_tokens),
-            iterations: count(totals.iterations.into()),
-            output_tokens: count(totals.output_tokens),
-        })]),
+        JobEnd::Finished => {
+            let totals = totals.ok_or(EventsError::Invalid)?;
+            Ok(vec![Said::AgentFinished(AgentFinishedPayload {
+                changed_files: count(totals.changed_files),
+                cost_usd: usd(totals.cost_usd)?,
+                input_tokens: count(totals.input_tokens),
+                iterations: count(totals.iterations.into()),
+                output_tokens: count(totals.output_tokens),
+            })])
+        }
         JobEnd::Stopped(StopCause::Loop { times, limit }) => Ok(vec![
             Said::LoopDetected(LoopDetectedPayload {
                 identical_calls: count(times.into()),
@@ -390,18 +421,12 @@ fn ending(
             Ok(vec![stopped(AgentStoppedPayloadReason::Iterations)])
         }
         JobEnd::Failed(cause) => Ok(vec![Said::AgentFailed(AgentFailedPayload {
+            cost_usd,
             reason: failure_code(cause)
                 .parse()
                 .map_err(|_| EventsError::Invalid)?,
         })]),
     }
-}
-
-fn stopped(reason: AgentStoppedPayloadReason) -> Said {
-    Said::AgentStopped(AgentStoppedPayload {
-        method: AgentStoppedPayloadMethod::Graceful,
-        reason,
-    })
 }
 
 /// The codes of ADR-C05 D6.

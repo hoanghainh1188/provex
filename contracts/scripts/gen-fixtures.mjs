@@ -134,6 +134,10 @@ w('valid/event-run-ended.json', ev(9, 'run_ended', 'runner', { status: 'succeede
 const gateStep = { step: 'repro_test', result: 'not_run', attempt: 2, duration_ms: 0 };
 w('valid/event-gate-step-finished.json', ev(4, 'gate_step_finished', 'engine', gateStep));
 w('valid/event-contract-rejected-egress.json', ev(1, 'contract_rejected', 'engine', { reason: 'egress_not_enforceable' }));
+// ADR-C09 D2: the engine gives its own total at every end; the runner does not know it.
+w('valid/event-agent-stopped-cost.json', ev(5, 'agent_stopped', 'engine', { reason: 'budget', method: 'graceful', cost_usd: '1.999999' }));
+w('valid/event-agent-stopped-runner.json', ev(1, 'agent_stopped', 'runner', { reason: 'kill', method: 'forced' }));
+w('valid/event-agent-failed-cost.json', ev(5, 'agent_failed', 'engine', { reason: 'gate_failed', cost_usd: '0.42' }));
 const badEv = (name, e) => { e._expect = 'schema'; w(`invalid/${name}`, e); };
 badEv('event-free-text.json', ev(2, 'agent_failed', 'engine', { reason: 'panic at src/main.rs line 42' }));
 badEv('event-prompt-leak.json', ev(2, 'model_called', 'model_gateway', { model: 'x', input_tokens: 1, cached_input_tokens: 0, output_tokens: 1, cost_usd: '0.01', duration_ms: 1, prompt: 'secret' }));
@@ -144,6 +148,8 @@ badEv('event-gate-step-unknown-step.json', ev(2, 'gate_step_finished', 'engine',
 badEv('event-gate-step-unknown-result.json', ev(2, 'gate_step_finished', 'engine', { ...gateStep, result: 'skipped' }));
 badEv('event-gate-step-attempt-zero.json', ev(2, 'gate_step_finished', 'engine', { ...gateStep, attempt: 0 }));
 badEv('event-gate-step-detail.json', ev(2, 'gate_step_finished', 'engine', { ...gateStep, detail: 'src/main.rs:42' }));
+badEv('event-agent-stopped-cost-number.json', ev(5, 'agent_stopped', 'engine', { reason: 'budget', method: 'graceful', cost_usd: 1.5 }));
+badEv('event-agent-failed-cost-number.json', ev(5, 'agent_failed', 'engine', { reason: 'gate_failed', cost_usd: 0.42 }));
 // What the platform says and the engine may not (ADR-C05 D6).
 badEv('event-engine-gate-evaluated.json', ev(2, 'gate_evaluated', 'engine', { gate: 'G5', result: 'pass', policy_sha256: h('policy'), findings: 0 }));
 badEv('event-engine-action-requested.json', ev(2, 'action_requested', 'engine', { action: 'open_pr', mode: 'auto' }));
