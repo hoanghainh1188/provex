@@ -5,6 +5,7 @@
 | Trạng thái | **Accepted** (2027-01-02) |
 | Ngày | 2027-01-02 |
 | Người quyết | Harry (owner của ADR), duyệt 2027-01-02 |
+| Sửa đổi | 2027-01-02 (#122): `modify` chỉ dùng được ở `pre_llm`; ở `post_llm` nó là lỗi của interceptor. Lý do: thử trên LiteLLM v1.116.0 với service thật, khi câu trả lời là stream thì LiteLLM bỏ bản đã sửa và agent nhận bản gốc; service không biết call có stream hay không. Sửa D3 và bảng ở mục 1. Harry duyệt 2027-01-02 |
 | Liên quan | Issue #122; SPEC mục Interceptor pipeline, EXE-10, EXE-12, POL-08, ADM-07; ADR-C01 D10; ADR-C05 D9; ADR-C06 D1, D4; ADR-M24; ADR-M110 |
 | Thay thế | Không thay ADR nào. ADR-C05 và ADR-C06 được sửa tại chỗ (xem mục 5) |
 
@@ -22,7 +23,8 @@ Trước khi viết, đã thử thật với đúng image LiteLLM đang ghim (v1
 | Tắt guardrail từ body (`guardrails: []`, `disable_global_guardrails`…) | Không được |
 | `deny` ở `pre_llm` | 400, text lỗi chỉ là mã. Provider không nhận gì |
 | `deny` ở `during_llm`, `post_llm` | 400, nhưng provider đã nhận prompt |
-| `modify` ở `pre_llm`, `post_llm` | Nội dung được sửa |
+| `modify` ở `pre_llm`, và ở `post_llm` khi không stream | Nội dung được sửa |
+| `modify` ở `post_llm` khi stream | **LiteLLM bỏ bản đã sửa, agent nhận bản gốc** |
 | Service tắt, chậm, trả HTTP 500 hay trả không phải JSON | Call bị chặn (500) |
 | Service trả `{}` hoặc `action` lạ | **LiteLLM cho qua** |
 | `POST /v1/messages/count_tokens` | **Prompt tới provider mà không qua guardrail nào** |
@@ -31,7 +33,7 @@ Trước khi viết, đã thử thật với đúng image LiteLLM đang ghim (v1
 | Stream, với `streaming_buffer_until_moderated` | `deny` ở `post_llm` chặn được, không lộ chữ nào |
 | Độ trễ thêm với service giả, đủ ba hook | p95 cả call 27 ms (150 call tuần tự trên máy dev) |
 
-Ba dòng in đậm là ba lỗ phải bịt. D3, D5 và D6 xử lý chúng.
+Bốn dòng in đậm là bốn lỗ phải bịt. D3, D5 và D6 xử lý chúng.
 
 ## 2. Quyết định
 
@@ -56,7 +58,9 @@ Ba dòng in đậm là ba lỗ phải bịt. D3, D5 và D6 xử lý chúng.
 ### D3 – Chạy chuỗi: chỉ kết quả đúng hình dạng mới được đi tiếp
 
 - Với mỗi hook, service chạy các mục của contract theo `order`. `modify` chuyển nội dung đã sửa cho mục sau.
-  `deny` dừng chuỗi. `during_llm` không được `modify`. `escalate` là việc của M2.
+  `deny` dừng chuỗi. `modify` chỉ dùng được ở `pre_llm`: ở `during_llm` prompt đã đi rồi, còn ở
+  `post_llm` LiteLLM bỏ bản đã sửa khi câu trả lời là stream. Ở hai hook đó, `modify` là lỗi của interceptor. M2 mở lại
+  `post_llm` khi có cách áp dụng cho stream. `escalate` là việc của M2.
 - Mỗi interceptor chạy trong `timeout_ms` của contract. Quá giờ, ném lỗi hoặc trả sai hình dạng đều là lỗi của
   interceptor. `fail_closed` thì chặn, `fail_open` thì đi tiếp. Contract hôm nay luôn là `prod`, nên I8 không
   cho `fail_open`.
