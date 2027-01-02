@@ -52,6 +52,6 @@ gen-contracts:
 fmt:
     cargo fmt --all
 
-# Build the engine image and print its name by digest for the agent register (ADR-C07 D5).
+# Build the step images and the engine image, and print its name by digest for the agent register (ADR-C07 D5).
 engine-image *args:
     engine/scripts/build-engine-image.sh {{args}}

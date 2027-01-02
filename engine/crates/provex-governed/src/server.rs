@@ -29,7 +29,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     AcceptedContract, Enforced, EventsError, RejectReason, Release, RunControl, RunEvents, RunIds,
-    Steps, accept_start, enforce,
+    StepImage, StepImages, Steps, accept_start, enforce,
 };
 
 const SESSION_KEY_HEADER: &str = "x-session-api-key";
@@ -72,6 +72,8 @@ pub struct ServeConfig {
     pub workspace: PathBuf,
     /// The folder of the state volume: the event queue is there.
     pub state: PathBuf,
+    /// What the steps can run in.
+    pub step_images: StepImages,
 }
 
 /// A run whose contract is accepted and can be enforced.
@@ -81,6 +83,8 @@ pub struct Job {
     /// The only tools the model gets.
     pub tools: Vec<&'static str>,
     pub language: Language,
+    /// The image of the steps, for that language.
+    pub image: StepImage,
     /// Stops the job, and takes what it tells.
     pub control: Arc<RunControl>,
     /// Where the job has its steps run.
@@ -182,12 +186,17 @@ where
     let _ = received.send(());
     let report = match verdict {
         None => None,
-        Some((contract, Enforced { tools, language })) => {
+        Some(Verdict {
+            contract,
+            enforced: Enforced { tools, language },
+            image,
+        }) => {
             let job = job(Job {
                 start,
                 contract,
                 tools,
                 language,
+                image,
                 control: Arc::clone(control),
                 steps: Arc::clone(&session.steps),
             });
@@ -207,7 +216,14 @@ struct Opened {
     start: StartRequest,
     events: Arc<RunEvents>,
     /// `None`: there is nothing to run, and the last event is written.
-    verdict: Option<(AcceptedContract, Enforced)>,
+    verdict: Option<Verdict>,
+}
+
+/// A contract the engine takes, and what it runs it with.
+struct Verdict {
+    contract: AcceptedContract,
+    enforced: Enforced,
+    image: StepImage,
 }
 
 /// Opens the queue and writes the verdict on the contract there.
@@ -223,7 +239,7 @@ fn open(
     } else {
         match check(&start, now_ms()?, config, profiles)? {
             Ok(verdict) => {
-                events.accepted(&verdict.0)?;
+                events.accepted(&verdict.contract)?;
                 Some(verdict)
             }
             Err(reason) => {
@@ -244,14 +260,28 @@ fn check(
     now_ms: i64,
     config: &ServeConfig,
     profiles: &Profiles,
-) -> Result<Result<(AcceptedContract, Enforced), RejectReason>, ServeError> {
-    let accepted = match accept_start(start, now_ms) {
+) -> Result<Result<Verdict, RejectReason>, ServeError> {
+    let contract = match accept_start(start, now_ms) {
         Ok(accepted) => accepted,
         Err(reason) => return Ok(Err(reason)),
     };
     let enforced =
-        enforce(accepted.contract(), &config.workspace, profiles).map_err(ServeError::Workspace)?;
-    Ok(enforced.map(|enforced| (accepted, enforced)))
+        enforce(contract.contract(), &config.workspace, profiles).map_err(ServeError::Workspace)?;
+    let enforced = match enforced {
+        Ok(enforced) => enforced,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    // Without an image for its language no step of the run could start.
+    Ok(
+        match config.step_images.of(profiles.get(enforced.language)?) {
+            Some(image) => Ok(Verdict {
+                contract,
+                enforced,
+                image: image.clone(),
+            }),
+            None => Err(RejectReason::FolderNotEnforceable),
+        },
+    )
 }
 
 fn now_ms() -> Result<i64, ServeError> {

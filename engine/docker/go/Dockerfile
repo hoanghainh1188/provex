@@ -29,7 +29,7 @@ RUN set -eu; \
     chmod 0755 /usr/local/bin/osv-scanner; \
     osv-scanner --version
 
-RUN mkdir -p /go/pkg/mod /home/aegis/.cache/go-build \
+RUN mkdir -p /go/pkg/mod /go/pkg/sumdb /home/aegis/.cache/go-build \
  && chmod -R a+rwX /go /home/aegis
 # GOTOOLCHAIN=local: a go.mod asking for a newer Go fails instead of
 # downloading one.

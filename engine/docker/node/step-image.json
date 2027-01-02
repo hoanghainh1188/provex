@@ -1,0 +1,5 @@
+{
+  "name": "step-node",
+  "caches": { "npm": "/home/aegis/.npm" },
+  "writable": ["/home/aegis"]
+}

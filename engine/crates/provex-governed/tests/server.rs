@@ -10,7 +10,7 @@ use provex_contract::{
     EngineApiBody, StepId, StepRequest, StepResult, TextBlock, parse_poll_response,
     parse_run_result, timestamp_at,
 };
-use provex_governed::{Job, ServeConfig, ServeError, Served, SessionKey, Steps, serve};
+use provex_governed::{Job, ServeConfig, ServeError, Served, SessionKey, StepImages, Steps, serve};
 use serde_json::{Value, json};
 use support::{Folder, Signer, an_enforceable_contract};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -28,6 +28,14 @@ struct Engine {
     folder: Folder,
     address: SocketAddr,
     served: JoinHandle<Result<Served, ServeError>>,
+}
+
+/// An image for Rust, and for no other language.
+fn step_images() -> StepImages {
+    let caches = json!({"git": "/usr/local/cargo/git", "registry": "/usr/local/cargo/registry"});
+    let image = json!({"name": "step-rust", "caches": caches, "writable": []});
+    let list = json!({"version": 1, "images": {format!("sha256:{}", "a".repeat(64)): image}});
+    StepImages::from_json(list.to_string().as_bytes()).expect("step images")
 }
 
 /// The job of #156: it does nothing, as until #119.
@@ -57,6 +65,7 @@ where
         session_key: SessionKey::parse(KEY).expect("key"),
         workspace: folder.path().join("workspace"),
         state: folder.path().join("state"),
+        step_images: step_images(),
     };
     let served = tokio::spawn(serve(listener, config, job));
     Engine {
@@ -402,6 +411,33 @@ async fn a_contract_the_engine_cannot_enforce_is_refused_before_the_job() {
         engine.poll(1).await;
         assert_eq!(engine.exit().await, Served::Done);
     }
+}
+
+/// The engine's image has no step image for Go here, so no step of the run could start.
+#[tokio::test]
+async fn a_language_without_a_step_image_is_refused_before_the_job() {
+    let engine = engine(|_| async { panic!("the job of a refused contract") }).await;
+    let workspace = engine.folder.path().join("workspace");
+    std::fs::rename(workspace.join("Cargo.toml"), workspace.join("go.mod")).expect("marker");
+    assert_eq!(engine.post("/v1/start", &a_start()).await, 204);
+    let (types, last) = engine.finished().await;
+    assert_eq!(types, ["contract_rejected"]);
+    assert_eq!(last["reason"], "folder_not_enforceable");
+}
+
+#[tokio::test]
+async fn the_job_gets_the_step_image_of_its_language() {
+    let (tell, told) = tokio::sync::oneshot::channel();
+    let engine = engine(async move |job: Job| {
+        let _ = tell.send(job.image);
+        None
+    })
+    .await;
+    assert_eq!(engine.post("/v1/start", &a_start()).await, 204);
+    let image = timeout(SOON, told).await.expect("in time").expect("image");
+    assert_eq!(*image.digest, format!("sha256:{}", "a".repeat(64)));
+    let caches: Vec<_> = image.caches.iter().map(|name| name.as_str()).collect();
+    assert_eq!(caches, ["git", "registry"]);
 }
 
 #[tokio::test]

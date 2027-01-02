@@ -7,6 +7,7 @@
 | Người quyết | Harry (owner của ADR và register). Đã chọn trước khi viết: nối đường cấp v6 vào bước chuẩn bị run, kèm Cost Controller (D4); digest của image ghim trong register (D2); #114 làm image tối thiểu có label (D5) |
 | Liên quan | Issue #114; SPEC REG-01, REG-04, REG-05, EXE-06; ADR-C05 D1, D2; ADR-C06 D1, D4 và mục 4; ADR-M31 mục 2; ADR-M86 mục 2.1; ADR-M88; invariant I3 |
 | Thay thế | Thay một phần ADR-M88, chỉ với adapter `provex-engine`: mục 2.2 (image theo project), mục 3 (dòng "The register pins the image per agent version") và mục 4 (việc cần làm khi thêm adapter). Phần còn lại của ADR-M88 giữ nguyên |
+| Sửa đổi | 2027-01-02 (#158, Harry duyệt): D5 cập nhật nội dung image: thêm ACI, git và danh sách image bước; user là 10001; lệnh build tạo cả bộ image. Lý do: #114 chỉ làm image tối thiểu để đăng ký, còn image này phải chạy được run thật (ADR-C05 D1, D2). Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -85,14 +86,14 @@ tự ghi. Trước khi có release (#9), `first_party` dựa vào người duy�
 
 ### D5 – Image tối thiểu của engine
 
-- Dockerfile ở `engine/docker/engine/`, build nhiều tầng. Image cuối chỉ có binary của engine và chứng
-  chỉ CA, chạy bằng user thường. Image nền ghim theo digest.
+- Dockerfile ở `engine/docker/engine/`, build nhiều tầng. Image cuối chỉ có engine, ACI, git, chứng chỉ CA và
+  danh sách image bước, chạy bằng user 10001. Chi tiết ở ADR-C05 D1. Image nền ghim theo digest.
 - Hai label như mọi image agent: `sdlc.agent.adapter=provex-engine` và `sdlc.agent.version` là version
   của engine. Runner kiểm label adapter như cũ; với engine, thiếu label version cũng bị từ chối
   (`adapter_mismatch`).
-- Một lệnh build local in ra tên và digest để đăng ký. Không push lên registry công khai. Việc phát hành
+- Một lệnh build local tạo các image bước và image engine, rồi in ra tên và digest của image engine để đăng ký. Không push lên registry công khai. Việc phát hành
   đi cùng #9.
-- #119 thêm Engine API, health check, label `dev.provex.step-images` và test "không có toolchain".
+- Label `dev.provex.step-images` liệt kê các image bước theo digest (ADR-C05 D2). Image có health check.
 
 ### D6 – Chưa chạy evaluation cho engine
 

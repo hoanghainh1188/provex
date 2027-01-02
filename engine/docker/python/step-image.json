@@ -1,0 +1,5 @@
+{
+  "name": "step-python",
+  "caches": { "uv": "/home/aegis/.cache/uv" },
+  "writable": ["/home/aegis"]
+}

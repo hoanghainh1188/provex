@@ -1,0 +1,5 @@
+{
+  "name": "step-java",
+  "caches": { "gradle-caches": "/home/aegis/.gradle/caches", "maven": "/home/aegis/.m2/repository" },
+  "writable": ["/home/aegis"]
+}
