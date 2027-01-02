@@ -24,6 +24,7 @@
     { "path": "platform/apps/api" },
     { "path": "platform/apps/worker" },
     { "path": "platform/apps/runner" },
+    { "path": "platform/apps/interceptor" },
     { "path": "platform/apps/tool-project-docs" },
     { "path": "platform/apps/tool-code-index" },
     { "path": "platform/apps/cli" },

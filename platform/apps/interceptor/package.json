@@ -1,0 +1,21 @@
+{
+  "name": "@provex/interceptor",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Interceptor Service: runs the interceptor chain of a Run Contract for the Model Gateway. See design/ADR-C08.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@provex/adapter-model-litellm": "workspace:*",
+    "@provex/core": "workspace:*",
+    "@provex/messages": "workspace:*",
+    "@provex/platform-contracts": "workspace:*",
+    "@provex/secrets": "workspace:*",
+    "@provex/telemetry": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
