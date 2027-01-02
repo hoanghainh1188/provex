@@ -279,3 +279,28 @@ export async function untarWorkspace(
   }
   return entries;
 }
+
+/**
+ * The content of the one regular file in an archive of `/…/<name>`: what Docker sends for the path
+ * of a file. Refuses a link, a folder or a device in its place.
+ */
+export async function untarFile(
+  archive: AsyncIterable<Buffer> | Iterable<Buffer>,
+  name: string,
+  maxBytes: number,
+): Promise<Buffer> {
+  const reader = new ByteReader(archive, maxBytes + MAX_META_BYTES);
+  for (;;) {
+    const header = await reader.read(BLOCK);
+    if (!checksumOk(header)) throw invalid();
+    const type = String.fromCharCode(header[156]!);
+    const size = octal(header, 124, 12);
+    if (type === 'x' || type === 'g') {
+      await reader.skip(Math.ceil(size / BLOCK) * BLOCK);
+      continue;
+    }
+    if (!['0', '\0'].includes(type) || field(header, 0, 100) !== name) throw invalid();
+    if (size > maxBytes) throw new RunnerError('runner.workspace.too_large');
+    return reader.read(size);
+  }
+}

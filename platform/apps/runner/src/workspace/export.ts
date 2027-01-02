@@ -31,6 +31,24 @@ import { untarWorkspace, type EntryFilter, type WorkspaceEntry } from './untar.j
 /** Upper bound of the entries kept from a workspace archive. */
 export const MAX_WORKSPACE_ENTRIES = 100_000;
 
+/** The name of the run's sandbox. Throws for a container that is not this runner's or this run's. */
+export async function ownSandbox(
+  docker: DockerClient,
+  settings: Pick<RunnerSettings, 'instance'>,
+  runId: string,
+): Promise<string> {
+  const { container } = runNames(runId);
+  const info = await docker.containerInspect(container);
+  if (
+    !info ||
+    info.Name !== `/${container}` ||
+    runOfLabels(info.Config?.Labels, settings.instance)?.runId !== runId
+  ) {
+    throw new RunnerError('runner.workspace.not_own_sandbox');
+  }
+  return container;
+}
+
 /**
  * Reads the run's workspace out of its own sandbox, as a stream, keeping only what `filter`
  * keeps (for a proposal: `IgnoreChecker.filter`, the ignore rules of `base_sha`).
@@ -41,16 +59,8 @@ export async function exportWorkspace(
   runId: string,
   filter?: EntryFilter,
 ): Promise<WorkspaceEntry[]> {
-  const names = runNames(runId);
-  const info = await docker.containerInspect(names.container);
-  if (
-    !info ||
-    info.Name !== `/${names.container}` ||
-    runOfLabels(info.Config?.Labels, settings.instance)?.runId !== runId
-  ) {
-    throw new RunnerError('runner.workspace.not_own_sandbox');
-  }
-  const archive = await docker.getArchive(names.container, '/workspace');
+  const container = await ownSandbox(docker, settings, runId);
+  const archive = await docker.getArchive(container, '/workspace');
   try {
     return await untarWorkspace(
       archive,
