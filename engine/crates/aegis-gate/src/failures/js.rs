@@ -6,6 +6,9 @@ use std::collections::BTreeSet;
 
 use super::{DID_NOT_FINISH, plain};
 
+/// Stands for errors outside any test.
+pub(super) const UNHANDLED_ERRORS: &str = "<unhandled errors>";
+
 /// `<file> > <describe> > <name>` for both runners; `<file>` alone when
 /// the file failed to load. Errors outside any test (Vitest's "Unhandled
 /// Errors") count as `<unhandled errors>`. A run that printed no summary
@@ -58,7 +61,7 @@ fn read(output: &str) -> BTreeSet<String> {
                 }
             }
         } else if line.contains(" Unhandled Errors ") {
-            failed.insert("<unhandled errors>".to_owned());
+            failed.insert(UNHANDLED_ERRORS.to_owned());
         }
     }
     failed

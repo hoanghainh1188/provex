@@ -26,7 +26,7 @@ use crate::dependency_policy::DependencyPolicy;
 use crate::egress::{Egress, EgressSession};
 use crate::failures::{
     failing_on_base, failing_tests_with, is_policy_check, missed, names_test, ran_nothing,
-    ran_tests, reported, selection_failed, selector, stopped_before_tests,
+    ran_tests, reported, selection_failed, selector, stopped_before_tests, unproven,
 };
 use crate::findings::new_findings;
 use crate::git::{self, BaseTree, Change};
