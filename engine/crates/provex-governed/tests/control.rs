@@ -1,9 +1,7 @@
 //! ADR-C05 D7 and D8: how the engine stops, and how long it waits for the runner.
 
 use std::future::pending;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use aegis_ledger::{JobEnd, JobEvent, JobObserver, JobTotals, StopCause};
@@ -12,7 +10,7 @@ use provex_contract::{
 };
 use provex_governed::{EventsError, Release, RunControl, RunEvents, RunIds, accept_start};
 use serde_json::{Value, json};
-use support::{Signer, a_contract};
+use support::{Folder, Signer, a_contract};
 use tokio::time::{Instant, sleep, timeout};
 
 mod support;
@@ -21,20 +19,9 @@ const NOW_MS: i64 = 1_798_358_400_001;
 const SECOND: Duration = Duration::from_secs(1);
 const HOUR: Duration = Duration::from_secs(3600);
 
-struct Folder(PathBuf);
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 /// A run whose contract is accepted, as at the receipt of `start`.
 fn a_run() -> (Folder, Arc<RunControl>) {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("provex-control-{}-{n}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("folder");
+    let folder = Folder::new("control");
     let (contract, signer) = (a_contract(), Signer::new());
     let start = json!({
         "api_version": 1,
@@ -48,10 +35,11 @@ fn a_run() -> (Folder, Arc<RunControl>) {
         "task": {"spec": {"text": "s", "truncated": false}, "plan": {"text": "p", "truncated": false}, "feedback": null},
     });
     let start = parse_start_request(start.to_string().as_bytes()).expect("start");
-    let events = RunEvents::open(&dir.join("events.jsonl"), RunIds::from(&start)).expect("queue");
+    let events =
+        RunEvents::open(&folder.path().join("events.jsonl"), RunIds::from(&start)).expect("queue");
     let accepted = accept_start(&start, NOW_MS).expect("accepted");
     events.accepted(&accepted).expect("event");
-    (Folder(dir), Arc::new(RunControl::new(Arc::new(events))))
+    (folder, Arc::new(RunControl::new(Arc::new(events))))
 }
 
 fn ended(control: &RunControl, end: JobEnd) {

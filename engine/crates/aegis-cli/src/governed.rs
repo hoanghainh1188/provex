@@ -1,5 +1,5 @@
-//! `aegis-local run --mode governed` (ADR-C04): the job comes from a signed
-//! Run Contract and from nothing else.
+//! `--mode governed` (ADR-C04): the job comes from a signed Run Contract and
+//! from nothing else. `serve` takes it from the runner, `run` checks a file.
 
 use std::fs::File;
 use std::io::Read;
@@ -7,9 +7,19 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use provex_governed::{MAX_ENVELOPE_BYTES, VerifyingKeys, accept};
+use provex_governed::{
+    MAX_ENVELOPE_BYTES, ServeConfig, Served, SessionKey, VerifyingKeys, accept, serve,
+};
+use tokio::net::TcpListener;
 
 use crate::Args;
+
+/// The address and folders the runner expects in the engine's container
+/// (ADR-C05 D3).
+const ADDRESS: &str = "0.0.0.0:8000";
+const WORKSPACE: &str = "/workspace";
+const STATE: &str = "/state";
+const SESSION_KEY_ENV: &str = "SESSION_API_KEY";
 
 /// Where jobs come from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -71,9 +81,49 @@ pub fn files(args: &Args) -> Result<Option<Files>, String> {
     }))
 }
 
+/// Whether the command is `serve`, which takes `--mode governed` and nothing
+/// else: the rest comes with the run.
+pub fn is_serve(args: &Args) -> Result<bool, String> {
+    if args.command != "serve" {
+        return Ok(false);
+    }
+    let only_serve = Args {
+        command: args.command.clone(),
+        mode: Mode::Governed,
+        ..Args::default()
+    };
+    if *args == only_serve {
+        Ok(true)
+    } else {
+        Err("`aegis-local serve` takes --mode governed and nothing else".into())
+    }
+}
+
+/// Serves the Engine API for one run. `true` when the runner has all of it.
+pub async fn serve_run() -> Result<bool, String> {
+    let session_key = std::env::var(SESSION_KEY_ENV)
+        .ok()
+        .and_then(|key| SessionKey::parse(&key))
+        .ok_or_else(|| format!("{SESSION_KEY_ENV} is missing or is no session key"))?;
+    let listener = TcpListener::bind(ADDRESS)
+        .await
+        .map_err(|e| format!("cannot listen on {ADDRESS}: {e}"))?;
+    let config = ServeConfig {
+        session_key,
+        workspace: WORKSPACE.into(),
+        state: STATE.into(),
+    };
+    // No job yet (#119): an accepted contract ends as failed.
+    match serve(listener, config, |_| async { None }).await {
+        Ok(Served::Done) => Ok(true),
+        Ok(Served::RunnerLost) => Err("the runner is lost".into()),
+        Ok(Served::NoStart) => Err("no start came".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// Checks the contract and prints the verdict; `true` when it is accepted.
-/// It starts no job: the engine cannot hold a run to the contract's tool
-/// grants, interceptors and egress list yet (ADR-C04 D6).
+/// It starts no job: that is for the runner, over the Engine API.
 pub fn run(files: &Files) -> Result<bool, String> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -197,6 +247,21 @@ mod tests {
         for command in ["batch", "eval", "inject", "cve", "review", "report"] {
             let argv: Vec<_> = [command].iter().chain(&GOVERNED[1..]).copied().collect();
             assert!(files_of(&argv).is_err(), "{command}");
+        }
+    }
+
+    #[test]
+    fn serve_takes_the_governed_mode_and_nothing_else() {
+        let is_serve = |argv: &[&str]| is_serve(&parse(argv).unwrap());
+        assert_eq!(is_serve(&["serve", "--mode", "governed"]), Ok(true));
+        assert_eq!(is_serve(&GOVERNED), Ok(false));
+        for argv in [
+            &["serve"][..],
+            &["serve", "--mode", "standalone"],
+            &["serve", "--mode", "governed", "--contract", "c.json"],
+            &["serve", "--mode", "governed", "--config", "c.toml"],
+        ] {
+            assert!(is_serve(argv).is_err(), "{argv:?}");
         }
     }
 

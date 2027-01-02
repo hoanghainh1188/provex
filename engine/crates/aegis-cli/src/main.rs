@@ -22,8 +22,9 @@
 //! Ctrl-C cancels the running issue; its ledger keeps what was spent.
 //!
 //! `--mode governed` takes the job from a signed Run Contract instead of an
-//! issue (ADR-C04). For now it checks the contract, prints the limits and
-//! ends: it runs nothing. `--mode standalone` is the default.
+//! issue (ADR-C04). `run` checks the contract, prints the limits and ends: it
+//! runs nothing. `serve` is the engine of a run of the platform: it serves the
+//! Engine API to the runner (ADR-C05 D3). `--mode standalone` is the default.
 //!
 //! `--replay` is the dry run of #104: no model, each issue's upstream fix
 //! written through the tools, runs `<id>-dry<n>` in their own ledger.
@@ -61,6 +62,7 @@ use tokio_util::sync::CancellationToken;
 const USAGE: &str = "usage:
   aegis-local run   --config <file> (--issue <owner/repo#number> | --issue-file <file> --id <id>)
   aegis-local run   --mode governed --contract <file> --contract-keys <file>
+  aegis-local serve --mode governed
   aegis-local batch --config <file> --issues <file>
   aegis-local eval  --config <file> --set <dir> [--only <id>]... [--replay] [--no-pr]
   aegis-local inject --config <file> --set <dir> [--only <case>]... [--replay] [--rescore]
@@ -385,6 +387,9 @@ async fn main_inner(mut args: Args) -> Result<bool, String> {
     if args.command == "help" {
         banner::print_help();
         return Ok(true);
+    }
+    if governed::is_serve(&args)? {
+        return governed::serve_run().await;
     }
     if let Some(files) = governed::files(&args)? {
         return governed::run(&files);

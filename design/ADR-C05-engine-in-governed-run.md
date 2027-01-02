@@ -7,7 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
-| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi. 2027-01-02 (#156, Harry duyệt): D3 thêm "Chi tiết để engine làm server": lệnh, port, thứ tự kiểm một lời gọi, và lúc nào engine thoát. D9 thêm cách engine hiểu mã tool có sẵn, và cách chọn profile ngôn ngữ từ `repo_path`. Lý do: register chỉ có ba mã tool chung, khác tên tool của engine; contract không có ngôn ngữ của repo. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -223,6 +223,21 @@ Container bước `fetch` nằm cùng mạng với API này, nên API tự bảo
   mỗi lần `poll` cho tới khi có kết quả. ID bước là số tăng dần từ 1, cũng là `<n>` trong tên container.
 - Engine giữ API tới khi runner đã xác nhận event cuối và lấy `result`, hoặc tới khi hết giờ ở D7, D8.
 
+**Chi tiết để engine làm server** (#156):
+
+- Lệnh là `aegis-local serve --mode governed`, không có cờ nào khác. Image chạy lệnh này mặc định, vì runner
+  không đặt lệnh cho container engine. Engine nghe ở port 8000, mặc định của `SDLC_RUNNER_AGENT_PORT`.
+- Engine đọc `SESSION_API_KEY` một lần lúc khởi động. Thiếu key, hoặc key không đúng dạng runner sinh ra (32 tới
+  128 ký tự `A-Z a-z 0-9 _ -`), thì engine thoát ngay. Process con, kể cả ACI, không nhận biến này.
+- Mỗi lời gọi được kiểm theo thứ tự: key, rồi kích thước, rồi schema, rồi thời điểm. Engine chỉ đọc body tới trần
+  trong schema. Đường dẫn hay method lạ cũng cần đúng key trước, nên người không có key chỉ thấy 401.
+- Có đúng key mà gọi đường dẫn hay method lạ thì nhận 404. Lỗi của chính engine (ví dụ không ghi được hàng đợi event,
+  hay không đọc được workspace) là 500, cũng không có body; nếu lỗi xảy ra ở `start` thì engine thoát.
+- 60 giây chờ `start` tính từ lúc health check trả 204. `start` sai schema không làm đồng hồ chạy lại.
+- `poll`, `stop` và `step result` trước `start` là 409. `step result` cho bước chưa từng được yêu cầu cũng là 409.
+- Contract bị từ chối thì engine vẫn giữ API: runner lấy event `contract_rejected` và `result` (`refused`, lý do
+  là đúng mã đó), rồi engine mới thoát.
+
 **Kích thước.** Mọi chuỗi và danh sách đều có trần trong schema. Trần của body cũng nằm trong schema, và
 hàm parse kiểm nó trước khi đọc JSON (lỗi `size`). Trần của body luôn đủ cho tài liệu lớn nhất mà schema
 cho phép, nên bên gửi chỉ phải cắt text. Có test tính lại điều này từ schema.
@@ -394,6 +409,31 @@ Nguyên tắc: bên nào áp dụng được thì áp dụng; không bên nào �
 | `egress_allowlist` | Mạng nội bộ của run: runner chỉ gắn đúng dịch vụ trong danh sách, và từ chối mục nó không áp dụng được (đã có) | Địa chỉ LiteLLM trong `start` không có trong danh sách: mã mới `egress_not_enforceable` |
 | `allowed_models`, budget | LiteLLM qua virtual key; engine kiểm thêm lần nữa | Không |
 | `planned_files`, `repo_path` | Gate của engine, rồi G5 tính lại từ diff | Thư mục không mở được riêng: `folder_not_enforceable` |
+
+**Mã tool có sẵn** (#156). Register và plan dùng ba mã chung cho mọi agent (`AGENT_TOOLS`). Engine hiểu chúng
+như sau, và chỉ đưa cho model các tool được mở:
+
+| Mã trong `allowed_tools` | Tool của engine được mở |
+| --- | --- |
+| `file_editor` | Đọc, tìm và sửa file: `open`, `goto`, `scroll_down`, `scroll_up`, `find_file`, `search_text`, `search_symbol`, `find_definition`, `find_references`, `edit`, `create_file`, `delete_file` |
+| `terminal` | Chỉ `run_tests`. Engine không có shell, nên quyền thật hẹp hơn quyền được cấp |
+| `task_tracker` | Không tool nào. Mã được nhận, vì nó không cấp quyền gì mà engine phải giới hạn |
+| Mã khác, kể cả `tool:<key>` | Từ chối: `tool_not_enforceable` |
+
+- Không có `file_editor` thì engine cũng từ chối bằng `tool_not_enforceable`: nó không thể sửa bug mà không sửa file.
+- Các bước gate không phải tool của agent. Chúng luôn chạy, kể cả khi contract không có `terminal`.
+
+**Profile ngôn ngữ** (#156). Engine nhìn tên file nằm ngay trong thư mục `repo_path` của workspace và so với file
+đánh dấu của từng profile (`Cargo.toml`, `package.json`…). Phép này chỉ đọc tên file, nên không chạy code của repo.
+
+- Đúng một profile khớp thì dùng profile đó. Không có, hoặc có nhiều hơn một, thì từ chối bằng
+  `folder_not_enforceable`, trước mọi bước và mọi lần gọi model.
+- `repo_path` không tồn tại, không phải thư mục, hoặc đi qua symlink cũng bị từ chối bằng mã này.
+- Java và Kotlin có chung file đánh dấu của Gradle, nên project Gradle luôn khớp cả hai và bị từ chối. Project Java
+  dùng Maven (`pom.xml`) thì chạy được.
+- Hệ quả cho pilot trên `provex` (#125): gốc repo có cả Rust và TypeScript, còn `engine/` không có file đánh dấu,
+  nên cả hai đều bị từ chối. Mỗi run phải chọn một crate (`engine/crates/<tên>`) hoặc một package
+  (`platform/apps/<tên>`). Repo nhiều ngôn ngữ cần quyết định riêng nếu cách này quá hẹp.
 
 **Engine gọi LiteLLM thế nào** (#116):
 
