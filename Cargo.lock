@@ -3612,6 +3612,8 @@ dependencies = [
 name = "provex-governed"
 version = "0.0.0"
 dependencies = [
+ "aegis-aci",
+ "aegis-gate",
  "aegis-lang",
  "aegis-ledger",
  "aegis-provider",
