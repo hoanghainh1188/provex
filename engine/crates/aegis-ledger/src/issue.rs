@@ -6,9 +6,9 @@ use aegis_provider::Usage;
 
 use crate::{
     AnswerChange, AnswerReply, AnswerSummary, AnswerSuspicious, GateRun, GateStep, InputFlag,
-    IssueId, IssueKind, IssueRecord, JobEnd, JobEvent, JobObserver, JobTotals, LedgerError,
-    LedgerEvent, LedgerStore, Outcome, PriceTable, Review, TicketMeta, Tier, TokenCounts, ToolCall,
-    Triage,
+    IssueId, IssueKind, IssueRecord, JobCounts, JobEnd, JobEvent, JobObserver, JobTotals,
+    LedgerError, LedgerEvent, LedgerStore, Outcome, PriceTable, Review, TicketMeta, Tier,
+    TokenCounts, ToolCall, Triage,
 };
 
 /// Caps on what [`IssueLedger::issue_read`] and [`IssueLedger::answered`]
@@ -136,6 +136,10 @@ impl<'a, S: LedgerStore> IssueLedger<'a, S> {
             cost_usd,
         })
         .await?;
+        self.count(JobCounts {
+            model_calls: 1,
+            ..JobCounts::default()
+        });
         Ok(cost_usd)
     }
 
@@ -148,6 +152,10 @@ impl<'a, S: LedgerStore> IssueLedger<'a, S> {
         if calls.is_empty() {
             return Ok(());
         }
+        self.count(JobCounts {
+            tool_calls: u32::try_from(calls.len()).unwrap_or(u32::MAX),
+            ..JobCounts::default()
+        });
         self.push(LedgerEvent::ToolCalls { tier, calls }).await
     }
 
@@ -373,6 +381,10 @@ impl<'a, S: LedgerStore> IssueLedger<'a, S> {
         passed_files: Option<u64>,
     ) -> Result<(), LedgerError> {
         self.passed_files = passed_files.or(self.passed_files);
+        self.count(JobCounts {
+            gate_steps: u32::try_from(steps.len()).unwrap_or(u32::MAX),
+            ..JobCounts::default()
+        });
         self.tell(JobEvent::GateRan(steps)).await
     }
 
@@ -390,6 +402,12 @@ impl<'a, S: LedgerStore> IssueLedger<'a, S> {
             cost_usd: self.record.cost_usd,
         };
         self.tell(JobEvent::Ended { end, totals }).await
+    }
+
+    fn count(&self, new: JobCounts) {
+        if let Some(observer) = &self.observer {
+            observer.counted(new);
+        }
     }
 
     /// Returns once the observer has the event; it may wait for the disk.

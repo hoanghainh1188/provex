@@ -38,7 +38,7 @@ fn step_images() -> StepImages {
     StepImages::from_json(list.to_string().as_bytes()).expect("step images")
 }
 
-/// The job of #156: it does nothing, as until #119.
+/// A job that does nothing: these tests are about the API around it.
 async fn nothing(_: Job) -> Option<TextBlock> {
     None
 }

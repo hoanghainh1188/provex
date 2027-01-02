@@ -28,8 +28,8 @@ pub use kpi::{
     REVIEW_MINUTES_MAX, accepted,
 };
 pub use observer::{
-    FailCause, GateStep, GateStepResult, JobEnd, JobEvent, JobObserver, JobTotals, ObserverError,
-    StopCause,
+    FailCause, GateStep, GateStepResult, JobCounts, JobEnd, JobEvent, JobObserver, JobTotals,
+    ObserverError, StopCause,
 };
 pub use pricing::{LongPrompt, ModelPrice, PriceTable};
 pub use record::{

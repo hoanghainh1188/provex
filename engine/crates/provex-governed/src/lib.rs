@@ -21,7 +21,7 @@ use aws_lc_rs::digest::{SHA256, digest};
 pub use control::{Polled, Release, RunControl};
 pub use enforce::{Enforced, enforce};
 pub use events::{EventsError, RunEvents, RunIds};
-pub use gateway::{GatewayError, model_gateway, tier_models};
+pub use gateway::{GatewayError, TierModels, model_gateway, tier_models};
 pub use keys::{KeysError, VerifyingKeys};
 /// Why a contract is refused: the codes of the `contract_rejected` Run Event.
 pub use provex_contract::ContractRejectedPayloadReason as RejectReason;
@@ -35,6 +35,9 @@ pub use server::{Job, ServeConfig, ServeError, Served, SessionKey, serve};
 pub use step_images::{StepImages, StepImagesError};
 pub use step_socket::StepSocket;
 pub use steps::{Steps, UnknownStep};
+
+/// The variable with the key of the Engine API. No process the engine starts may have it.
+pub const SESSION_KEY_ENV: &str = "SESSION_API_KEY";
 
 /// A larger envelope is refused without reading it.
 pub const MAX_ENVELOPE_BYTES: usize = 1024 * 1024;

@@ -84,6 +84,15 @@ pub struct JobTotals {
 #[error("{0}")]
 pub struct ObserverError(pub String);
 
+/// What a job has just done, for whoever asks whether it still moves (ADR-C05 D7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct JobCounts {
+    /// Those of Light too.
+    pub model_calls: u32,
+    pub tool_calls: u32,
+    pub gate_steps: u32,
+}
+
 /// Told of each [`JobEvent`], in order. A call may block on the disk: the job makes it off the
 /// async runtime, and goes on only once it returned.
 pub trait JobObserver: fmt::Debug + Send + Sync {
@@ -92,4 +101,7 @@ pub trait JobObserver: fmt::Debug + Send + Sync {
     /// The job's time is up: it stops, and its end follows. Called on the async runtime, so it
     /// must not block.
     fn time_is_up(&self) {}
+
+    /// The job did this since the last call. On the async runtime too.
+    fn counted(&self, _new: JobCounts) {}
 }
