@@ -410,6 +410,11 @@ export const RUN_EVENT_TYPES = {
    * and `publish_failed`). Never a pause or an escalation: memory never blocks a gate (§2.5 step 6).
    */
   memory_publish_failed: { reason: 'code' },
+  /**
+   * #118 (ADR-C05 D6): events of the ProvEx Engine that were not stored (`RunEventRefusal`), and how
+   * many; `events` is missing when its answer could not be read. The run then fails.
+   */
+  engine_events_refused: { reason: 'code', events: 'count?' },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, RunEventFieldSpec>>>>;
 
 export type RunEventType = keyof typeof RUN_EVENT_TYPES;

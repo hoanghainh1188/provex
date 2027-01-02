@@ -24,8 +24,10 @@ import type {
   ProjectAiRecord,
   Run,
   RunEventRow,
+  RunEventV1Row,
   SpecRef,
 } from '../db/schema.js';
+import { evidenceGaps, type EvidenceGap } from '../run-events/engine-events.js';
 import { disclosureFacts, type DisclosureFacts } from './disclosure.js';
 
 export const EVIDENCE_PACK_SCHEMA_VERSION = 1;
@@ -59,6 +61,12 @@ export interface VerifiedItem {
   readonly check: 'verified' | 'purged';
 }
 
+/** What a ProvEx Engine run left: its Run Events v1, by source and `seq` (#118, ADR-C05 D10). */
+export interface EngineEvidence {
+  readonly correlationId: string;
+  readonly events: readonly RunEventV1Row[];
+}
+
 export interface PackSource {
   readonly intent: Intent;
   readonly project: Project;
@@ -68,6 +76,8 @@ export interface PackSource {
   readonly runs: readonly Run[];
   /** Events per run ID, oldest first. */
   readonly runEvents: ReadonlyMap<string, readonly RunEventRow[]>;
+  /** Per run ID; only runs with a Run Contract v6 are in it. */
+  readonly engineEvidence: ReadonlyMap<string, EngineEvidence>;
   readonly agents: ReadonlyMap<string, Agent>;
   readonly decisions: readonly GateDecisionRow[];
   readonly escalations: readonly Escalation[];
@@ -98,6 +108,32 @@ function modelOf(run: Run, agents: ReadonlyMap<string, Agent>): string | null {
   return agent && agent.version === run.agent_version ? agent.model_ref : null;
 }
 
+export function engineGaps(source: PackSource, runId: string): EvidenceGap[] {
+  const refused = (source.runEvents.get(runId) ?? []).some(
+    (e) => e.event_type === 'engine_events_refused',
+  );
+  return evidenceGaps(source.engineEvidence.get(runId)?.events ?? [], refused);
+}
+
+/** Nothing for other runs: the hash of their packs must not change. */
+function engineSection(source: PackSource, runId: string): Record<string, unknown> {
+  const evidence = source.engineEvidence.get(runId);
+  if (evidence === undefined) return {};
+  const gaps = engineGaps(source, runId);
+  return {
+    correlation_id: evidence.correlationId,
+    engine_evidence: { complete: gaps.length === 0, gaps },
+    engine_events: evidence.events.map((e) => ({
+      source: e.source,
+      seq: e.seq,
+      event_id: e.event_id,
+      type: e.event_type,
+      occurred_at: e.occurred_at.toISOString(),
+      payload: e.payload,
+    })),
+  };
+}
+
 function runSection(source: PackSource): Record<string, unknown>[] {
   return source.runs.map((run) => ({
     id: run.id,
@@ -118,6 +154,7 @@ function runSection(source: PackSource): Record<string, unknown>[] {
     started_at: iso(run.started_at),
     finished_at: iso(run.finished_at),
     events: latestEvents(source.runEvents.get(run.id) ?? []),
+    ...engineSection(source, run.id),
   }));
 }
 

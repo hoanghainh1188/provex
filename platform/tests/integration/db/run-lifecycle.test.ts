@@ -78,9 +78,10 @@ describeDb('C06 session 2: the run after G4 on PostgreSQL', () => {
     const now = new Date();
     await t.f.scope.runs.claimForProvisioning(runId, now);
     await t.f.scope.runs.transition(runId, { from: ['provisioning'], to: 'running', now });
-    await t.f.scope.runs.transition(runId, {
+    await t.f.scope.runs.end(runId, {
       from: ['running'],
       to,
+      source: 'runner',
       now,
       ...(to === 'succeeded' || to === 'succeeded_proposal_only'
         ? {}

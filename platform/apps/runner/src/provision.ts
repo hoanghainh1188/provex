@@ -344,6 +344,7 @@ async function failRun(
   await scope.runs.end(runId, {
     from: ['provisioning'],
     to: 'failed',
+    source: 'runner',
     now,
     stopReason: reason,
     finishedAt: now,

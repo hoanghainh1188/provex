@@ -109,19 +109,20 @@ describeWorkflow(
             (revoked) => revoked,
           ).catch(() => undefined);
           keyRevokedAtEnd.set(input.runId, t.calls.revoked.includes(input.runId));
-          await scope.runs.transition(input.runId, {
-            from: ['stopping'],
+          await scope.runs.end(input.runId, {
+            from: [],
             to: 'stopped_killed',
+            source: 'runner',
             now: new Date(),
-            stopReason: 'killed',
             finishedAt: new Date(),
           });
           return { outcome: 'ended', status: 'stopped_killed', stopReason: 'killed' };
         }
         if (released.has(run.intent_id)) {
-          await scope.runs.transition(input.runId, {
+          await scope.runs.end(input.runId, {
             from: ['running'],
             to: 'failed',
+            source: 'runner',
             now: new Date(),
             stopReason: 'agent_error',
             finishedAt: new Date(),

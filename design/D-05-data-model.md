@@ -30,7 +30,7 @@
 |---|---|---|
 | D1 | Every business table has `tenant_id`. Every query filters by tenant | D-02 NFR-02 |
 | D2 | Foreign keys **include the tenant** (composite), so data from two tenants can never be joined by mistake | [Proposal] |
-| D3 | **Append-only tables**: `audit_log`, `gate_decisions`, `cost_records`, `run_events`. No UPDATE / DELETE | [Doc] Draft 5.7 |
+| D3 | **Append-only tables**: `audit_log`, `gate_decisions`, `cost_records`, `run_events`, `run_events_v1`. No UPDATE / DELETE | [Doc] Draft 5.7 |
 | D4 | All evidence data has a **SHA-256 hash** | [Doc] Draft 4.11 |
 | D5 | Times stored as `timestamptz` (UTC). Displayed in the user's time zone | [Proposal] |
 | D6 | Money stored as `numeric(18,6)` in USD. No floating point | [Proposal] |
@@ -73,6 +73,7 @@ erDiagram
     intents ||--o{ runs : "runs"
     runs ||--|| run_contracts : "is granted"
     runs ||--o{ run_events : "logs events"
+    runs ||--o{ run_events_v1 : "engine evidence"
     runs ||--o{ cost_records : "costs"
     projects ||--o{ evaluations : "evaluated in"
     users ||--o{ evaluations : "starts"
@@ -611,6 +612,26 @@ Every table (except `tenants`) has `tenant_id uuid not null` and `created_at tim
 - Version 1.64 (H05, ADR-M95 §2.2, QUESTIONS #601–#603): `diff_measured` (once per run whose changes were checked, with `changes_checked`: `result` `measured` or `failed`; the counts `review_files`, `review_lines` (generated files left out), `generated_files`, `generated_lines` (lock files and the base commit's `linguist-generated` files), `binary_files`; `cause` of a failure). Never a path. Audit action `gate.g5_split_requested` (`decision_id`, `check`, `run_id`): a request for changes at G5 of a run over the review limits sent the intent back to G3
 - Version 1.62 (X12, ADR-M74 §2.8, approved with X13 PR 1; `memory_read` built by X13 PR 2 with the reason `off`, the version and hash only with `read`; the proposal by PR 3a, QUESTIONS #716): `memory_read` (once per run whose agent started: `version` or null, `set_sha256`, `reason` (`read`, `off`, `none`, `unapproved`, `revoked`, `tree_truncated`, `hash_mismatch`, `unreadable`), `files`, `chars`, `truncated`); `memory_proposed` (once per run whose changes were checked with `read_propose` and a memory part: `files_added`, `files_changed`, `files_removed`, `kept_in_change`, `set_sha256` of the proposed set, `memory_sha256` of the evidence item `memory_diff`, `paths_sha256` of its sorted paths); `memory_branch_pushed` (`head_sha`, `parent_sha`, `memory_sha256`); `memory_publish_failed` (a code, the codes of `publish_refused` and `publish_failed`). `changes_checked` gains `memory_files` (a count, only with a memory part). Never a path in clear or memory text
 
+**`run_events_v1`** (AO; migration `0069-run-events-v1`, ADR-C05 D6)
+
+The Run Events v1 of ProvEx Engine runs (Run Contract v6): what the engine sent, and what the platform adds about the same run (`agent_failed` when the engine is lost, `run_ended`). `run_events` stays the platform's own log; ADR-C05 D6 has the mapping between the two.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigserial PK | |
+| run_id | uuid FK | |
+| event_id | uuid | Unique per run |
+| correlation_id | uuid | That of the run's contract |
+| source, seq | text, integer | Unique per run; `seq` counts from 1 per source without a gap |
+| event_type | text | The type in `contracts/schema/run-event.v1.schema.json`. At most one `run_ended` per run, only from `runner` or `control` |
+| occurred_at | timestamptz | The sender's clock |
+| payload | jsonb | Checked by the contract schema; the database also refuses nested values and strings that are not codes |
+| event_sha256 | char(64) | SHA-256 of the canonical event: tells a resend from another event with the same `seq` |
+| created_at | timestamptz | |
+
+- Written under the row lock of the run, and never after `run_ended`. `run_ended` is in the transaction that changes `runs.status` (`RunRepository.end`).
+- Run event `engine_events_refused` (in `run_events`): `reason` (the code of the check that refused), `events` (how many were not stored; absent when the answer could not be read). Stop reasons `engine_lost`, `engine_events_refused`.
+
 ### 6.4b. Escalations
 
 **`escalations`** (task B11, ADR-M28). Kept at least 2 years (section 10), so it holds codes, IDs, hashes and references only, never free text or personal or client data.
@@ -1083,7 +1104,7 @@ CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log
 |---|---|---|
 | Audit log, gate_decisions, escalations | **At least 2 years** (handbook Ch.3); never deleted in v0.1 | This is evidence |
 | Evidence Pack (files in SeaweedFS) | **6 months by default** from `sealed_at` (decided by Harry, 2026-09-24). Configurable per tenant / project | When selling: the client chooses per contract |
-| run_events | **At least 2 years**, like every append-only table; never deleted in v0.x | Version 1.66 (O04, ADR-M103): not summarised and removed after 1 year. The rows are codes, IDs and counts only (about 290 bytes a row), the append-only rule (`CLAUDE.md` R030) keeps them at least 2 years, and the client data-deletion invariant (ADR-M97) keeps every append-only table intact |
+| run_events, run_events_v1 | **At least 2 years**, like every append-only table; never deleted in v0.x | Version 1.66 (O04, ADR-M103): not summarised and removed after 1 year. The rows are codes, IDs and counts only (about 290 bytes a row), the append-only rule (`CLAUDE.md` R030) keeps them at least 2 years, and the client data-deletion invariant (ADR-M97) keeps every append-only table intact |
 | cost_records | Never deleted in v0.1 | Used for cost calculation |
 | project_ai_record_versions | Never deleted in v0.1 | Evidence of the client's consent over time (codes only); purged only by the separate client data-deletion design (Later) |
 
@@ -1212,6 +1233,7 @@ CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log
 | 1.63 | 2026-10-24 | Claude (task H04), approved by Harry on 2026-10-24 in the H04 plan (QUESTIONS #586–#590) | §5: G5 reason codes `secret_in_diff`, `secret_scan_failed`; §6.4: run event `secrets_scanned` and the value kind `codes`; migration `0042-diff-scan`; ADR-M93 |
 | 1.64 | 2026-10-26 | Claude (task H05), approved by Harry on 2026-10-26 in the H05 plan (QUESTIONS #456, #601–#605) | §5: five gate reason codes (`review_too_large`, `review_size_unknown`, `generated_change`, `mechanical_change`, `cannot_split`); §6.4: run event `diff_measured`, audit action `gate.g5_split_requested`; migration `0043-review-limits`; ADR-M95 |
 | 1.69 | 2026-11-12 | Claude Code (task U09, PR 1), approved by Harry in the U09 plan | §6.1 `passkey_challenges.action`: the admin step-up codes of U09 (one per area; no intent, escalation, gate or input hash); no migration (ADR-M73 1.7 §2.4b, QUESTIONS #685) |
+| 1.85 | 2027-01-02 | Claude Code (#118), approved by Harry with the amendment of ADR-C05 | §6.4: `run_events_v1` (AO; migration `0069-run-events-v1`), run event `engine_events_refused`, stop reasons `engine_lost`, `engine_events_refused` |
 | 1.84 | 2027-01-01 | Claude Code (#114), approved by Harry with ADR-C07 | §6.1 `agents`: the adapter `provex-engine`, `runtime_image_ref`, `runtime_image_digest` (migration `0068-agent-runtime-image`; ADR-M31 0.7) |
 | 1.83 | 2026-12-15 | Claude Code (issue #598), approved by Harry in the plan (QUESTIONS #791) | §6.1 `web_sessions`, `passkey_challenges`: the housekeeping functions run only for the transaction's tenant, code `SDA35` (migration `0067-housekeeping-tenant-check`; ADR-M103 1.1) |
 | 1.82 | 2026-12-13 | Claude Code (task X05 PR 3c), approved by Harry in the X05 PR 3 plan (QUESTIONS #781–#785) | §6.1 `project_documents.purged_at`, `purge_cause` written by the retention pass; audit actions `knowledge.document_purged`, `knowledge.document_orphan_swept` (no migration; ADR-M89 1.6 §2.8, ADR-M51 0.9) |

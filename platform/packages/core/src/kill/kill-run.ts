@@ -187,15 +187,15 @@ async function stop(
 ): Promise<RunStatus | undefined> {
   const killedBy = actor.type === 'human' ? { killedBy: actor.id } : {};
   if (run.status === 'queued') {
-    const moved = await tx.runs.transition(run.id, {
+    return tx.runs.end(run.id, {
       from: ['queued'],
       to: 'stopped_killed',
+      source: 'control',
       now,
       stopReason: KILLED,
       finishedAt: now,
       ...killedBy,
     });
-    return moved ? 'stopped_killed' : undefined;
   }
   if (!HELD.includes(run.status)) return undefined;
   const moved = await tx.runs.transition(run.id, { from: HELD, to: 'stopping', now, ...killedBy });

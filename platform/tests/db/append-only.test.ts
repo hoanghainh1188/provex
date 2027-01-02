@@ -31,6 +31,8 @@ const APPEND_ONLY = [
   // X08b (migration 0057).
   'intent_lessons',
   'intent_lesson_outcomes',
+  // #118 (migration 0069).
+  'run_events_v1',
 ];
 
 const trigger = (event: string, table: string) =>

@@ -295,9 +295,10 @@ export function g7World() {
       generated_lines: 0,
       binary_files: 0,
     });
-    await t.f.scope.runs.transition(runId, {
+    await t.f.scope.runs.end(runId, {
       from: ['running'],
       to: 'succeeded',
+      source: 'runner',
       now,
       finishedAt: now,
     });

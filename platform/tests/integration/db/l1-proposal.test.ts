@@ -81,9 +81,10 @@ describeDb('C13: taking an L1 proposal forward on PostgreSQL', () => {
       sha256: sha256(content),
       sizeBytes: content.length,
     });
-    await t.f.scope.runs.transition(runId, {
+    await t.f.scope.runs.end(runId, {
       from: ['running'],
       to: 'succeeded_proposal_only',
+      source: 'runner',
       now,
       finishedAt: now,
     });
@@ -299,9 +300,10 @@ describeDb('C13: taking an L1 proposal forward on PostgreSQL', () => {
       to: 'running',
       now,
     });
-    await t.f.scope.runs.transition(started.run.runId, {
+    await t.f.scope.runs.end(started.run.runId, {
       from: ['running'],
       to: 'failed',
+      source: 'runner',
       now,
       stopReason: 'agent_error',
       finishedAt: now,

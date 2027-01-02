@@ -180,6 +180,7 @@ export type {
   Run,
   RunContractRow,
   RunEventRow,
+  RunEventV1Row,
   SpecRef,
   Tenant,
   TenantInsert,

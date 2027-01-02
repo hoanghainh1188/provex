@@ -48,6 +48,14 @@ export {
   type StepContainerSpec,
   type StepContext,
 } from './docker/guard-step.js';
+export { EngineClient, EngineSilent, type EngineClientOptions } from './engine/client.js';
+export {
+  ENGINE_EVENTS_REFUSED,
+  ENGINE_LOST,
+  followEngine,
+  type Followed,
+  type FollowEngine,
+} from './engine/follow.js';
 export { buildEngineSpec, buildStepSpec, type StepRequest, type StepRun } from './engine/spec.js';
 export {
   parseStepImages,

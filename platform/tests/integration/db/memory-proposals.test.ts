@@ -156,9 +156,10 @@ describeDb('X13 PR 3b: memory pull requests on PostgreSQL', () => {
     const now = new Date('2026-09-28T02:00:00.000Z');
     await scope().runs.claimForProvisioning(runId, now);
     await scope().runs.transition(runId, { from: ['provisioning'], to: 'running', now });
-    await scope().runs.transition(runId, {
+    await scope().runs.end(runId, {
       from: ['running'],
       to: 'succeeded',
+      source: 'runner',
       now,
       finishedAt: now,
     });

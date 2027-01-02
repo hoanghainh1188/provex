@@ -482,9 +482,10 @@ async function warnOwner(
 /** Ends a run that never started; `stopReason` is a code. */
 async function cancel(scope: TenantScope, registry: Registry, runId: string, stopReason: string) {
   const now = registry.now();
-  await scope.runs.transition(runId, {
+  await scope.runs.end(runId, {
     from: ['queued'],
     to: 'cancelled',
+    source: 'control',
     now,
     stopReason,
     finishedAt: now,
@@ -527,9 +528,10 @@ async function failForFeedback(
 ): Promise<void> {
   const now = registry.now();
   await scope.transaction(async (tx) => {
-    const ended = await tx.runs.transition(runId, {
+    const ended = await tx.runs.end(runId, {
       from: ['queued'],
       to: 'failed',
+      source: 'control',
       now,
       stopReason: FEEDBACK_UNAVAILABLE,
       finishedAt: now,
@@ -627,9 +629,10 @@ async function failForKnowledge(
 ): Promise<void> {
   const now = registry.now();
   await scope.transaction(async (tx) => {
-    const ended = await tx.runs.transition(runId, {
+    const ended = await tx.runs.end(runId, {
       from: ['queued'],
       to: 'failed',
+      source: 'control',
       now,
       stopReason: TOOL_UNAVAILABLE,
       finishedAt: now,

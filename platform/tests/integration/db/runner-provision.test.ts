@@ -454,7 +454,12 @@ describeDb('C04: runner provisioning flow on PostgreSQL', () => {
     expect(
       (await provisionRun(deps, { envelope: done, wrappedGitToken: await wrapToken() })).ok,
     ).toBe(true);
-    await s.scope.runs.transition(doneId, { from: ['running'], to: 'succeeded', now: new Date() });
+    await s.scope.runs.end(doneId, {
+      from: ['running'],
+      to: 'succeeded',
+      source: 'runner',
+      now: new Date(),
+    });
     // A run whose workspace was reserved just before the crash; the claim never happened.
     const queued = await issue(s);
     const queuedId = queued.contract.run_id;

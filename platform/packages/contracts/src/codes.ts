@@ -129,6 +129,7 @@ export const FINAL_RUN_STATUSES = [
   'stopped_killed',
   'cancelled',
 ] as const satisfies readonly RunStatus[];
+export type FinalRunStatus = (typeof FINAL_RUN_STATUSES)[number];
 
 /**
  * A decision at a gate (design/D-05 section 5 `gate_decision`). Humans record `approve`, `reject`,

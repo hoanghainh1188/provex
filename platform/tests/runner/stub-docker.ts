@@ -12,7 +12,7 @@ export interface Call {
   readonly body: unknown;
 }
 
-interface StubContainer {
+export interface StubContainer {
   id: string;
   name: string;
   spec: Record<string, unknown>;
@@ -20,6 +20,8 @@ interface StubContainer {
   archives: string[];
   /** Answer of `GET /containers/{id}/archive` (a tar), when a test sets it. */
   exported?: Buffer;
+  /** The `path` of every `GET /containers/{id}/archive`. */
+  exportedPaths?: string[];
 }
 
 /** One frame of Docker's log stream: 1 is stdout, 2 is stderr. */
@@ -269,6 +271,7 @@ export class StubDocker {
     }
     if (m === 'GET' && (match = /^\/containers\/([^/]+)\/archive$/.exec(p))) {
       const x = container(match[1]!);
+      if (x) x.exportedPaths = [...(x.exportedPaths ?? []), c.query.path!];
       if (!x?.exported) return [404, {}];
       return [200, x.exported];
     }

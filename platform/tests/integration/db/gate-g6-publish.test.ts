@@ -11,6 +11,7 @@
 //   a `technical` escalation (#156); `resume` → G4, `modify` → G3, `terminate` → cancelled;
 // - the next run starts from the pushed commit (#134);
 // - migration 0017: `runs.head_sha` is written once, on a succeeded run only.
+import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
 import type {
@@ -18,7 +19,6 @@ import type {
   PullRequestInfo,
   RepoRef,
 } from '../../../packages/contracts/src/index.js';
-import { DbError } from '../../../packages/core/src/db/errors.js';
 import type { Intent } from '../../../packages/core/src/db/schema.js';
 import {
   acknowledgeEscalation,
@@ -178,9 +178,10 @@ describeDb('C08 PR 1: the push and the pull request at G6, on PostgreSQL', () =>
       generated_lines: 0,
       binary_files: 0,
     });
-    await t.f.scope.runs.transition(runId, {
+    await t.f.scope.runs.end(runId, {
       from: ['running'],
       to: 'succeeded',
+      source: 'runner',
       now,
       finishedAt: now,
     });
@@ -417,8 +418,11 @@ describeDb('C08 PR 1: the push and the pull request at G6, on PostgreSQL', () =>
     expect(await t.f.scope.runs.recordPushedHead(runId, HEAD, new Date())).toBe(true);
     expect(await t.f.scope.runs.recordPushedHead(runId, 'f'.repeat(40), new Date())).toBe(false);
     expect((await t.f.scope.runs.getById(runId))?.head_sha).toBe(HEAD);
+    // Past the repository, which has no such move: the trigger itself refuses it.
     await expect(
-      t.f.scope.runs.transition(runId, { from: ['succeeded'], to: 'failed', now: new Date() }),
-    ).rejects.toBeInstanceOf(DbError);
+      sql`UPDATE runs SET status = 'failed' WHERE id = ${runId}`.execute(
+        db.appAs(t.f.scope.tenantId),
+      ),
+    ).rejects.toThrow();
   });
 });

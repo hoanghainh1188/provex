@@ -1,0 +1,105 @@
+// A run with a Run Contract v6 on the test database (#118). The contract is not signed: what reads
+// it here is the stored document.
+import crypto from 'node:crypto';
+
+import { createSimplePolicyEngine } from '@provex/adapter-policy-simple';
+import type { RunStatus } from '@provex/platform-contracts';
+import { sql } from 'kysely';
+
+import type { TenantScope } from '../../../packages/core/src/db/tenant-scope.js';
+import { parseTenantId } from '../../../packages/core/src/db/tenant-id.js';
+import { Registry } from '../../../packages/core/src/registry/registry.js';
+import { issueEngineRunContract } from '../../../packages/core/src/run-contract/index.js';
+import type { EventRun } from '../../run-contract/engine-event-helpers.js';
+import { seedAgent } from '../agent-seed.js';
+import { seedAiRecord } from '../ai-record-seed.js';
+import type { TestDatabase } from './helpers.js';
+
+const NOW = new Date('2027-01-01T08:00:00.000Z');
+const MODEL = 'anthropic/claude-haiku-4-5-20251001';
+const SHA = (c: string) => c.repeat(64);
+
+const registry = new Registry({
+  policyFactory: (config) => createSimplePolicyEngine({ config }),
+  now: () => NOW,
+});
+
+export interface EngineRun extends EventRun {
+  readonly scope: TenantScope;
+  readonly intentCode: string;
+  readonly personA: string;
+}
+
+export async function seedEngineRun(t: TestDatabase, status: RunStatus): Promise<EngineRun> {
+  const slug = `events-${crypto.randomUUID().slice(0, 8)}`;
+  const tenant = await t.app.system.createTenant({ slug, name: slug });
+  const scope = t.app.forTenant(parseTenantId(tenant.id));
+  const project = await scope.projects.create({
+    slug: 'shop',
+    name: 'Shop',
+    git_provider: 'github',
+    repo_full_name: 'org/pilot-order-inventory',
+  });
+  const personA = (await scope.users.create({ display_name: 'a', email: 'a@example.com' })).id;
+  await seedAiRecord(scope, project.id, personA);
+  const intent = await registry.createIntent(scope, {
+    projectId: project.id,
+    title: 'Add Japanese labels',
+    createdBy: personA,
+    riskTier: 'low',
+    dataClass: 'internal',
+  });
+  const plan = await registry.submitPlan(scope, intent.id, {
+    plannedFiles: ['src/products/**'],
+    planSha256: SHA('b'),
+    actorType: 'human',
+    actorId: personA,
+  });
+  const agent = await seedAgent(scope, personA, { version: '1.4.0', tools: ['git', 'editor'] });
+  const { run, envelope } = await issueEngineRunContract(
+    scope,
+    {
+      intentId: intent.id,
+      planId: plan.id,
+      baseSha: 'a'.repeat(40),
+      agent: {
+        id: agent.id,
+        version: '1.4.0',
+        instructionsSha256: SHA('c'),
+        rootInstructionsSha256: null,
+        tools: ['git', 'editor'],
+        runtimeImageDigest: `sha256:${SHA('e')}`,
+        modelRef: MODEL,
+      },
+      planTools: ['editor', 'git'],
+      toolGrants: [],
+      autonomyLevel: 'L2',
+      maxBudgetUsd: '2',
+      maxIterations: 40,
+      maxDurationMin: 60,
+      allowedModels: [MODEL],
+      egressAllowlist: ['litellm:4000'],
+      triggeredBy: null,
+    },
+    {
+      signer: {
+        sign: () => Promise.resolve({ signature: `vault:v1:${'A'.repeat(86)}==`, keyVersion: 1 }),
+      },
+      registry,
+      now: () => NOW,
+    },
+  );
+  if (status !== 'queued') {
+    await sql`UPDATE runs SET status = ${status} WHERE tenant_id = ${tenant.id} AND id = ${run.id}`.execute(
+      t.appAs(scope.tenantId),
+    );
+  }
+  return {
+    scope,
+    personA,
+    intentCode: intent.code,
+    runId: run.id,
+    tenantId: tenant.id,
+    correlationId: envelope.contract.correlation_id,
+  };
+}

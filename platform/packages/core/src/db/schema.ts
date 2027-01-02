@@ -42,6 +42,7 @@ import type {
   ToolTransport,
   SandboxAdapterCode,
 } from '@provex/platform-contracts';
+import type { RunEvent } from '@provex/contracts';
 import type { ColumnType, Generated, Insertable, Selectable } from 'kysely';
 
 import type {
@@ -475,6 +476,27 @@ export interface RunEventsTable {
   run_id: Immutable<string>;
   event_type: Immutable<string>;
   payload: ColumnType<Record<string, unknown>, string, never>;
+  created_at: CreatedAt;
+}
+
+/**
+ * Append-only Run Events v1 of ProvEx Engine runs (D-05 section 6.4, ADR-C05 D6), as `contracts/`
+ * defines them. Codes, IDs, hashes, versions, counts and USD decimals only.
+ */
+export interface RunEventsV1Table {
+  /** bigint identity; `pg` returns int8 as a string. */
+  id: ColumnType<string, never, never>;
+  tenant_id: Immutable<string>;
+  run_id: Immutable<string>;
+  event_id: Immutable<string>;
+  correlation_id: Immutable<string>;
+  source: Immutable<RunEvent['source']>;
+  seq: Immutable<number>;
+  event_type: Immutable<string>;
+  occurred_at: Immutable<Date>;
+  payload: ColumnType<Record<string, unknown>, string, never>;
+  /** SHA-256 of the canonical event: tells a resend from another event. */
+  event_sha256: Immutable<string>;
   created_at: CreatedAt;
 }
 
@@ -1318,6 +1340,7 @@ export interface Database {
   runs: RunsTable;
   run_contracts: RunContractsTable;
   run_events: RunEventsTable;
+  run_events_v1: RunEventsV1Table;
   cost_records: CostRecordsTable;
   evidence_items: EvidenceItemsTable;
   evidence_packs: EvidencePacksTable;
@@ -1601,6 +1624,20 @@ export const TABLE_COLUMNS = {
     'run_id',
     'event_type',
     'payload',
+    'created_at',
+  ]),
+  run_events_v1: columns<RunEventsV1Table>()([
+    'id',
+    'tenant_id',
+    'run_id',
+    'event_id',
+    'correlation_id',
+    'source',
+    'seq',
+    'event_type',
+    'occurred_at',
+    'payload',
+    'event_sha256',
     'created_at',
   ]),
   cost_records: columns<CostRecordsTable>()([
@@ -2238,6 +2275,7 @@ export const TENANT_COLUMN = {
   runs: 'tenant_id',
   run_contracts: 'tenant_id',
   run_events: 'tenant_id',
+  run_events_v1: 'tenant_id',
   cost_records: 'tenant_id',
   git_event_receipts: 'tenant_id',
   escalations: 'tenant_id',
@@ -2297,6 +2335,7 @@ export type GateDecisionRow = Selectable<GateDecisionsTable>;
 export type Run = Selectable<RunsTable>;
 export type RunContractRow = Selectable<RunContractsTable>;
 export type RunEventRow = Selectable<RunEventsTable>;
+export type RunEventV1Row = Selectable<RunEventsV1Table>;
 export type CostRecordRow = Selectable<CostRecordsTable>;
 export type Evaluation = Selectable<EvaluationsTable>;
 export type EvaluationRun = Selectable<EvaluationRunsTable>;

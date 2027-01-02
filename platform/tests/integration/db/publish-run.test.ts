@@ -242,9 +242,10 @@ describeDb('C08: the runner pushes the checked changes (stub Git host, PostgreSQ
         });
       }
     });
-    await t.f.scope.runs.transition(runId, {
+    await t.f.scope.runs.end(runId, {
       from: ['running'],
       to: 'succeeded',
+      source: 'runner',
       now,
       finishedAt: now,
     });

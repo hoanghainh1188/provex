@@ -9,7 +9,13 @@
 import { t, type MessageKey } from '@provex/messages';
 
 import { disclosureFacts, disclosureText } from './disclosure.js';
-import { PACK_RUN_EVENTS, planFilePath, type PackBuildInfo, type PackSource } from './manifest.js';
+import {
+  engineGaps,
+  PACK_RUN_EVENTS,
+  planFilePath,
+  type PackBuildInfo,
+  type PackSource,
+} from './manifest.js';
 
 const MAX_TEXT = 120;
 /** Codes, hashes and links (an `https://` reference is at most 512 characters). */
@@ -61,6 +67,41 @@ function scalar(value: unknown): string | null {
     return String(value);
   }
   return JSON.stringify(value);
+}
+
+/** The engine's own gate: the steps of its last run, and whether the evidence is complete. */
+function engineGate(
+  source: PackSource,
+  l: (key: MessageKey) => string,
+  c: (value: string | number | null | undefined) => string,
+  none: string,
+): string[] {
+  return [...source.engineEvidence].flatMap(([runId, { correlationId, events }]) => {
+    const steps = events.filter((e) => e.event_type === 'gate_step_finished');
+    const last = steps.at(-1)?.payload.attempt;
+    const gaps = engineGaps(source, runId);
+    return [
+      `## ${l('evidence.md.section.engine')}`,
+      '',
+      ...table(
+        [l('evidence.md.col.item'), l('evidence.md.col.value')],
+        [
+          [l('evidence.md.col.run'), c(runId)],
+          [l('evidence.md.correlation_id'), c(correlationId)],
+          [l('evidence.md.evidence_complete'), c(gaps.length === 0 ? 'yes' : gaps.join(','))],
+          [l('evidence.md.gate_attempt'), c(scalar(last))],
+        ],
+        none,
+      ),
+      ...table(
+        [l('evidence.md.col.step'), l('evidence.md.col.result')],
+        steps
+          .filter((e) => e.payload.attempt === last)
+          .map((e) => [c(scalar(e.payload.step)), c(scalar(e.payload.result))]),
+        none,
+      ),
+    ];
+  });
 }
 
 export interface MarkdownInput {
@@ -233,6 +274,7 @@ export function renderPackMarkdown(input: MarkdownInput): string {
       }),
       none,
     ),
+    ...engineGate(source, l, c, none),
     `## ${l('evidence.md.section.decisions')}`,
     '',
     ...table(
