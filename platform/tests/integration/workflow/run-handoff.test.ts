@@ -151,9 +151,10 @@ describeWorkflow(
           generated_lines: 0,
           binary_files: 0,
         });
-        await scope.runs.transition(input.runId, {
+        await scope.runs.end(input.runId, {
           from: ['running'],
           to: end.status,
+          source: 'runner',
           now: new Date(),
           ...(end.stopReason === null ? {} : { stopReason: end.stopReason }),
           finishedAt: new Date(),

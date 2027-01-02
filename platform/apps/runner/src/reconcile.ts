@@ -149,8 +149,9 @@ async function cleanUpRun(
     // A run being killed ends as killed (C11, migration 0020); any other run fails. One update.
     failed =
       (await scope.runs.end(run.id, {
-        from: ACTIVE.filter((status) => status !== 'stopping'),
+        from: ['queued', 'provisioning', 'running'],
         to: 'failed',
+        source: 'runner',
         now,
         stopReason: why.stopReason,
         finishedAt: now,

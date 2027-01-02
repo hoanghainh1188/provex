@@ -176,6 +176,7 @@ async function execute(
     await scope.runs.end(input.runId, {
       from: ['provisioning', 'running'],
       to: 'failed',
+      source: 'runner',
       now,
       stopReason: virtualKey ? 'agent_cancelled' : 'key_unavailable',
       finishedAt: now,

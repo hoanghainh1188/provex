@@ -1,12 +1,24 @@
 // Agent runs (design/D-05 section 6.4). Runs are created with their Run Contract
 // (`RunContractRepository.store`); state changes belong to the runner and the worker (C04, C07,
 // C11). The database refuses any change once the status is final (ADR-M22).
-import type { RunStatus } from '@provex/platform-contracts';
+import {
+  FINAL_RUN_STATUSES,
+  type FinalRunStatus,
+  type RunStatus,
+} from '@provex/platform-contracts';
 import { sql } from 'kysely';
 
+import { runEndStatus } from '../../run-events/engine-events.js';
+import { DbError } from '../errors.js';
 import type { Run } from '../schema.js';
 import { isUuid } from '../tenant-id.js';
 import { TenantRepository } from './base.js';
+import { appendPlatformEvent, type PlatformEventSource } from './run-events-v1.js';
+
+type OpenRunStatus = Exclude<RunStatus, FinalRunStatus>;
+
+const isFinal = (status: RunStatus): boolean =>
+  (FINAL_RUN_STATUSES as readonly string[]).includes(status);
 
 export class RunRepository extends TenantRepository {
   getById(id: string): Promise<Run | undefined> {
@@ -44,33 +56,30 @@ export class RunRepository extends TenantRepository {
   /**
    * Moves a run from one of `from` to `to` with one conditional update (C04, ADR-M25 §2.8), and
    * sets the given state columns. Returns false when the run is not in `from` any more (another
-   * process moved it first). `stopReason` is a code; the database refuses free text.
+   * process moved it first). Never to a final status: `end` does that.
    */
   async transition(
     id: string,
     change: {
       readonly from: readonly RunStatus[];
-      readonly to: RunStatus;
+      readonly to: OpenRunStatus;
       readonly now: Date;
-      readonly stopReason?: string;
       readonly startedAt?: Date;
-      readonly finishedAt?: Date;
       /** Agent steps completed (C05). */
       readonly iterations?: number;
-      /** The person who used the kill switch (C11); only with `stopping` or `stopped_killed`. */
+      /** The person who used the kill switch (C11); only with `stopping`. */
       readonly killedBy?: string;
     },
   ): Promise<boolean> {
     if (!isUuid(id) || change.from.length === 0) return false;
+    if (isFinal(change.to)) throw new DbError('invalid_value', `use end() for ${change.to}`);
     const result = await this.run(
       this.db
         .updateTable('runs')
         .set({
           status: change.to,
           updated_at: change.now,
-          ...(change.stopReason === undefined ? {} : { stop_reason: change.stopReason }),
           ...(change.startedAt === undefined ? {} : { started_at: change.startedAt }),
-          ...(change.finishedAt === undefined ? {} : { finished_at: change.finishedAt }),
           ...(change.iterations === undefined ? {} : { iterations: change.iterations }),
           ...(change.killedBy === undefined ? {} : { killed_by: change.killedBy }),
         })
@@ -83,44 +92,74 @@ export class RunRepository extends TenantRepository {
   }
 
   /**
-   * Ends a run (C11, ADR-M42 §2.2): from one of `from` to `to`, **or**, when the kill switch moved
-   * it to `stopping` meanwhile, to `stopped_killed` / `killed`, in **one** conditional update, so a
-   * kill that lands between a writer's read and its update never leaves the run in `stopping`.
+   * Ends a run, the only way to a final status (C11, ADR-M42 §2.2; #118, ADR-C05 D6): from one of
+   * `from` to `to`, **or**, when the kill switch moved it to `stopping` meanwhile, to
+   * `stopped_killed` / `killed`, in **one** conditional update, so a kill that lands between a
+   * writer's read and its update never leaves the run in `stopping`. An empty `from` ends only a
+   * run being killed. From `queued` alone, `stopping` is left alone: a queued run has no runner,
+   * so `stopping` means that a runner took the run meanwhile and will end it.
+   *
+   * The same transaction writes the Run Event `run_ended` of a ProvEx Engine run, from `source`:
+   * `runner` while it holds the run, else `control`.
+   *
    * Returns the status the run now has, or undefined when it was in neither (another writer ended
-   * it first). `stopReason`, `startedAt` and `iterations` apply to the `to` case only.
+   * it first). `stopReason` (a code) and `to` do not apply to a run being killed.
    */
   async end(
     id: string,
     change: {
-      readonly from: readonly RunStatus[];
-      readonly to: RunStatus;
+      readonly from: readonly Exclude<OpenRunStatus, 'stopping'>[];
+      readonly to: FinalRunStatus;
+      readonly source: PlatformEventSource;
       readonly now: Date;
       readonly stopReason?: string;
       readonly finishedAt?: Date;
       readonly iterations?: number;
+      /** The person who used the kill switch on a `queued` run (C11). */
+      readonly killedBy?: string;
     },
-  ): Promise<RunStatus | undefined> {
-    if (!isUuid(id) || change.from.includes('stopping')) return undefined;
+  ): Promise<FinalRunStatus | undefined> {
+    if (!isUuid(id)) return undefined;
+    const onlyQueued = change.from.length > 0 && change.from.every((s) => s === 'queued');
+    const from: RunStatus[] = onlyQueued ? ['queued'] : [...change.from, 'stopping'];
     const killed = sql<boolean>`status = 'stopping'`;
-    const row = await this.run(
-      this.db
-        .updateTable('runs')
-        .set({
-          status: sql`CASE WHEN ${killed} THEN 'stopped_killed'::run_status ELSE ${change.to}::run_status END`,
-          stop_reason: sql`CASE WHEN ${killed} THEN 'killed'
+    return this.run(
+      this.transactional(async (db) => {
+        const row = await db
+          .updateTable('runs')
+          .set({
+            status: sql`CASE WHEN ${killed} THEN 'stopped_killed'::run_status ELSE ${change.to}::run_status END`,
+            stop_reason: sql`CASE WHEN ${killed} THEN 'killed'
             ELSE COALESCE(${change.stopReason ?? null}::text, stop_reason) END`,
-          finished_at: sql`CASE WHEN ${killed} THEN ${change.finishedAt ?? change.now}::timestamptz
+            finished_at: sql`CASE WHEN ${killed} THEN ${change.finishedAt ?? change.now}::timestamptz
             ELSE COALESCE(${change.finishedAt ?? null}::timestamptz, finished_at) END`,
-          ...(change.iterations === undefined ? {} : { iterations: change.iterations }),
-          updated_at: change.now,
-        })
-        .where('tenant_id', '=', this.tenantId)
-        .where('id', '=', id)
-        .where('status', 'in', [...change.from, 'stopping'])
-        .returning('status')
-        .executeTakeFirst(),
+            ...(change.iterations === undefined ? {} : { iterations: change.iterations }),
+            ...(change.killedBy === undefined ? {} : { killed_by: change.killedBy }),
+            updated_at: change.now,
+          })
+          .where('tenant_id', '=', this.tenantId)
+          .where('id', '=', id)
+          .where('status', 'in', from)
+          .returning(['status', 'stop_reason'])
+          .executeTakeFirst();
+        if (row === undefined) return undefined;
+        await appendPlatformEvent(
+          db,
+          this.tenantId,
+          id,
+          change.source,
+          {
+            type: 'run_ended',
+            payload: {
+              status: runEndStatus(row.status, row.stop_reason),
+              ...(row.stop_reason === null ? {} : { stop_reason: row.stop_reason }),
+            },
+          },
+          change.now,
+        );
+        return row.status as FinalRunStatus;
+      }),
     );
-    return row?.status;
   }
 
   /**

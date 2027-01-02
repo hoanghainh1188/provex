@@ -16,6 +16,7 @@ import type {
   ProjectAiRecord,
   Run,
   RunEventRow,
+  RunEventV1Row,
   SpecRef,
 } from '../../packages/core/src/db/schema.js';
 import {
@@ -214,6 +215,7 @@ function source(format: 'standard_note' | 'client_format' = 'standard_note'): Pa
         ],
       ],
     ]),
+    engineEvidence: new Map(),
     agents: new Map([[ID(40), agent]]),
     decisions: [
       decision(1, 'G1', 'approve', { approver_role: 'person_a', decided_by: ID(10) }),
@@ -571,5 +573,78 @@ describe('X07 context snapshot (ADR-M90 §2.4, D-08 X07 AC2)', () => {
     expect(md).toContain(mdCode('context_snapshot'));
     expect(md).toContain(`${mdText('snapshot_sha256')}=${mdCode(SHA('5'))}`);
     expect(md).toContain(`${mdText('files')}=${mdCode('4')}`);
+  });
+});
+
+describe('#118: evidence of a ProvEx Engine run', () => {
+  const v1 = (source: string, seq: number, type: string, payload: unknown): RunEventV1Row =>
+    ({
+      id: String(seq),
+      tenant_id: TENANT,
+      run_id: ID(20),
+      event_id: ID(500 + seq),
+      correlation_id: ID(77),
+      source,
+      seq,
+      event_type: type,
+      occurred_at: T,
+      payload,
+      event_sha256: SHA('a'),
+      created_at: T,
+    }) as unknown as RunEventV1Row;
+  const gate = (seq: number, step: string, result: string, attempt: number) =>
+    v1('engine', seq, 'gate_step_finished', { step, result, attempt, duration_ms: 5 });
+  const events = [
+    gate(1, 'lint', 'fail', 1),
+    gate(2, 'lint', 'pass', 2),
+    gate(3, 'sonar', 'not_run', 2),
+    v1('engine', 4, 'agent_finished', { iterations: 3 }),
+    v1('runner', 1, 'run_ended', { status: 'succeeded' }),
+  ];
+  const withEvents = (rows: RunEventV1Row[]): PackSource => ({
+    ...source(),
+    engineEvidence: new Map([[ID(20), { correlationId: ID(77), events: rows }]]),
+  });
+  const runOf = (s: PackSource) =>
+    (buildManifestContent(s).runs as Record<string, unknown>[])[0] as Record<string, unknown>;
+
+  it('holds the correlation ID, every event, and that the evidence is complete', () => {
+    const run = runOf(withEvents(events));
+    expect(run.correlation_id).toBe(ID(77));
+    expect(run.engine_evidence).toEqual({ complete: true, gaps: [] });
+    expect(run.engine_events).toHaveLength(5);
+    expect((run.engine_events as unknown[])[0]).toEqual({
+      source: 'engine',
+      seq: 1,
+      event_id: ID(501),
+      type: 'gate_step_finished',
+      occurred_at: T.toISOString(),
+      payload: { step: 'lint', result: 'fail', attempt: 1, duration_ms: 5 },
+    });
+  });
+
+  it('a missing seq is not complete evidence', () => {
+    const run = runOf(withEvents(events.filter((e) => e.seq !== 2)));
+    expect(run.engine_evidence).toEqual({ complete: false, gaps: ['seq_missing'] });
+  });
+
+  it('a run without a contract v6 has none of it, so its hash stays', () => {
+    const run = runOf(source());
+    for (const key of ['correlation_id', 'engine_evidence', 'engine_events']) {
+      expect(run).not.toHaveProperty(key);
+    }
+  });
+
+  it('the Markdown shows the gate steps of the last attempt and the gaps', () => {
+    const md = (s: PackSource) =>
+      renderPackMarkdown({ source: s, build, names: new Map(), locale: 'en' });
+    const complete = md(withEvents(events));
+    expect(complete).toContain('Engine gate');
+    expect(complete).toContain('| `lint` | `pass` |');
+    expect(complete).toContain('| `sonar` | `not_run` |');
+    expect(complete).not.toContain('| `lint` | `fail` |');
+    expect(complete).toContain(ID(77));
+    expect(md(withEvents(events.slice(0, 3)))).toContain('engine_not_ended,run_not_ended');
+    expect(md(source())).not.toContain('Engine gate');
   });
 });

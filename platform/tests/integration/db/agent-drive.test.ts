@@ -572,9 +572,10 @@ describeDb('C05: the runner drives the agent, on PostgreSQL', () => {
   it('a run that left running otherwise is refused before the agent starts', async () => {
     const s = await seed();
     const agent = new FakeAgent();
-    await s.scope.runs.transition(s.envelope.contract.run_id, {
+    await s.scope.runs.end(s.envelope.contract.run_id, {
       from: ['running'],
       to: 'failed',
+      source: 'runner',
       now: new Date(),
       stopReason: 'sandbox_lost',
     });
@@ -751,9 +752,10 @@ describeDb('C05: the runner drives the agent, on PostgreSQL', () => {
       polls += 1;
       if (polls === 2) {
         // The kill switch (C11) ends the run while the agent is working.
-        await s.scope.runs.transition(runId, {
+        await s.scope.runs.end(runId, {
           from: ['running'],
           to: 'stopped_killed',
+          source: 'runner',
           now: new Date(),
           stopReason: 'killed',
         });

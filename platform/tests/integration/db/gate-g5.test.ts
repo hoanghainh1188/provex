@@ -146,9 +146,10 @@ describeDb('C07 PR 2: gate G5 on PostgreSQL', () => {
         binary_files: 0,
       });
     }
-    await t.f.scope.runs.transition(runId, {
+    await t.f.scope.runs.end(runId, {
       from: ['running'],
       to: end.status,
+      source: 'runner',
       now,
       ...('reason' in end ? { stopReason: end.reason } : {}),
       finishedAt: now,

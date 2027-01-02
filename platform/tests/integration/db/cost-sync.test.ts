@@ -139,9 +139,10 @@ describeDb('C12: the scheduled spend sync on PostgreSQL', () => {
     const s = await seed();
     await w.loop.tick(); // The start pass (catch-up window).
     w.gateway.spend.push(call(s, ago(4)));
-    await s.scope.runs.transition(s.runId, {
+    await s.scope.runs.end(s.runId, {
       from: ['queued'],
       to: 'succeeded',
+      source: 'runner',
       now,
       finishedAt: now,
     });
@@ -172,9 +173,10 @@ describeDb('C12: the scheduled spend sync on PostgreSQL', () => {
     await w.loop.tick(); // The start pass; nothing is in the spend log yet.
     // The other tenant's run started six hours ago; its early calls were not written in time.
     await sql`UPDATE runs SET created_at = ${ago(360)} WHERE id = ${other.runId}`.execute(t.owner);
-    await other.scope.runs.transition(other.runId, {
+    await other.scope.runs.end(other.runId, {
       from: ['queued'],
       to: 'succeeded',
+      source: 'runner',
       now,
       finishedAt: now,
     });

@@ -12,10 +12,10 @@
 //   (the pilot repository is public) or a role without the kill switch is answered, and nothing
 //   is stopped;
 // - a wrapping token someone else opened sends the failed run's escalation to security.
+import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { IntentWorkflowRef } from '../../../packages/contracts/src/intent-workflow.js';
-import { DbError } from '../../../packages/core/src/db/errors.js';
 import type { Intent } from '../../../packages/core/src/db/schema.js';
 import {
   acknowledgeEscalation,
@@ -211,7 +211,7 @@ describeDb('C11: the kill switch on PostgreSQL', () => {
     it('a run that ended otherwise is refused; the worker revokes nothing for it', async () => {
       const { runId } = await runningRun();
       const now = new Date();
-      await scope().runs.transition(runId, { from: ['running'], to: 'succeeded', now });
+      await scope().runs.end(runId, { from: ['running'], to: 'succeeded', source: 'runner', now });
       await expect(kill(runId)).rejects.toMatchObject({ code: 'run_not_active' });
       expect(await revokeKilledRunKey(scope(), t.runDeps, runId)).toBe(false);
       expect(t.calls.revoked).toEqual([]);
@@ -236,6 +236,7 @@ describeDb('C11: the kill switch on PostgreSQL', () => {
         await scope().runs.end(runId, {
           from: ['running'],
           to: 'succeeded',
+          source: 'runner',
           now: new Date(),
           finishedAt: new Date(),
         }),
@@ -247,13 +248,19 @@ describeDb('C11: the kill switch on PostgreSQL', () => {
       });
       // Already final: nothing changes.
       expect(
-        await scope().runs.end(runId, { from: ['running'], to: 'failed', now: new Date() }),
+        await scope().runs.end(runId, {
+          from: ['running'],
+          to: 'failed',
+          source: 'runner',
+          now: new Date(),
+        }),
       ).toBeUndefined();
       const other = await runningRun();
       expect(
         await scope().runs.end(other.runId, {
           from: ['running'],
           to: 'failed',
+          source: 'runner',
           now: new Date(),
           stopReason: 'agent_error',
         }),
@@ -266,9 +273,11 @@ describeDb('C11: the kill switch on PostgreSQL', () => {
       await kill(runId);
       const now = new Date();
       // A stopping run never ends otherwise; killed_by never changes.
-      await expect(
-        scope().runs.transition(runId, { from: ['stopping'], to: 'failed', now, stopReason: 'x' }),
-      ).rejects.toMatchObject({ code: 'immutable' });
+      const end = (status: string, reason: string) =>
+        sql`UPDATE runs SET status = ${status}, stop_reason = ${reason} WHERE id = ${runId}`.execute(
+          db.appAs(scope().tenantId),
+        );
+      await expect(end('failed', 'x')).rejects.toThrow('a stopping run ends stopped_killed');
       await expect(
         scope().runs.transition(runId, {
           from: ['stopping'],
@@ -278,14 +287,7 @@ describeDb('C11: the kill switch on PostgreSQL', () => {
         }),
       ).rejects.toMatchObject({ code: 'immutable' });
       // A killed run has the stop reason `killed`.
-      await expect(
-        scope().runs.transition(runId, {
-          from: ['stopping'],
-          to: 'stopped_killed',
-          now,
-          stopReason: 'agent_error',
-        }),
-      ).rejects.toBeInstanceOf(DbError);
+      await expect(end('stopped_killed', 'agent_error')).rejects.toMatchObject({ code: '23514' });
       // killed_by only on stopping or stopped_killed runs.
       const other = await runningRun();
       await expect(
@@ -433,7 +435,12 @@ describeDb('C11: the kill switch on PostgreSQL', () => {
 
     it('no run to stop: a reply says so', async () => {
       const { intent, runId } = await runningRun();
-      await scope().runs.transition(runId, { from: ['running'], to: 'succeeded', now: new Date() });
+      await scope().runs.end(runId, {
+        from: ['running'],
+        to: 'succeeded',
+        source: 'runner',
+        now: new Date(),
+      });
       t.f.comment(intent, '/kill', 'a');
       const result = await t.f.poll(signals());
       expect(result.outcomes).toMatchObject({ refused: 1 });
@@ -443,9 +450,10 @@ describeDb('C11: the kill switch on PostgreSQL', () => {
   it('a wrapping token someone else opened sends the failed run to the security route', async () => {
     const { intent, runId } = await runningRun();
     await scope().runEvents.append(runId, 'wrap_token_reused', { token: 'virtual_key' });
-    await scope().runs.transition(runId, {
+    await scope().runs.end(runId, {
       from: ['running'],
       to: 'failed',
+      source: 'runner',
       now: new Date(),
       stopReason: 'key_unavailable',
       finishedAt: new Date(),

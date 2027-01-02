@@ -53,6 +53,7 @@ import {
   type RedactedSecret,
   type RunContract,
   type RunKeySpendReader,
+  type FinalRunStatus,
   type RunStatus,
   type SecretUnwrapper,
   TOOL_GATEWAY_URL,
@@ -210,7 +211,7 @@ export function condensingFields(
   };
 }
 
-export const STATUS_OF: Readonly<Record<EndOutcome, RunStatus>> = {
+export const STATUS_OF: Readonly<Record<EndOutcome, FinalRunStatus>> = {
   finished: 'succeeded',
   // An iteration cap is a budget of agent steps (D-07 §6: "token cap and a maximum number of
   // iterations"); the stop reason tells which cap (ADR-M29).
@@ -359,7 +360,7 @@ async function endRun(
   contract: RunContract,
   change: {
     readonly outcome: AgentOutcome;
-    readonly status: RunStatus;
+    readonly status: FinalRunStatus;
     readonly stopReason: string | undefined;
     readonly iterations: number | undefined;
     readonly outputs: AgentOutputs | undefined;
@@ -375,6 +376,7 @@ async function endRun(
   const ended = await scope.runs.end(contract.run_id, {
     from: ['running'],
     to: change.status,
+    source: 'runner',
     now,
     finishedAt: now,
     ...(change.stopReason ? { stopReason: change.stopReason } : {}),
@@ -406,6 +408,7 @@ async function failRun(
   const ended = await scope.runs.end(contract.run_id, {
     from: ['running'],
     to: 'failed',
+    source: 'runner',
     now,
     finishedAt: now,
     stopReason,
@@ -620,7 +623,9 @@ export async function driveAgent(
     }
   }
 
-  const status: RunStatus = proposed ? 'succeeded_proposal_only' : STATUS_OF[outcome as EndOutcome];
+  const status: FinalRunStatus = proposed
+    ? 'succeeded_proposal_only'
+    : STATUS_OF[outcome as EndOutcome];
   const stopReason = STOP_REASON_OF[outcome as EndOutcome];
   // C07: every run that goes to G5 has its changes checked outside the sandbox first.
   if (TO_G5.includes(status)) {
@@ -673,12 +678,12 @@ async function endKilled(
   condensed: ReturnType<typeof condensingFields> = {},
 ): Promise<AgentRunResult> {
   const now = nowOf(deps);
-  const moved = await scope.runs.transition(contract.run_id, {
-    from: ['stopping'],
+  const status = await scope.runs.end(contract.run_id, {
+    from: [],
     to: 'stopped_killed',
+    source: 'runner',
     now,
     finishedAt: now,
-    stopReason: KILLED,
     ...(iterations === undefined ? {} : { iterations }),
   });
   await scope.runEvents.append(contract.run_id, 'agent_finished', {
@@ -688,7 +693,7 @@ async function endKilled(
   });
   return {
     outcome: 'killed',
-    status: moved ? 'stopped_killed' : undefined,
+    status,
     stopReason: KILLED,
     outputs: undefined,
   };

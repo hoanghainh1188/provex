@@ -67,6 +67,8 @@ describe('run event payloads', () => {
       'memory_proposed',
       'memory_branch_pushed',
       'memory_publish_failed',
+      // #118
+      'engine_events_refused',
     ]);
   });
 

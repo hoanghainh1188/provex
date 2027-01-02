@@ -43,6 +43,7 @@ import { RetentionRepository } from './repositories/retention.js';
 import { RoleBindingRepository } from './repositories/role-bindings.js';
 import { RunContractRepository } from './repositories/run-contracts.js';
 import { RunEventRepository } from './repositories/run-events.js';
+import { RunEventV1Repository } from './repositories/run-events-v1.js';
 import { RunRepository } from './repositories/runs.js';
 import { SpecRefRepository } from './repositories/spec-refs.js';
 import { TenantRoleBindingRepository } from './repositories/tenant-role-bindings.js';
@@ -81,6 +82,8 @@ export class TenantScope {
   readonly runs: RunRepository;
   readonly runContracts: RunContractRepository;
   readonly runEvents: RunEventRepository;
+  /** #118: the Run Events v1 of ProvEx Engine runs (migration 0069). */
+  readonly runEventsV1: RunEventV1Repository;
   readonly costRecords: CostRecordRepository;
   readonly evidenceItems: EvidenceItemRepository;
   readonly evidencePacks: EvidencePackRepository;
@@ -143,6 +146,7 @@ export class TenantScope {
     this.runs = new RunRepository(this.db, this.tenantId);
     this.runContracts = new RunContractRepository(this.db, this.tenantId);
     this.runEvents = new RunEventRepository(this.db, this.tenantId);
+    this.runEventsV1 = new RunEventV1Repository(this.db, this.tenantId);
     this.costRecords = new CostRecordRepository(this.db, this.tenantId);
     this.evidenceItems = new EvidenceItemRepository(this.db, this.tenantId);
     this.evidencePacks = new EvidencePackRepository(this.db, this.tenantId);

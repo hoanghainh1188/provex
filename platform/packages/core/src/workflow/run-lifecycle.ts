@@ -78,9 +78,6 @@ const TO_G5: readonly RunStatus[] = [
   'stopped_stalled',
 ];
 
-/** Runs that are still going: the runner holds them. */
-const ACTIVE: readonly RunStatus[] = ['queued', 'provisioning', 'running', 'stopping'];
-
 export const CONTRACT_EXPIRED = 'contract_expired';
 export const RUNNER_LOST = 'runner_lost';
 
@@ -110,9 +107,10 @@ export async function stepRunning(
       return { outcome: 'waiting', reason: 'run_in_progress' };
     }
     // Nobody took the run before its contract expired (QUESTIONS #53): cancel it, try again.
-    await tx.runs.transition(latest.id, {
+    await tx.runs.end(latest.id, {
       from: ['queued'],
       to: 'cancelled',
+      source: 'control',
       now,
       stopReason: CONTRACT_EXPIRED,
       finishedAt: now,
@@ -378,8 +376,9 @@ export async function abandonRun(
     // A run being killed ends as killed (C11, migration 0020); any other run fails. One update:
     // a kill that lands in between never leaves the run in `stopping`.
     const moved = await tx.runs.end(runId, {
-      from: ACTIVE.filter((status) => status !== 'stopping'),
+      from: ['queued', 'provisioning', 'running'],
       to: 'failed',
+      source: 'control',
       now,
       stopReason: reason,
       finishedAt: now,

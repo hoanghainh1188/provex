@@ -115,9 +115,10 @@ describeDb('E01 PR 2: a request for changes at G7 starts a new run, on PostgreSQ
       generated_lines: 0,
       binary_files: 0,
     });
-    await w.t.f.scope.runs.transition(runId, {
+    await w.t.f.scope.runs.end(runId, {
       from: ['running'],
       to: 'succeeded',
+      source: 'runner',
       now,
       finishedAt: now,
     });

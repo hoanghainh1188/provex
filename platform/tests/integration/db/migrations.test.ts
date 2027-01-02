@@ -98,6 +98,8 @@ const UPDATABLE: Record<string, readonly string[]> = {
   run_contracts: [],
   // Append-only (D-05 D3, C02).
   run_events: [],
+  // Append-only (#118, ADR-C05 D6).
+  run_events_v1: [],
   // Append-only (D-05 D3, C03).
   cost_records: [],
   // B06: a `failing` receipt gets its result once; then only the reply delivery moves (trigger).
@@ -433,7 +435,7 @@ describeDb('AC2: migrations on PostgreSQL', () => {
     // H08: break_glass_grants → projects, intents, escalations, users (operator, approver,
     // revoker, reviewer) (0061).
     // X05 PR 3a: project_documents → projects, users (uploader, remover) (0065).
-    expect(fks).toHaveLength(119);
+    expect(fks).toHaveLength(120);
     for (const fk of fks) {
       expect(fk.on_delete, fk.name).toBe('r'); // RESTRICT: no hard deletes (D-05 D7)
       if (fk.name === 'gate_decisions_voids_fkey') {

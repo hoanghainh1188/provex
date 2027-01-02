@@ -206,9 +206,10 @@ describeDb('C08 PR 2: G6 reads CI, on PostgreSQL', () => {
       generated_lines: 0,
       binary_files: 0,
     });
-    await t.f.scope.runs.transition(runId, {
+    await t.f.scope.runs.end(runId, {
       from: ['running'],
       to: 'succeeded',
+      source: 'runner',
       now,
       finishedAt: now,
     });

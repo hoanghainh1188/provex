@@ -53,6 +53,7 @@ export const APPEND_ONLY_TABLES = [
   'audit_log',
   'gate_decisions',
   'run_events',
+  'run_events_v1',
   'cost_records',
   'project_ai_record_versions',
   'agent_approvals',

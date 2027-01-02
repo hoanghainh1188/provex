@@ -12,7 +12,7 @@ export interface Call {
   readonly body: unknown;
 }
 
-interface StubContainer {
+export interface StubContainer {
   id: string;
   name: string;
   spec: Record<string, unknown>;

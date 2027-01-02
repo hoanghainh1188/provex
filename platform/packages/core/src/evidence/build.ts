@@ -31,6 +31,7 @@ import {
   contentSha256,
   manifestBytes,
   releaseSha256,
+  type EngineEvidence,
   type PackSource,
   type VerifiedItem,
 } from './manifest.js';
@@ -171,9 +172,15 @@ async function loadSource(
     }),
   ]);
   const runEvents = new Map<string, readonly RunEventRow[]>();
+  const engineEvidence = new Map<string, EngineEvidence>();
   const agents = new Map<string, Agent>();
   for (const run of runs) {
     runEvents.set(run.id, await scope.runEvents.list(run.id));
+    const correlationId = await scope.runEventsV1.correlationId(run.id);
+    if (correlationId !== undefined) {
+      const events = await scope.runEventsV1.list(run.id);
+      engineEvidence.set(run.id, { correlationId, events });
+    }
     if (!agents.has(run.agent_id)) {
       const agent = await scope.agents.getById(run.agent_id);
       if (agent) agents.set(agent.id, agent);
@@ -193,6 +200,7 @@ async function loadSource(
     plans,
     runs,
     runEvents,
+    engineEvidence,
     agents,
     decisions,
     escalations,
