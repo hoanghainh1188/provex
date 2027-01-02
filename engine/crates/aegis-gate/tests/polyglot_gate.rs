@@ -190,6 +190,7 @@ impl Monorepo {
         let allowed = BTreeSet::new();
         let (dir, work) = (self.dir(), self.0.join("work"));
         run_gate(&GateRequest {
+            steps: None,
             tofu_state: None,
             repo: &dir,
             base: "main",

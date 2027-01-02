@@ -25,6 +25,7 @@ mod rust_gate;
 mod sandbox_gate;
 mod sandbox_profiles;
 mod sidecar_gate;
+mod steps_gate;
 mod tmpdir_gate;
 mod tofu_gate;
 mod truncated_log_gate;

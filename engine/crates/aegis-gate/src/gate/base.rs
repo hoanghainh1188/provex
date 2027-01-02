@@ -70,6 +70,26 @@ impl<'a> Run<'a> {
         on_base: bool,
         log: &str,
     ) -> Result<Ran, GateError> {
+        if let Some(steps) = &self.req.steps {
+            let source = match (on_base, &self.base_tree) {
+                (true, Some(tree)) => StepSource::Base(tree.path()),
+                _ => StepSource::Patch,
+            };
+            let command = StepCommand {
+                folder: self.part.dir.clone(),
+                argv: argv.to_vec(),
+                env: step_env(&self.req.env),
+                timeout: self.req.step_timeout,
+                read_back: None,
+            };
+            return run_step(
+                steps.runner.as_ref(),
+                source,
+                &command,
+                &self.log(log),
+                &self.req.cancel,
+            );
+        }
         let (dir, side) = match (on_base, &self.base_tree) {
             (true, Some(tree)) => (tree.path().join(&self.part.dir), Side::Base),
             _ => (self.part.repo.clone(), Side::Patched),

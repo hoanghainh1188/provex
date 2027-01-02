@@ -29,6 +29,16 @@ impl<'a> Run<'a> {
         })?;
         Ok(match checked {
             None => StepReport::skipped(name, Skip::NoDependencyChange),
+            // Its packages cannot be fetched, audited or compared there
+            // (ADR-C05 D2), so no change of them passes.
+            Some(Ok(())) if self.req.steps.is_some() => report(
+                name,
+                StepStatus::Failed,
+                &[],
+                "the patch changes a manifest or a lockfile; in this run the dependencies must \
+                 stay as they are"
+                    .into(),
+            ),
             Some(Ok(())) => self.fetch_checked(tree)?,
             Some(Err(why)) => report(name, StepStatus::Failed, &[], why),
         })

@@ -311,7 +311,7 @@ fn plain(path: &str) -> bool {
 
 /// Writes the files of `base` under `dest` straight from the object store.
 /// Submodules are left out; symlinks are written as links.
-pub fn extract(repo: &Path, base: &str, dest: &Path) -> Result<(), GateError> {
+pub fn write_revision(repo: &Path, base: &str, dest: &Path) -> Result<(), GateError> {
     let listing = git_ok(repo, &["ls-tree", "-r", "-z", "--full-tree", base], None)?;
     // `<mode> <type> <sha>` TAB `<path>`
     let entries: Vec<(String, String, String)> = split_z(&listing)
@@ -397,7 +397,7 @@ impl BaseTree {
         let tree = Self {
             path: path.to_path_buf(),
         };
-        extract(repo, base, path)?;
+        write_revision(repo, base, path)?;
         Ok(tree)
     }
 

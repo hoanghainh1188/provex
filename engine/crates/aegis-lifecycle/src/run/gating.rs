@@ -327,6 +327,7 @@ pub(crate) async fn gate(
             })
             .collect();
         run_gate(&GateRequest {
+            steps: None,
             tofu_state: tofu_state.as_deref(),
             repo: &repo,
             base: &base,

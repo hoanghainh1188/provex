@@ -141,6 +141,7 @@ async fn run(
     let step_timeout = Duration::from_secs(cfg.run.step_timeout_s);
     tokio::task::spawn_blocking(move || {
         run_gate(&GateRequest {
+            steps: None,
             tofu_state: tofu_state.as_deref(),
             repo: &repo,
             base: &base,

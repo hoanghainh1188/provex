@@ -90,6 +90,7 @@ pub(super) fn exit_text(exit: Exit) -> String {
         Exit::TimedOut => "timed out".into(),
         Exit::Cancelled => "cancelled".into(),
         Exit::OutOfMemory { limit_mb } => out_of_memory(limit_mb),
+        Exit::Truncated => crate::command::OUTPUT_LOST.into(),
     }
 }
 

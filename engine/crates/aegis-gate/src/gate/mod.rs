@@ -15,9 +15,9 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use aegis_lang::{
-    DependencyTree, Placeholder, Profile, ReferenceUpdate, ResolvedProfile, SkipReason, Step,
-    TestOutput, check_advisory, check_license, default_licenses, deny_config, in_dir, join_dir,
-    osv_config, part_label, read_lockfile,
+    DependencyTree, Language, Placeholder, Profile, ReferenceUpdate, ResolvedProfile, SkipReason,
+    Step, TestOutput, check_advisory, check_license, default_licenses, deny_config, in_dir,
+    join_dir, osv_config, part_label, read_lockfile,
 };
 
 use crate::build_cache::BuildCache;
@@ -38,6 +38,7 @@ use crate::scope::{ScopePolicy, analyze_scope};
 use crate::secret_scan::{SecretPolicy, scan_patch};
 use crate::sidecar::{SidecarSession, Sidecars, check_sidecars};
 use crate::sonar::{self, SonarStep};
+use crate::steps::{StepCommand, StepSource, Steps, real_folder, run_step, step_env};
 use crate::{GateError, deps};
 
 mod base;
@@ -153,6 +154,10 @@ pub struct GateRequest<'a> {
     /// gate's host, outside the repo. The gate's steps read a copy of it;
     /// the agent never does.
     pub tofu_state: Option<&'a Path>,
+    /// Who runs every command, in place of this process and of `sandbox`
+    /// (ADR-C05 D2): `governed` mode. The dependencies must then stay as
+    /// they are, and Sonar does not run.
+    pub steps: Option<Steps>,
 }
 
 /// A repo's licenses and ignored advisories, on top of `policies/`.
@@ -357,7 +362,42 @@ fn check_parts(parts: &[GatePart<'_>]) -> Result<(), GateError> {
     Ok(())
 }
 
+/// Whether a command of the profile needs what a step cannot have: a folder
+/// or a variable of its own (ADR-C05 D1).
+pub fn needs_more_than_a_step(profile: &ResolvedProfile) -> bool {
+    let gate = &profile.gate;
+    profile.language() == Language::OpenTofu
+        || gate.dbt_target.is_some()
+        || matches!(
+            gate.test_output,
+            Some(TestOutput::Dbt | TestOutput::TofuPlanJson)
+        )
+}
+
+/// With [`GateRequest::steps`], nothing of the request may start a container
+/// of its own, or need one.
+fn check_steps(req: &GateRequest<'_>) -> Result<(), GateError> {
+    if req.steps.is_none() {
+        return Ok(());
+    }
+    let contained = all_parts(req)
+        .iter()
+        .any(|p| p.sandbox.is_some() || p.fetch.is_some() || p.build_cache.is_some());
+    let sidecars = req.sidecars.as_ref().is_some_and(|s| !s.specs.is_empty());
+    let unsupported = all_parts(req)
+        .iter()
+        .any(|p| needs_more_than_a_step(p.profile));
+    if contained || sidecars || unsupported || req.tofu_state.is_some() {
+        return Err(GateError::InvalidRequest(
+            "the runner's steps take no sandbox, fetch, build cache, sidecar, dbt or OpenTofu"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
 pub fn run_gate(req: &GateRequest<'_>) -> Result<GateReport, GateError> {
+    check_steps(req)?;
     let with_state = crate::tofu_state::supply(req)?;
     let report = run_supplied(with_state.as_ref().unwrap_or(req));
     if with_state.is_some() {

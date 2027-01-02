@@ -145,18 +145,19 @@ impl<'a> Run<'a> {
         }
         let pattern = self.part.profile.coverage.as_ref().map(|c| c.path.as_str());
         if let Some(pat) = pattern {
-            for old in aegis_lang::find_reports(&self.part.repo, pat) {
+            for old in self.reports(pat) {
                 std::fs::remove_file(&old).map_err(|e| GateError::io(&old, &e))?;
             }
         }
         let ran = self.run_in(&command.render(&[])?, false, name.id())?;
         let failed = |why: String| report(name, StepStatus::Failed, &[&ran], why);
-        let reports = pattern.map(|pat| (pat, aegis_lang::find_reports(&self.part.repo, pat)));
+        let reports = pattern.map(|pat| (pat, self.reports(pat)));
         Ok(match (ran.exit, &reports) {
             (Exit::Cancelled, _) => StepReport::skipped(name, Skip::Cancelled),
-            (e @ (Exit::TimedOut | Exit::Signal | Exit::OutOfMemory { .. }), _) => {
-                failed(format!("{}:\n{}", exit_text(e), tail(&ran.log)))
-            }
+            (
+                e @ (Exit::TimedOut | Exit::Signal | Exit::OutOfMemory { .. } | Exit::Truncated),
+                _,
+            ) => failed(format!("{}:\n{}", exit_text(e), tail(&ran.log))),
             (e, Some((pat, found))) if found.is_empty() => {
                 let p = self.part.repo.join(pat);
                 failed(format!(
@@ -170,7 +171,7 @@ impl<'a> Run<'a> {
                 let shown: Vec<String> = found
                     .iter()
                     .map(|p| {
-                        p.strip_prefix(&self.part.repo)
+                        p.strip_prefix(self.results())
                             .map(|rel| rel.display().to_string())
                             .unwrap_or_else(|_| p.display().to_string())
                     })
@@ -186,6 +187,24 @@ impl<'a> Run<'a> {
             // judged against the base by the test step (#104).
             _ => report(name, StepStatus::Passed, &[&ran], String::new()),
         })
+    }
+
+    /// The tree the steps leave their files in.
+    fn results(&self) -> &Path {
+        match &self.req.steps {
+            Some(steps) => &steps.results,
+            None => &self.part.repo,
+        }
+    }
+
+    /// The reports at `pattern` that the part's commands left.
+    fn reports(&self, pattern: &str) -> Vec<PathBuf> {
+        match &self.req.steps {
+            Some(steps) => real_folder(&steps.results, &self.part.dir)
+                .map(|dir| aegis_lang::find_reports(&dir, pattern))
+                .unwrap_or_default(),
+            None => aegis_lang::find_reports(&self.part.repo, pattern),
+        }
     }
 
     /// None of the steps rewrote a file of the patch.
@@ -205,7 +224,8 @@ impl<'a> Run<'a> {
     }
 
     pub(super) fn sonar(&self) -> Result<StepReport, GateError> {
-        let Some(step) = &self.req.sonar else {
+        // It needs a network and a token that a step never has (ADR-C05 D2).
+        let Some(step) = self.req.sonar.as_ref().filter(|_| self.req.steps.is_none()) else {
             return Ok(StepReport::skipped(StepName::Sonar, Skip::NotConfigured));
         };
         sonar::run(
