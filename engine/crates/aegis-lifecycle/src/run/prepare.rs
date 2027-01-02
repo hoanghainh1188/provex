@@ -160,6 +160,46 @@ where
     .await
 }
 
+/// The bug-fix lane, and no other, on the bug of a Run Contract.
+pub(super) async fn governed_and_work<P, S>(
+    platform: &Platform<P, S>,
+    ledger: &mut IssueLedger<'_, S>,
+    issue: &IssueInput,
+    first_message: &str,
+    cancel: &CancellationToken,
+) -> Result<Ending, LifecycleError>
+where
+    P: ModelProvider + Send + Sync + 'static,
+    S: LedgerStore + Send + Sync + 'static,
+{
+    let cfg = &platform.config;
+    if cancel.is_cancelled() {
+        return Ok(Ending::cancelled());
+    }
+    let (message, body) = (redact(first_message), redact(&issue.body));
+    let issue = &IssueInput {
+        body: body.text.clone(),
+        ..issue.clone()
+    };
+    let profiles = cfg.repo.profiles(&platform.profiles)?;
+    let record = ledger.record();
+    let (id, calls) = (record.issue_id.clone(), record.model_calls);
+    let resume = checkpoint::load(&platform.store, &id, &cfg.repo.path, calls).await;
+    if resume.is_none() {
+        ledger.secrets_redacted(count(body.count())).await?;
+        ledger.issue_read(&issue.title, &issue.url).await?;
+        ledger.classified(IssueKind::Bug).await?;
+    }
+    let work = Work {
+        profiles: &profiles,
+        issue,
+        first_message: message.text,
+        finish: &Finish::Publish,
+        resume,
+    };
+    work_from(platform, ledger, work, cancel).await
+}
+
 /// A feature's sub-job (#678): no triage, the ticket's; it starts from the
 /// branch of the sub-job it is stacked on, fetched from the fork, or from
 /// the main branch, and is told its part of the plan.
@@ -594,6 +634,17 @@ pub(super) fn language_conventions(profiles: &RepoProfiles) -> Option<String> {
     if parts.len() == 1 {
         return profiles.root().profile.conventions().map(str::to_owned);
     }
+    let naming = "Name files, and tests given to `run_tests` or as `repro_test`, by their path from \
+                  the repo root (`web/tests/cart.test.ts`): a test is then run with its \
+                  directory's command, in that directory.\n";
+    let root = profiles.root();
+    if parts
+        .iter()
+        .all(|p| p.profile.language() == root.language())
+    {
+        let conventions = root.profile.conventions().unwrap_or_default();
+        return Some(format!("{conventions}\n{naming}"));
+    }
     let mut text = String::from(
         "# Languages of this repo\n\nThis repo has more than one language; each directory below \
          goes by its own conventions and checks, the rest of the repo by the first:\n",
@@ -601,11 +652,8 @@ pub(super) fn language_conventions(profiles: &RepoProfiles) -> Option<String> {
     for part in parts {
         text.push_str(&format!("- {}\n", part.label()));
     }
-    text.push_str(
-        "\nName files, and tests given to `run_tests` or as `repro_test`, by their path from \
-         the repo root (`web/tests/cart.test.ts`): a test is then run with its directory's \
-         command, in that directory.\n",
-    );
+    text.push('\n');
+    text.push_str(naming);
     let mut seen = Vec::new();
     for part in parts {
         let language = part.profile.language();

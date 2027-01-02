@@ -28,6 +28,7 @@ mod golden_master;
 mod integrity;
 mod orphans;
 mod parts;
+mod planned;
 mod report;
 mod sandbox;
 mod scope;
@@ -61,6 +62,7 @@ pub use gate::{
 pub use git::{changed_lines, write_revision};
 pub use orphans::{ORPHAN_AGE, Swept, sweep_orphans, sweep_orphans_on_first_use};
 pub use parts::GatePart;
+pub use planned::PlannedChanges;
 pub use report::{
     GateReport, SidecarReport, Skip, StepName, StepReport, StepStatus, UpdatedReferences, tail,
 };

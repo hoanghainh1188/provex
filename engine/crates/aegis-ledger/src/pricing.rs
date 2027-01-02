@@ -14,6 +14,8 @@ use serde::Deserialize;
 use crate::LedgerError;
 use crate::record::TokenCounts;
 
+/// The prefix of Bedrock's inference profiles in Japan.
+const JAPAN_PROFILE: &str = "jp.";
 const PER_MILLION: f64 = 1_000_000.0;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -80,7 +82,8 @@ impl PriceTable {
     }
 
     /// Cost in $ of one model call. `regional` adds the Bedrock regional
-    /// surcharge.
+    /// surcharge; a model of a `jp.` profile has it whoever calls it, as
+    /// behind the model gateway of a governed run (ADR-C05 D9).
     pub fn cost(
         &self,
         model: &str,
@@ -100,7 +103,7 @@ impl PriceTable {
             + tokens.input as f64;
         let base =
             (input_price * weighted_input + output_price * tokens.output as f64) / PER_MILLION;
-        let surcharge = if regional {
+        let surcharge = if regional || model.starts_with(JAPAN_PROFILE) {
             1.0 + self.regional_surcharge
         } else {
             1.0
@@ -284,6 +287,19 @@ mod tests {
         let usage = tokens(1_000_000, 0, 0, 0, 0);
         assert_usd(t.cost("claude-sonnet-5-5", &usage, false).unwrap(), 2.0);
         assert_usd(t.cost("claude-sonnet-5-5", &usage, true).unwrap(), 2.2);
+    }
+
+    /// Behind the model gateway nothing but the name tells the region.
+    #[test]
+    fn a_model_of_a_japan_profile_always_has_the_surcharge_once() {
+        let t = table();
+        let usage = tokens(1_000_000, 0, 0, 0, 0);
+        let jp = "jp.anthropic.claude-sonnet-5-5";
+        for regional in [false, true] {
+            assert_usd(t.cost(jp, &usage, regional).unwrap(), 2.2);
+        }
+        let us = "us.anthropic.claude-sonnet-5-5";
+        assert_usd(t.cost(us, &usage, false).unwrap(), 2.0);
     }
 
     #[test]

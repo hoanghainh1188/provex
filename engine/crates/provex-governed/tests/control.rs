@@ -4,7 +4,7 @@ use std::future::pending;
 use std::sync::Arc;
 use std::time::Duration;
 
-use aegis_ledger::{JobEnd, JobEvent, JobObserver, JobTotals, StopCause};
+use aegis_ledger::{JobCounts, JobEnd, JobEvent, JobObserver, JobTotals, StopCause};
 use provex_contract::{
     PollResponseState as State, StopRequestReason as Reason, parse_start_request,
 };
@@ -218,4 +218,24 @@ async fn a_poll_that_confirms_what_was_never_sent_is_refused() {
     let (_folder, control) = a_run();
     let refused = control.poll(7);
     assert!(matches!(refused, Err(EventsError::UnknownSeq(7))));
+}
+
+/// D7: each poll has all the job did so far, so the runner sees that it still moves.
+#[tokio::test]
+async fn a_poll_tells_what_the_job_did_since_the_start() {
+    let (_folder, control) = a_run();
+    let progress = || {
+        let polled = control.poll(0).expect("poll");
+        serde_json::to_value(polled.progress).expect("JSON")
+    };
+    let counts = |model_calls, tool_calls, gate_steps| json!({"model_calls": model_calls, "tool_calls": tool_calls, "gate_steps": gate_steps});
+    assert_eq!(progress(), counts(0, 0, 0));
+    for (model_calls, tool_calls, gate_steps) in [(1, 0, 0), (0, 3, 0), (1, 0, 11)] {
+        control.counted(JobCounts {
+            model_calls,
+            tool_calls,
+            gate_steps,
+        });
+    }
+    assert_eq!(progress(), counts(2, 3, 11));
 }

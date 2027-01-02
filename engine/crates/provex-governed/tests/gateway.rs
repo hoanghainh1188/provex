@@ -1,10 +1,13 @@
 //! ADR-C05 D9: the model client and the models of the tiers of a governed run come from the start
 //! request and the contract.
 
+use aegis_ledger::Tier;
 use aegis_provider::{CachePlan, Effort, Message, ModelProvider, ProviderError, Request};
 use aegis_router::{ModelsConfig, TierModel};
 use provex_contract::{StartRequest, parse_start_request};
-use provex_governed::{AcceptedContract, GatewayError, accept, model_gateway, tier_models};
+use provex_governed::{
+    AcceptedContract, GatewayError, TierModels, accept, model_gateway, tier_models,
+};
 use serde_json::{Value, json};
 use support::{Signer, a_contract, fixtures};
 use wiremock::matchers::{header, method, path};
@@ -101,7 +104,8 @@ fn core_is_the_model_of_the_fingerprint() {
         core: tier(HAIKU, Some(Effort::Low)),
         expert: tier(SONNET, Some(Effort::High)),
     };
-    let models = tier_models(&accepted(&a_contract()), &image);
+    let TierModels { models, on_core } = tier_models(&accepted(&a_contract()), &image);
+    assert_eq!(on_core, []);
     assert_eq!(models.light, tier(HAIKU, None));
     // The effort was chosen for another model, which may not take it.
     assert_eq!(models.core, tier(SONNET, None));
@@ -116,7 +120,8 @@ fn a_tier_whose_model_is_not_allowed_takes_the_one_of_the_fingerprint() {
         expert: tier("jp.anthropic.claude-opus-5-5", Some(Effort::High)),
     };
     for (name, contract) in fixtures("valid") {
-        let models = tier_models(&accepted(&contract), &image);
+        let TierModels { models, on_core } = tier_models(&accepted(&contract), &image);
+        assert_eq!(on_core, [Tier::Light, Tier::Expert], "{name}");
         assert_eq!(models.light, tier(SONNET, None), "{name}");
         assert_eq!(models.core, tier(SONNET, Some(Effort::Low)), "{name}");
         assert_eq!(models.expert, tier(SONNET, None), "{name}");

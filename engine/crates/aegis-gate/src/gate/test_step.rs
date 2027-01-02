@@ -320,7 +320,12 @@ impl<'a> Run<'a> {
             in_dir(&part_dir, path).is_some_and(|p| dirs.iter().any(|d| is_inside(p, d)))
         };
         let before: BTreeSet<String> = self.all_changes.iter().map(|c| c.path.clone()).collect();
-        let changes = git::changes(self.req.repo, &self.base, &self.index)?;
+        let changes = git::changes(
+            self.req.repo,
+            &self.base,
+            &self.index,
+            self.req.scope.sees_ignored(),
+        )?;
         let mut written: BTreeSet<String> = self
             .snapshot
             .changed_since(self.req.repo)

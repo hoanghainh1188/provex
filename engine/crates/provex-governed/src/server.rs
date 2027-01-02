@@ -16,9 +16,9 @@ use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use provex_contract::{
-    Code, Count, ENGINE_API_VERSION, EngineApiBody, ParseError, PollResponse, PollResponseState,
-    Progress, RunEvent, RunResult, RunResultOutcome, StartRequest, TextBlock, parse_poll_request,
-    parse_start_request, parse_step_result, parse_stop_request,
+    Code, ENGINE_API_VERSION, EngineApiBody, ParseError, PollResponse, PollResponseState, RunEvent,
+    RunResult, RunResultOutcome, StartRequest, TextBlock, parse_poll_request, parse_start_request,
+    parse_step_result, parse_stop_request,
 };
 use serde::Serialize;
 use subtle::ConstantTimeEq;
@@ -407,12 +407,7 @@ impl Api {
         json(&PollResponse {
             api_version: api_version().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?,
             events: polled.events,
-            // No job counts yet (#119).
-            progress: Progress {
-                gate_steps: Count(0),
-                model_calls: Count(0),
-                tool_calls: Count(0),
-            },
+            progress: polled.progress,
             state: polled.state,
             step,
         })

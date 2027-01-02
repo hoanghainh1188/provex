@@ -175,6 +175,42 @@ pub struct RunSection {
     /// container of this process's own or on this machine.
     #[serde(skip)]
     pub steps: Option<std::sync::Arc<provex_governed::RunnerSteps>>,
+    /// The only ACI tools the agent gets, by the contract of a governed run
+    /// (ADR-C05 D9); `None` is every tool. Never read from a file.
+    #[serde(skip)]
+    pub tools: Option<Vec<String>>,
+}
+
+impl RunSection {
+    /// A governed job's: no PR, no container, cache or server of the
+    /// engine's own.
+    pub(crate) fn governed(state_dir: PathBuf, aci_bin: Option<PathBuf>) -> Self {
+        Self {
+            state_dir,
+            pricing: PathBuf::new(),
+            aci_bin,
+            step_timeout_s: default_step_timeout(),
+            max_tokens: default_max_tokens(),
+            context_window: default_context_window(),
+            draft_prs: true,
+            open_prs: false,
+            shadow: false,
+            sandbox: false,
+            docker: default_docker(),
+            sandbox_env: Default::default(),
+            sandbox_limits: Default::default(),
+            sandbox_runtime: None,
+            egress_image: default_egress_image(),
+            egress_ready_timeout_s: default_egress_ready_timeout(),
+            tofu: Default::default(),
+            ledger: Default::default(),
+            remote_execution: None,
+            remote_cache: None,
+            execution_pool: None,
+            steps: None,
+            tools: None,
+        }
+    }
 }
 
 /// `[run.tofu]` (#760): where OpenTofu gets its providers, on an
@@ -585,6 +621,10 @@ pub struct RepoConfig {
     /// Where the agent pushes and opens PRs. On the app path (ADR 0017)
     /// the upstream repo itself, with no `token_env`.
     pub fork: ForkConfig,
+    /// What a governed job may change, by its contract (ADR-C05 D5); never
+    /// read from a file.
+    #[serde(skip)]
+    pub planned: Option<aegis_gate::PlannedChanges>,
     /// Set on the app path (`[settings.app]`, ADR 0017): tokens come from
     /// the instance's GitHub App, minted per use, instead of
     /// `fork.token_env`.
@@ -709,6 +749,7 @@ impl RepoConfig {
             allow_test_deletion: p.allow_test_deletion,
             allow_test_skips: p.allow_test_skips,
             enforce: p.enforce,
+            planned: self.planned.clone(),
         }
     }
 
@@ -763,6 +804,21 @@ pub struct ForkConfig {
     /// access token when a job starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entra: Option<EntraConfig>,
+}
+
+impl ForkConfig {
+    /// No fork: a governed job opens no PR and reaches no Git host.
+    pub(crate) fn none() -> Self {
+        Self {
+            platform: ForkPlatform::default(),
+            owner: String::new(),
+            name: String::new(),
+            api: String::new(),
+            token_env: String::new(),
+            push_to_local: None,
+            entra: None,
+        }
+    }
 }
 
 /// A Microsoft Entra service principal (#636).

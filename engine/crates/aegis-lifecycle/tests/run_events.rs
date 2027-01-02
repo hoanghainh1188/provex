@@ -26,7 +26,7 @@ use crate::lifecycle::{
     searches,
 };
 #[path = "../../provex-governed/tests/support/mod.rs"]
-mod contracts;
+pub(crate) mod contracts;
 use contracts::{Signer, a_contract};
 
 /// Within the validity of every valid fixture.

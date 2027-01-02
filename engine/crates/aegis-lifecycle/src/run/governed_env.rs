@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use aegis_gate::{CancelToken, GateReport, StepEnd, needs_more_than_a_step};
-use aegis_lang::RepoProfiles;
+use aegis_lang::{ProfilePart, RepoProfiles};
 use aegis_orchestrator::McpServerSpec;
 use provex_governed::{RunnerSteps, StepSocket};
 use tokio_util::sync::CancellationToken;
@@ -37,7 +37,8 @@ pub(crate) struct GovernedEnv {
 }
 
 impl GovernedEnv {
-    /// A fresh worktree of `clone` at `start` in the steps' change folder.
+    /// A fresh worktree of `clone` at `start` in the steps' change folder. It
+    /// stays there however the job ends.
     pub(crate) fn create(
         clone: &Path,
         start: &str,
@@ -45,7 +46,7 @@ impl GovernedEnv {
         steps: &Arc<RunnerSteps>,
     ) -> Result<Self, LifecycleError> {
         std::fs::create_dir_all(job_dir).map_err(|e| LifecycleError::io(job_dir, &e))?;
-        let tree = Worktree::create(clone, start, &steps.change())?;
+        let tree = Worktree::create(clone, start, &steps.change())?.kept();
         let socket = steps.socket();
         Ok(Self {
             local: LocalExecutionEnv::of(tree, job_dir),
@@ -64,10 +65,24 @@ fn unsupported(cfg: &RunConfig, profiles: &RepoProfiles) -> Option<&'static str>
     if !cfg.repo.sidecars.is_empty() {
         return Some("its tests need a database next to them");
     }
-    if profiles.parts().len() > 1 {
+    if profiles.parts().len() > 1 && run_folder(cfg, profiles).is_none() {
         return Some("it has folders with a language of their own");
     }
     needs_more_than_a_step(profiles.root()).then_some("dbt and OpenTofu are not supported")
+}
+
+/// The part that is the one folder the contract lets the job work in
+/// (`repo_path`): it has the language of the run, as the rest then does.
+fn run_folder<'a>(cfg: &RunConfig, profiles: &'a RepoProfiles) -> Option<&'a ProfilePart> {
+    let planned = cfg.repo.planned.as_ref()?;
+    match profiles.parts() {
+        [root, part]
+            if part.dir == planned.folder && part.profile.language() == root.profile.language() =>
+        {
+            Some(part)
+        }
+        _ => None,
+    }
 }
 
 impl ExecutionEnv for GovernedEnv {
@@ -99,7 +114,9 @@ impl ExecutionEnv for GovernedEnv {
                 "this repo cannot run in governed mode: {why}"
             )));
         }
-        let fetch = match profiles.root().fetch.command() {
+        let part = run_folder(cfg, profiles).unwrap_or(&profiles.parts()[0]);
+        let folder = part.dir.clone();
+        let fetch = match part.profile.fetch.command() {
             Some(command) => Some(command.render(&[])?),
             None => None,
         };
@@ -122,7 +139,7 @@ impl ExecutionEnv for GovernedEnv {
                 let Some(argv) = fetch else {
                     return Ok(None);
                 };
-                let ran = steps.fetch("", &argv, timeout, &stop)?;
+                let ran = steps.fetch(&folder, &argv, timeout, &stop)?;
                 if ran.end == StepEnd::Exited(0) && !ran.truncated {
                     steps.keep_dependencies()?;
                     return Ok(None);

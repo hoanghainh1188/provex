@@ -3,8 +3,10 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use aegis_ledger::{FailCause, JobEnd, JobEvent, JobObserver, JobTotals, ObserverError, StopCause};
-use provex_contract::{PollResponseState, RunEvent, StopRequestReason};
+use aegis_ledger::{
+    FailCause, JobCounts, JobEnd, JobEvent, JobObserver, JobTotals, ObserverError, StopCause,
+};
+use provex_contract::{Count, PollResponseState, Progress, RunEvent, StopRequestReason};
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::sync::CancellationToken;
@@ -39,6 +41,7 @@ struct Runner {
     lost: bool,
     time_is_up: bool,
     finished: bool,
+    progress: Progress,
 }
 
 /// What the answer to `poll` says of the run.
@@ -46,6 +49,7 @@ struct Runner {
 pub struct Polled {
     pub state: PollResponseState,
     pub events: Vec<RunEvent>,
+    pub progress: Progress,
 }
 
 /// Why the engine may exit.
@@ -69,6 +73,11 @@ impl RunControl {
                 lost: false,
                 time_is_up: false,
                 finished: false,
+                progress: Progress {
+                    gate_steps: Count(0),
+                    model_calls: Count(0),
+                    tool_calls: Count(0),
+                },
             }),
             changed: Notify::new(),
         }
@@ -103,9 +112,14 @@ impl RunControl {
         } else {
             PollResponseState::Running
         };
+        let progress = runner.progress;
         drop(runner);
         self.changed.notify_waiters();
-        Ok(Polled { state, events })
+        Ok(Polled {
+            state,
+            events,
+            progress,
+        })
     }
 
     /// The result of the run was sent to the runner.
@@ -206,5 +220,12 @@ impl JobObserver for RunControl {
 
     fn time_is_up(&self) {
         self.runner().time_is_up = true;
+    }
+
+    fn counted(&self, new: JobCounts) {
+        let progress = &mut self.runner().progress;
+        progress.gate_steps.0 += i64::from(new.gate_steps);
+        progress.model_calls.0 += i64::from(new.model_calls);
+        progress.tool_calls.0 += i64::from(new.tool_calls);
     }
 }

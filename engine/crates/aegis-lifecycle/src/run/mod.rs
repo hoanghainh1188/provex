@@ -125,6 +125,8 @@ pub struct IssueReport {
     /// that ended [`Outcome::Diagnosed`]; a feature's RFC (#677), for a job
     /// that ended [`Outcome::AwaitingApproval`].
     pub diagnosis: Option<String>,
+    /// The agent's last final answer, redacted and capped, if it gave one.
+    pub answer: Option<AnswerSummary>,
     /// The feature's plan (#677), for a job that ended
     /// [`Outcome::AwaitingApproval`]: the store keeps it for the approval.
     pub plan: Option<crate::FeaturePlan>,
@@ -371,6 +373,24 @@ where
     run(platform, issue, Stage::Shadow(Box::new(shadow)), cancel).await
 }
 
+/// Fixes the bug of a Run Contract (ADR-C05 D5), which `first_message` tells
+/// the agent. No model is asked what kind of work it is, so no text of it can
+/// send the job to another lane.
+pub(crate) async fn run_governed<P, S>(
+    platform: Arc<Platform<P, S>>,
+    issue: IssueInput,
+    first_message: String,
+    observer: Arc<dyn JobObserver>,
+    cancel: CancellationToken,
+) -> Result<IssueReport, LifecycleError>
+where
+    P: ModelProvider + Send + Sync + 'static,
+    S: LedgerStore + Send + Sync + 'static,
+{
+    let stage = Stage::Governed(first_message, observer);
+    run(platform, issue, stage, cancel).await
+}
+
 /// What a run does.
 enum Stage {
     Issue(Option<Arc<dyn JobObserver>>),
@@ -380,6 +400,8 @@ enum Stage {
     Delivery(Box<crate::FeatureDelivery>),
     Restack(Box<crate::FeatureRestack>),
     Shadow(Box<crate::ShadowPatch>),
+    /// A bug of a Run Contract: the agent's first message.
+    Governed(String, Arc<dyn JobObserver>),
 }
 
 /// Runs a review round (#243) of `issue`'s PR under `issue.id`, its own
@@ -411,6 +433,7 @@ where
     let started = Instant::now();
     let observer = match &stage {
         Stage::Issue(observer) => observer.clone(),
+        Stage::Governed(_, observer) => Some(Arc::clone(observer)),
         _ => None,
     };
     let cfg = &platform.config;
@@ -476,6 +499,9 @@ where
             Stage::SubJob(task) => {
                 sub_job_and_work(&platform, &mut ledger, &issue, *task, cancel).await
             }
+            Stage::Governed(message, _) => {
+                governed_and_work(&platform, &mut ledger, &issue, &message, cancel).await
+            }
             Stage::Issue(_) => prepare_and_work(&platform, &mut ledger, &issue, cancel).await,
         }
     });
@@ -526,6 +552,7 @@ where
         patch: ending.patch,
         diagnosis: ending.diagnosis,
         plan: ending.plan,
+        answer: record.answer.clone(),
         cost_usd: record.cost_usd,
         model_calls: record.model_calls,
         hidden_tests_passed: record.hidden_tests_passed,

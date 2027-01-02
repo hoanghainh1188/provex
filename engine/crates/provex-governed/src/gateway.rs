@@ -1,5 +1,6 @@
 //! How a governed run reaches its models (ADR-C05 D9).
 
+use aegis_ledger::Tier;
 use aegis_provider::{ModelGateway, ProviderError};
 use aegis_router::{ModelsConfig, TierModel};
 use provex_contract::{RunContract, StartRequest};
@@ -42,10 +43,18 @@ pub(crate) fn is_allowed(contract: &RunContract, address: &str) -> bool {
         .any(|host| host.as_str() == address)
 }
 
+/// The models of a governed run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TierModels {
+    pub models: ModelsConfig,
+    /// The tiers whose own model the contract does not allow: they use Core's.
+    pub on_core: Vec<Tier>,
+}
+
 /// The model of each tier: Core is the one of the contract's fingerprint; Light and Expert are
 /// those of `image`, the table in the engine's image, or Core's when the contract does not allow
 /// them.
-pub fn tier_models(accepted: &AcceptedContract, image: &ModelsConfig) -> ModelsConfig {
+pub fn tier_models(accepted: &AcceptedContract, image: &ModelsConfig) -> TierModels {
     let contract = accepted.contract();
     let core = contract.agent.fingerprint_components.model_ref.as_str();
     let allowed_or_core = |tier: &TierModel| {
@@ -55,11 +64,20 @@ pub fn tier_models(accepted: &AcceptedContract, image: &ModelsConfig) -> ModelsC
             .any(|m| m.as_str() == tier.id);
         with_model(tier, if allowed { &tier.id } else { core })
     };
-    ModelsConfig {
+    let models = ModelsConfig {
         light: allowed_or_core(&image.light),
         core: with_model(&image.core, core),
         expert: allowed_or_core(&image.expert),
-    }
+    };
+    let on_core = [
+        (Tier::Light, &models.light, &image.light),
+        (Tier::Expert, &models.expert, &image.expert),
+    ]
+    .into_iter()
+    .filter(|(_, used, wanted)| used.id != wanted.id)
+    .map(|(tier, ..)| tier)
+    .collect();
+    TierModels { models, on_core }
 }
 
 /// `tier` with the model `id`. Its effort was chosen for its own model; another one may refuse it.

@@ -1,4 +1,7 @@
 // D-08 B01 AC4: file scope (G5) and forbidden agent actions (handbook Ch.4 §4.7).
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import type { AgentAction } from '@provex/platform-contracts';
 import { FORBIDDEN_AGENT_ACTIONS, GRANT_REQUIRED_AGENT_ACTIONS } from '@provex/platform-contracts';
 import { describe, expect, it } from 'vitest';
@@ -34,6 +37,21 @@ describe('checkScope (G5, N1)', () => {
 
   it('treats every file as out of scope when the plan is empty', () => {
     expect(check(['README.md'], [])).toEqual({ withinScope: false, outOfScope: ['README.md'] });
+  });
+
+  // The engine's gate compares the same way (ADR-C05 D5); its tests read the same file.
+  it('matches the cases shared with the engine', () => {
+    const file = path.resolve(__dirname, '../../../contracts/fixtures/planned-files/cases.json');
+    const cases = JSON.parse(readFileSync(file, 'utf8')) as {
+      pattern: string;
+      file: string;
+      platform: boolean;
+    }[];
+    expect(cases.length).toBeGreaterThan(40);
+    for (const { pattern, file, platform } of cases) {
+      const { withinScope } = check([file], [pattern]);
+      expect({ pattern, file, withinScope }).toEqual({ pattern, file, withinScope: platform });
+    }
   });
 
   it('accepts no changes', () => {

@@ -163,6 +163,7 @@ async fn tools_and_system_blocks_do_not_change_between_issues() {
         cwd: None,
         env: vec![],
         tools: None,
+        tools_optional: false,
     };
 
     let mut first_requests = Vec::new();

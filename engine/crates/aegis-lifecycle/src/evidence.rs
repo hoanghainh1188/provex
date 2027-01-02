@@ -7,7 +7,6 @@
 //! cannot be read does; out of tries, the job stops and no PR is opened.
 
 use std::path::{Component, Path};
-use std::process::Command;
 
 use crate::answer::FinalAnswer;
 use crate::tree_file::{MAX_TREE_FILE_BYTES, TreeReadError, read_in_tree};
@@ -91,7 +90,7 @@ fn versions(tree: &Path, base: &str, path: &str) -> Result<Vec<String>, String> 
         }
         Err(_) => None,
     };
-    let before = Command::new("git")
+    let before = crate::job::git_command()
         .arg("-C")
         .arg(tree)
         .args(["show", &format!("{base}:{path}")])

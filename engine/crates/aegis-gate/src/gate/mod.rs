@@ -448,7 +448,7 @@ fn run_checked(req: &GateRequest<'_>) -> Result<GateReport, GateError> {
     std::fs::create_dir_all(&logs).map_err(|e| GateError::io(&logs, &e))?;
     let base = git::resolve(req.repo, req.base)?;
     let index = work.join("index");
-    let changes = git::changes(req.repo, &base, &index)?;
+    let changes = git::changes(req.repo, &base, &index, req.scope.sees_ignored())?;
     let mut caches: Vec<String> = all
         .iter()
         .flat_map(|p| p.profile.profile.sandbox.cache_dirs.iter())
