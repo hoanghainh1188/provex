@@ -682,6 +682,7 @@ impl Modes {
                 locale: crate::resolve_locale(settings.locale, tenant_locale, self.default_locale)
                     .map_err(in_repo)?,
                 fork,
+                planned: None,
                 app,
             },
             identity: mode.identity.clone(),

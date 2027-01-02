@@ -8,11 +8,19 @@ use std::process::Command;
 
 use crate::LifecycleError;
 
-fn git(repo: &Path, args: &[&str]) -> Result<String, LifecycleError> {
-    let out = Command::new("git")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+/// Git without global or system config, and without the key of the Engine
+/// API (ADR-C05 D5).
+pub(crate) fn git_command() -> Command {
+    let mut git = Command::new("git");
+    git.env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env_remove(provex_governed::SESSION_KEY_ENV);
+    git
+}
+
+fn git(repo: &Path, args: &[&str]) -> Result<String, LifecycleError> {
+    let out = git_command()
         .args(["-c", "core.hooksPath=/dev/null", "-C"])
         .arg(repo)
         .args(args)
@@ -34,9 +42,7 @@ fn git(repo: &Path, args: &[&str]) -> Result<String, LifecycleError> {
 /// `path` as it is at `rev` in the clone (bytes: test data may be
 /// binary), or `None` when it does not exist there.
 pub fn show(repo: &Path, rev: &str, path: &str) -> Result<Option<Vec<u8>>, LifecycleError> {
-    let out = Command::new("git")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
+    let out = git_command()
         .args(["-c", "core.hooksPath=/dev/null", "-C"])
         .arg(repo)
         .args(["show", &format!("{rev}:{path}")])
@@ -177,9 +183,7 @@ fn hash_object(repo: &Path, bytes: &[u8]) -> Result<String, LifecycleError> {
         args: "hash-object --stdin".into(),
         message,
     };
-    let mut child = Command::new("git")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
+    let mut child = git_command()
         .arg("-C")
         .arg(repo)
         .args(["hash-object", "--stdin"])
@@ -209,6 +213,7 @@ fn hash_object(repo: &Path, bytes: &[u8]) -> Result<String, LifecycleError> {
 pub struct Worktree {
     clone: PathBuf,
     path: PathBuf,
+    kept: bool,
 }
 
 impl Worktree {
@@ -236,7 +241,15 @@ impl Worktree {
         Ok(Self {
             clone: clone.to_path_buf(),
             path: path.to_path_buf(),
+            kept: false,
         })
+    }
+
+    /// The same checkout, which stays when the job ends: whoever runs the
+    /// engine reads the change there (ADR-C05 D5).
+    pub(crate) fn kept(mut self) -> Self {
+        self.kept = true;
+        self
     }
 
     pub fn path(&self) -> &Path {
@@ -246,6 +259,9 @@ impl Worktree {
 
 impl Drop for Worktree {
     fn drop(&mut self) {
+        if self.kept {
+            return;
+        }
         let shown = self.path.display().to_string();
         let _ = git(&self.clone, &["worktree", "remove", "--force", &shown]);
         let _ = git(&self.clone, &["worktree", "prune"]);
@@ -255,6 +271,15 @@ impl Drop for Worktree {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn git_does_not_get_the_key_of_the_engine_api() {
+        let git = git_command();
+        let removed = git
+            .get_envs()
+            .any(|(k, v)| k == "SESSION_API_KEY" && v.is_none());
+        assert!(removed);
+    }
 
     /// A file for a reviewer to read (#432): past the store's cap, whole.
     #[test]

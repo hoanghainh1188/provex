@@ -1,0 +1,16 @@
+# The models of a governed run per tier (ADR-C05 D9), built into the engine.
+# Core is the model of the contract's fingerprint; the effort here counts only
+# when it is this one. Light and Expert are used when the contract allows them,
+# and are Core's model otherwise. A change here is a new image, so a new agent
+# fingerprint. Every model needs a price in pricing.toml.
+
+[light]
+id = "jp.anthropic.claude-haiku-5-5"
+
+[core]
+id = "jp.anthropic.claude-opus-5-5"
+effort = "low"
+
+[expert]
+id = "jp.anthropic.claude-opus-5-5"
+effort = "high"

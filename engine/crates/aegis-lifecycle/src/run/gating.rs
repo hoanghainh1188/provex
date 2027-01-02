@@ -252,6 +252,10 @@ pub(crate) async fn gate(
     let parts = profiles.parts()[1..]
         .iter()
         .map(|p| {
+            // Steps of the runner need none of it.
+            if steps.is_some() {
+                return Ok((None, None, None));
+            }
             Ok((
                 sandbox(cfg, p)?,
                 fetch_step(cfg, &p.profile),

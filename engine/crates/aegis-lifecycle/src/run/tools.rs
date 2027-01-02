@@ -18,7 +18,12 @@ pub(super) fn parts_file(
     let mut parts = Vec::new();
     // `RepoProfiles` keeps the order of `repo.dirs`, after the root.
     for (d, p) in cfg.repo.dirs.iter().zip(&profiles.parts()[1..]) {
-        let mounts: Vec<toml::Value> = sandbox(cfg, p)?
+        // A step of the runner mounts what it needs itself.
+        let sandbox = match cfg.run.steps {
+            Some(_) => None,
+            None => sandbox(cfg, p)?,
+        };
+        let mounts: Vec<toml::Value> = sandbox
             .map(|s| s.mounts.into_iter().chain(dbt.map(DbtProfile::mount)))
             .into_iter()
             .flatten()
@@ -167,7 +172,8 @@ pub(crate) fn tool_specs(
         args,
         cwd: None,
         env: aci_env,
-        tools: None,
+        tools: cfg.run.tools.clone(),
+        tools_optional: true,
     }];
     if let Some(cbm) = &cfg.codebase_memory {
         // One index directory for every repo: the server's daemon is one
@@ -191,6 +197,7 @@ pub(crate) fn tool_specs(
             cwd: Some(cwd),
             env: cbm.env.iter().map(|(k, v)| (k.clone(), fill(v))).collect(),
             tools: Some(cbm.tools.clone()),
+            tools_optional: false,
         });
     }
     Ok(specs)

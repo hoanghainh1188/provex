@@ -539,6 +539,8 @@ như sau, và chỉ đưa cho model các tool được mở:
 | `task_tracker` | Không tool nào. Mã được nhận, vì nó không cấp quyền gì mà engine phải giới hạn |
 | Mã khác, kể cả `tool:<key>` | Từ chối: `tool_not_enforceable` |
 
+- Đây là mức tối đa. `find_definition` và `find_references` cần language server, mà D2 không cho engine mở, nên model
+  không thấy hai tool này. `run_tests` cũng không có khi profile không có lệnh chạy một test (#119).
 - Không có `file_editor` thì engine cũng từ chối bằng `tool_not_enforceable`: nó không thể sửa bug mà không sửa file.
 - Các bước gate không phải tool của agent. Chúng luôn chạy, kể cả khi contract không có `terminal`.
 

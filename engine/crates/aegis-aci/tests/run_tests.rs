@@ -154,6 +154,7 @@ fn sandboxed(repo: &Scratch, docker: &str, timeout_s: u64) -> McpServerSpec {
         cwd: None,
         env: vec![],
         tools: Some(vec!["run_tests".into()]),
+        tools_optional: false,
     }
 }
 
@@ -600,6 +601,7 @@ async fn run_tests_reaches_a_real_postgres() {
                 .map(|h| vec![("DOCKER_HOST".to_owned(), h)])
                 .unwrap_or_default(),
             tools: Some(vec!["run_tests".into()]),
+            tools_optional: false,
         }
     };
     let test = json!({"test": "tests/test_db.py::test_reaches_postgres"});

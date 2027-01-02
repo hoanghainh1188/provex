@@ -14,7 +14,7 @@
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use aegis_ledger::{CHECKPOINT_VERSION, Checkpoint, IssueId, LedgerStore};
 use aegis_orchestrator::Session;
@@ -86,26 +86,23 @@ fn git(
         args: args.join(" "),
         message,
     };
-    let mut c = Command::new("git");
-    c.env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .args([
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "core.autocrlf=false",
-            "-C",
-        ])
-        .arg(dir)
-        .args(args)
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut c = crate::job::git_command();
+    c.args([
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "core.autocrlf=false",
+        "-C",
+    ])
+    .arg(dir)
+    .args(args)
+    .stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
     if let Some(index) = index {
         c.env("GIT_INDEX_FILE", index);
     }

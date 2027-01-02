@@ -27,6 +27,7 @@ mod feature_integrate;
 mod feature_job;
 mod feature_restack;
 pub mod flags;
+mod governed;
 pub mod injection;
 mod issue;
 mod job;
@@ -71,6 +72,7 @@ pub use feature::{
 pub use feature_integrate::FeatureDelivery;
 pub use feature_job::{FeatureTask, StackedOn};
 pub use feature_restack::{FeatureRestack, StackedPart};
+pub use governed::{GovernedFolders, run_governed_job};
 pub use issue::{HiddenTests, IssueInput, IssueSummary, open_github_issues};
 pub use memory::{
     ExtractedMemory, MemoryLesson, MergedPrFacts, PITFALL_KIND, extract_from_merged_pr,

@@ -12,6 +12,7 @@ mod dbt_sidecar;
 mod deprecation_batch;
 mod execution_pool;
 mod feature_restack;
+mod governed_job;
 mod governed_steps;
 mod lifecycle;
 mod memory_eval;

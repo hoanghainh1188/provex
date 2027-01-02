@@ -32,6 +32,7 @@ fn aci_spec(name: &str, repo: &Scratch, tools: Option<&[&str]>) -> McpServerSpec
         cwd: None,
         env: vec![],
         tools: tools.map(|t| t.iter().map(|s| (*s).to_owned()).collect()),
+        tools_optional: false,
     }
 }
 
@@ -313,6 +314,7 @@ async fn aci_and_codebase_memory_share_one_tool_list() {
             "search_graph".into(),
             "trace_path".into(),
         ]),
+        tools_optional: false,
     };
     let tools = McpTools::connect(&[aci_spec("aci", &repo, Some(&["open"])), cbm_spec])
         .await

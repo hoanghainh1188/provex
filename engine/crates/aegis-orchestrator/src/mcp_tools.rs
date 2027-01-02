@@ -40,6 +40,9 @@ pub struct McpServerSpec {
     pub env: Vec<(String, String)>,
     /// Tools to offer the agent; `None` offers every tool of the server.
     pub tools: Option<Vec<String>>,
+    /// `tools` is the most the agent may get: one the server does not have
+    /// is left out. Otherwise it is an error.
+    pub tools_optional: bool,
 }
 
 /// One MCP server on a remote execution host (#664): Streamable HTTP at
@@ -75,6 +78,14 @@ impl Endpoint<'_> {
         match self {
             Self::Local(s) => s.tools.as_ref(),
             Self::Remote(s) => s.tools.as_ref(),
+        }
+    }
+
+    /// The tools without which the server is of no use.
+    fn required(&self) -> Option<&Vec<String>> {
+        match self {
+            Self::Local(s) if s.tools_optional => None,
+            _ => self.tools(),
         }
     }
 }
@@ -205,7 +216,7 @@ async fn definitions_of(
         })?;
     let offered: BTreeSet<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
     if let Some(tool) = spec
-        .tools()
+        .required()
         .into_iter()
         .flatten()
         .find(|w| !offered.contains(w.as_str()))

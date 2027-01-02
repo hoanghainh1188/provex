@@ -408,10 +408,7 @@ fn without_project(d: &ToolDefinition) -> ToolDefinition {
 /// an empty set is a subset of every later one, and would stop the impact
 /// checks of the whole job without a word.
 pub(crate) fn changed_functions(repo: &Path, base: &str) -> Result<BTreeSet<String>, String> {
-    let out = std::process::Command::new("git")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_TERMINAL_PROMPT", "0")
+    let out = crate::job::git_command()
         .args(["-c", "core.hooksPath=/dev/null", "-C"])
         .arg(repo)
         .args([
@@ -827,6 +824,7 @@ mod tests {
                 ("CBM_RUNTIME_DIR".into(), runtime.display().to_string()),
             ],
             tools: Some(queries()),
+            tools_optional: false,
         };
         let tools = WithEdit {
             tools: McpTools::connect(&[spec]).await.unwrap(),
@@ -919,6 +917,7 @@ mod tests {
                 ("CBM_RUNTIME_DIR".into(), runtime.display().to_string()),
             ],
             tools: Some(vec![]),
+            tools_optional: false,
         };
         let tools = WithEdit {
             tools: McpTools::connect(&[spec]).await.unwrap(),

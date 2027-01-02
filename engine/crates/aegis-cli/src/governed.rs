@@ -7,8 +7,11 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use aegis_lifecycle::{GovernedFolders, run_governed_job};
+use provex_contract::TextBlock;
 use provex_governed::{
-    MAX_ENVELOPE_BYTES, ServeConfig, Served, SessionKey, StepImages, VerifyingKeys, accept, serve,
+    Job, MAX_ENVELOPE_BYTES, SESSION_KEY_ENV, ServeConfig, Served, SessionKey, StepImages,
+    VerifyingKeys, accept, serve,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -24,7 +27,6 @@ const STATE: &str = "/state";
 /// Written when the image is built (`engine/docker/engine/Dockerfile`).
 const STEP_IMAGES: &str = "/etc/provex/step-images.json";
 const HEALTH_WAIT: Duration = Duration::from_secs(2);
-const SESSION_KEY_ENV: &str = "SESSION_API_KEY";
 
 /// Where jobs come from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -154,13 +156,25 @@ pub async fn serve_run() -> Result<bool, String> {
         state: STATE.into(),
         step_images,
     };
-    // No job yet (#119): an accepted contract ends as failed.
-    match serve(listener, config, |_| async { None }).await {
+    match serve(listener, config, work).await {
         Ok(Served::Done) => Ok(true),
         Ok(Served::RunnerLost) => Err("the runner is lost".into()),
         Ok(Served::NoStart) => Err("no start came".into()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// The job of the accepted contract. One that could not start ends as failed.
+async fn work(job: Job) -> Option<TextBlock> {
+    let folders = GovernedFolders {
+        workspace: WORKSPACE.into(),
+        state: STATE.into(),
+        aci_bin: None,
+    };
+    run_governed_job(job, folders).await.unwrap_or_else(|e| {
+        eprintln!("aegis-local: the job broke: {e}");
+        None
+    })
 }
 
 fn step_images(file: &Path) -> Result<StepImages, String> {

@@ -341,6 +341,7 @@ mod tests {
             feature_lane: Default::default(),
             sidecars: vec![],
             locale: Default::default(),
+            planned: None,
             app: None,
             fork: crate::ForkConfig {
                 platform: crate::ForkPlatform::GitHub,
