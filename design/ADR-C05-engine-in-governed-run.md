@@ -488,8 +488,8 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
 
 | Kiểm | Mã |
 | --- | --- |
-| `parseEvent` nhận | `invalid_event` |
-| `source` là `engine` và loại nằm trong danh sách engine được gửi | `source_not_allowed`, `type_not_allowed` |
+| `parseEvent` nhận. Schema cũng giới hạn loại theo `source`, nên loại engine không được gửi bị từ chối ở đây | `invalid_event` |
+| `source` là `engine` | `source_not_allowed` |
 | `run_id`, `tenant_id`, `correlation_id` đúng như contract v6 đã lưu của run | `other_run`, `other_tenant`, `other_correlation` |
 | Run chưa kết thúc | `run_over` |
 | Đã có `seq` này: phải cùng `event_id` và cùng nội dung, khi đó không làm gì | `seq_conflict` |
@@ -502,7 +502,8 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
   không event nào của nhóm được lưu.
 - Khi từ chối, runner ghi `engine_events_refused` vào `run_events`: chỉ có mã và số event bị bỏ. Log cũng chỉ có
   hai giá trị đó. Run kết thúc `failed` / `engine_events_refused`, và container bị kill.
-- Cả câu trả lời `poll` không qua được `parsePollResponse` cũng bị xử lý như trên, với mã `invalid_event`.
+- Cả câu trả lời `poll` không qua được `parsePollResponse` cũng bị xử lý như trên, với mã `invalid_event`. Khi đó
+  không có số event, vì không đọc được câu trả lời.
 - Lỗi database không phải là từ chối: runner giữ nguyên `last_seq` và `poll` lại.
 
 *`run_ended`.* Chỉ ghi cho run có contract v6, vì event cần `correlation_id`, và contract 3 đến 5 không có.

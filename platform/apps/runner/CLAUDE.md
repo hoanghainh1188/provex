@@ -19,6 +19,7 @@ Rules for `platform/apps/runner`, the agent and model adapters (`platform/packag
 - Every run's change is measured outside the sandbox (`review-size.ts`): lock files and only the base commit's `linguist-generated` files count apart, never a `.gitattributes` the run changed; `diff_measured` holds counts, never a path; over `run.review_limits`, or not measured, G5 is HITL (ADR-M95). [R142]
 - A stronger sandbox runtime only from `SDLC_RUNNER_SANDBOX_RUNTIME` (`runsc`, `kata`), only on sandbox, scoring, engine and step containers, never on tool or gateway containers, never on a rootless Engine (ADR-M25 §2.12). [R150]
 - A step of a ProvEx Engine run: one container per command, one at a time, only through `assertSafeStepSpec`, with an image from the engine image's label; only folders of the run's state volume, never `/state/change`; no secret name in its environment; no network for a `check`. After a stop no step starts. Command, paths and output are never logged (ADR-C05 D2, D8). [R166]
+- The Run Events of a ProvEx Engine: confirm a `seq` only after it is stored; a refused event kills the engine and fails the run, logged by code and count only. A lost engine is killed, then its queue is read from the state volume, and only then is the sandbox removed (ADR-C05 D6, D7). [R168]
 
 ## Commands
 Run from the repo root.
