@@ -64,6 +64,18 @@ pub(crate) fn failing(output: &str) -> BTreeSet<String> {
     failed
 }
 
+/// Whether the run skipped the node `name`, as one it depends on failed:
+/// `21 of 24 SKIP test <name> ... [SKIP]`.
+pub(super) fn skipped(output: &str, name: &str) -> bool {
+    output
+        .lines()
+        .filter_map(|l| l.split_once(" SKIP "))
+        .any(|(_, node)| {
+            node.split_whitespace()
+                .any(|w| w == name || w.rsplit('.').next() == Some(name))
+        })
+}
+
 /// [`failing`] on the base revision of the repro step: the gate builds the
 /// base in a fresh directory, so a node whose relation is not there failed
 /// because the selector did not build it, not because of the issue.

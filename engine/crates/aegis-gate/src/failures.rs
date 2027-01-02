@@ -11,11 +11,14 @@ mod js;
 mod phpunit;
 mod surefire;
 mod tofu;
+mod unproven;
 
 use std::collections::BTreeSet;
 
 use aegis_lang::{CustomHarness, TestOutput};
 use regex::Regex;
+
+pub(crate) use unproven::unproven;
 
 pub fn failing_tests(format: TestOutput, output: &str) -> BTreeSet<String> {
     failing_tests_with(format, None, output)
@@ -304,16 +307,8 @@ fn libtest(output: &str, harness: Option<&Harness>) -> BTreeSet<String> {
             failed.insert(format!("{binary}::{name}"));
             continue;
         }
-        if let Some(rest) = line.strip_prefix("Running ") {
-            binary = rest
-                .rsplit_once('(')
-                .and_then(|(_, p)| p.strip_suffix(')'))
-                .and_then(|p| p.rsplit('/').next())
-                .map(|file| file.rsplit_once('-').map_or(file, |(name, _)| name))
-                .unwrap_or(rest)
-                .to_owned();
-        } else if let Some(name) = line.strip_prefix("Doc-tests ") {
-            binary = format!("doc:{name}");
+        if let Some(name) = libtest_binary(line) {
+            binary = name;
         } else if let Some(name) = line
             .strip_prefix("test ")
             .and_then(|l| l.strip_suffix(" ... FAILED"))
@@ -323,6 +318,21 @@ fn libtest(output: &str, harness: Option<&Harness>) -> BTreeSet<String> {
     }
     close(&binary, &mut open, &mut failed);
     failed
+}
+
+/// The test binary a line of Cargo's says it starts.
+fn libtest_binary(line: &str) -> Option<String> {
+    if let Some(name) = line.strip_prefix("Doc-tests ") {
+        return Some(format!("doc:{name}"));
+    }
+    let rest = line.strip_prefix("Running ")?;
+    let name = rest
+        .rsplit_once('(')
+        .and_then(|(_, p)| p.strip_suffix(')'))
+        .and_then(|p| p.rsplit('/').next())
+        .map(|file| file.rsplit_once('-').map_or(file, |(name, _)| name))
+        .unwrap_or(rest);
+    Some(name.to_owned())
 }
 
 /// pytest's last line: `1 failed, 2 passed in 0.12s`, with or without the

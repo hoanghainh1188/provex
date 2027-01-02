@@ -39,6 +39,35 @@ pub(super) fn failing(output: &str) -> BTreeSet<String> {
     failed
 }
 
+/// The packages whose tests all ran: `ok <package>`, or `FAIL <package>`
+/// after the test binary's own closing line, a lone `FAIL`, or `PASS` when
+/// what failed came after the tests (`TestMain`). A panic, a fatal error, a
+/// timeout, `os.Exit` or a signal ends the binary before that line, also
+/// when a test is already named as failing.
+pub(super) fn finished(output: &str) -> BTreeSet<String> {
+    let mut finished = BTreeSet::new();
+    let mut closed = false;
+    for line in output.lines() {
+        if let Some(rest) = line.strip_prefix("FAIL\t") {
+            if std::mem::take(&mut closed) {
+                finished.insert(rest.split('\t').next().unwrap_or(rest).to_owned());
+            }
+        } else if let Some(rest) = line.strip_prefix("ok ") {
+            closed = false;
+            if !rest.contains("[no tests to run]") {
+                let rest = rest.trim_start();
+                finished.insert(rest.split('\t').next().unwrap_or(rest).to_owned());
+            }
+        } else if line == "FAIL" || line == "PASS" {
+            closed = true;
+        } else if line.starts_with("panic: ") || line.starts_with("fatal error: ") {
+            // That line was a test's own output.
+            closed = false;
+        }
+    }
+    finished
+}
+
 /// Whether no package built, so no test ran (#768): every package result
 /// is `FAIL <package> [build failed]` or `[setup failed]`. A package that
 /// ran (`ok`, or `FAIL <package>\t<time>`) or a failing test means tests

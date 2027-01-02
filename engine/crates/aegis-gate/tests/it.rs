@@ -9,6 +9,7 @@ mod fixture_copy;
 
 mod airflow_exports_gate;
 mod checkov_gate;
+mod crashed_rerun_gate;
 mod data_pipeline_eval;
 mod dbt_packages_gate;
 mod dbt_sandbox_eval;

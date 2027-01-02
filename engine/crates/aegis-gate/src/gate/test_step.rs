@@ -218,9 +218,10 @@ impl<'a> Run<'a> {
 
     /// Runs `suspects` again: alone through the profile's `repro_test` and
     /// the runner's own selector, up to `reruns` times while any still
-    /// fails; otherwise, or when such a run shows it did not run them all
-    /// or read no failing test, the whole suite once. The runs, and the
-    /// suspects that failed in every one; `None` when cancelled.
+    /// fails; otherwise, or when such a run does not show it ran them all,
+    /// the whole suite once. The runs, and the suspects none of them
+    /// cleared: a run that crashed before it got to a test does not clear
+    /// it (#161). `None` when cancelled.
     pub(super) fn rerun(
         &self,
         suspects: &BTreeSet<String>,
@@ -228,8 +229,9 @@ impl<'a> Run<'a> {
         test_argv: &[String],
     ) -> Result<Option<Reruns>, GateError> {
         let harness = self.part.profile.gate.harness.as_ref();
-        let read = |ran: &Ran| failing_tests_with(format, harness, &read_log(&ran.log));
         let gate = &self.part.profile.gate;
+        // A run killed by a signal stopped as well, whatever it printed.
+        let stopped = |exit: Exit| exit.cut_short() || exit == Exit::Signal;
         let selected = match (selector(format, suspects), gate.repro_test.command()) {
             (Some(test), Some(repro)) => Some(repro.render(&[(Placeholder::Test, &test)])?),
             _ => None,
@@ -242,19 +244,20 @@ impl<'a> Run<'a> {
                 if ran.exit == Exit::Cancelled {
                     return Ok(None);
                 }
-                let (failing, unclear) = if ran.exit.cut_short() {
+                let (failing, unclear) = if stopped(ran.exit) {
                     (BTreeSet::new(), true)
-                } else if ran.exit.success() {
-                    let output = read_log(&ran.log);
-                    (BTreeSet::new(), missed(format, &output, suspects))
                 } else {
-                    let failing = read(&ran);
-                    let unclear = failing.is_empty();
-                    (failing, unclear)
+                    let output = read_log(&ran.log);
+                    if ran.exit.success() {
+                        (BTreeSet::new(), missed(format, &output, suspects))
+                    } else {
+                        let unclear = !unproven(format, harness, &output, &still).is_empty();
+                        (failing_tests_with(format, harness, &output), unclear)
+                    }
                 };
                 runs.push(ran);
+                // What earlier runs cleared stays so.
                 if unclear {
-                    still = suspects.clone();
                     break;
                 }
                 still.retain(|t| failing.contains(t));
@@ -267,14 +270,14 @@ impl<'a> Run<'a> {
         if again.exit == Exit::Cancelled {
             return Ok(None);
         }
-        // Cut short, it clears no test.
-        if !again.exit.cut_short() {
-            let failing = if again.exit.success() {
-                BTreeSet::new()
-            } else {
-                read(&again)
-            };
-            still.retain(|t| failing.contains(t));
+        // Stopped, it clears no test.
+        if again.exit.success() {
+            still.clear();
+        } else if !stopped(again.exit) {
+            let output = read_log(&again.log);
+            let failing = failing_tests_with(format, harness, &output);
+            let unproven = unproven(format, harness, &output, &still);
+            still.retain(|t| failing.contains(t) || unproven.contains(t));
         }
         runs.push(again);
         Ok(Some((runs, still)))
