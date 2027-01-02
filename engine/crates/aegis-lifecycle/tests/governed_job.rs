@@ -397,7 +397,11 @@ async fn a_signed_contract_becomes_a_fix_the_runner_can_read() {
 
     assert_eq!(ended.progress["model_calls"], 5);
     assert_eq!(ended.progress["tool_calls"], 4);
-    assert_eq!(ended.progress["gate_steps"], 11);
+    // Those the gate ran, not those it skipped.
+    let ran = |e: &&Value| matches!(e["payload"]["result"].as_str(), Some("pass" | "fail"));
+    let steps = ended.events.iter().filter(ran).count();
+    assert!(steps >= 5, "{:#?}", ended.events);
+    assert_eq!(ended.progress["gate_steps"], steps);
     // 5 calls · (1000·$2 + 100·$10) / 1M = $0.015, and 10% for `jp.`.
     assert_eq!(ended.last()["payload"]["cost_usd"], "0.0165");
 }
@@ -429,6 +433,31 @@ async fn a_change_outside_the_plan_fails_the_gate_until_it_is_undone() {
     assert_eq!(run.changed(), ["src/lib.rs", "tests/fourth_item.rs"]);
     let told = run.calls_of(HAIKU).await;
     assert!(told[0].to_string().contains("src/extra.rs"), "{told:?}");
+}
+
+/// The agent hides the file from git, and never undoes it: the run does not
+/// succeed, and its report does not say that it did.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_change_fails_the_gate_and_the_report_says_so() {
+    if !tools_ready() {
+        return;
+    }
+    let scratch = repo_with_bug();
+    let mut contract = contract_for(&scratch);
+    contract["max_iterations"] = json!(6);
+    let hide = json!({"file": "src/.gitignore", "content": "*\n!lib.rs\n"});
+    let turns = vec![
+        create_repro("t1"),
+        fix("t2"),
+        call("t3", "create_file", hide),
+        fixed_answer(),
+    ];
+    let mut run = Run::start(scratch, contract, turns).await;
+    let ended = run.finish().await;
+    assert_eq!(ended.gate("scope")[0], "fail", "{:#?}", ended.events);
+    assert_ne!(ended.result["outcome"], "succeeded");
+    let report = ended.result["report"]["text"].as_str().expect("a report");
+    assert!(report.starts_with("This change did not pass"), "{report}");
 }
 
 /// Every command runs in `repo_path`, and the plan's files are from the root of the repo.

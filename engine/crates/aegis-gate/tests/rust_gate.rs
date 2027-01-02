@@ -1280,6 +1280,16 @@ fn a_change_the_plan_does_not_name_fails_the_gate() {
     assert!(detail.contains("src/other.rs"), "{detail}");
     assert!(!detail.contains("src/planned.rs"), "{detail}");
     assert_eq!(scope_of(&["src/*.rs"]).0, StepStatus::Passed);
+
+    // An ignore rule hides nothing: not one the patch adds, nor one of the repo.
+    repo.write("src/.gitignore", ".gitignore\nhidden.rs\n");
+    repo.write("src/hidden.rs", "\n");
+    repo.write("target/out.rs", "\n");
+    let (status, detail) = scope_of(&["src/other.rs", "src/planned.rs"]);
+    assert_eq!(status, StepStatus::Failed);
+    for hidden in ["src/.gitignore", "src/hidden.rs", "target/out.rs"] {
+        assert!(detail.contains(hidden), "{hidden}: {detail}");
+    }
 }
 
 #[test]

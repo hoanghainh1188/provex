@@ -172,7 +172,10 @@ async fn work(job: Job) -> Option<TextBlock> {
         aci_bin: None,
     };
     run_governed_job(job, folders).await.unwrap_or_else(|e| {
-        eprintln!("aegis-local: the job broke: {e}");
+        eprintln!(
+            "aegis-local: the job broke: {}",
+            e.to_string().escape_debug()
+        );
         None
     })
 }

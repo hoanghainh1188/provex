@@ -386,6 +386,8 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
 - **`planned_files` và `repo_path` do bước `scope` của gate kiểm.** File đổi nằm ngoài một trong hai thì bước này fail,
   và agent được báo tên file để sửa. Luật này luôn bật, khác với các giới hạn `scope` có sẵn. File test tái hiện bug
   cũng phải nằm trong plan, giống G5. Prompt có danh sách này, để agent biết trước khi sửa.
+  File bị `.gitignore` bỏ qua cũng được tính là file đổi. Agent viết được `.gitignore`, nên nếu không tính thì nó giấu được
+  file khỏi gate trong khi test vẫn chạy với file đó.
 - **Cách so** giống `checkScope` của platform: đúng nguyên văn, hoặc theo pattern `*`, `**`, `?` và `{a,b}`. `*` và `**`
   không khớp tên bắt đầu bằng dấu chấm. Pattern dùng cú pháp khác (`[...]`, `@(...)`, `{1..3}`, `\`) chỉ khớp nguyên
   văn, nên engine có thể chặt hơn G5, không bao giờ lỏng hơn. Một bảng ca mẫu chung được test ở cả hai phía. Engine tự
@@ -400,7 +402,8 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
 - Không mở PR và không có token của Git host nào. Test chứng minh không có lời gọi nào tới Git host và không có push.
 - Process con (git, ACI) không nhận `SESSION_API_KEY`.
 - **Báo cáo** trong `run_result` lấy từ câu trả lời cuối của agent: nguyên nhân, các chỗ đã sửa, test tái hiện, hoặc lý do
-  bỏ cuộc. Báo cáo được che secret và cắt theo giới hạn của contract. Không có câu trả lời thì báo cáo là `null`.
+  bỏ cuộc. Nếu agent nói đã sửa mà gate không qua, báo cáo nói rõ điều đó ở dòng đầu. Báo cáo được che secret và cắt
+  theo giới hạn của contract. Không có câu trả lời thì báo cáo là `null`.
 
 ### D6 – Run Event: engine giữ, runner kéo về
 

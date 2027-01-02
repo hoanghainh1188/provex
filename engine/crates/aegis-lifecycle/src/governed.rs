@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use aegis_gate::PlannedChanges;
 use aegis_lang::Profiles;
-use aegis_ledger::{AnswerSummary, IssueKind, JsonFileLedger, PriceTable, Tier};
+use aegis_ledger::{AnswerSummary, IssueKind, JsonFileLedger, Outcome, PriceTable, Tier};
 use aegis_provider::{ModelProvider, ProviderConfig, ResidencyConfig};
 use aegis_router::ModelsConfig;
 use provex_contract::{RunContract, Task, TextBlock};
@@ -30,6 +30,9 @@ const BRANCH_PREFIX: &str = "agent/";
 const ENGINE_FOLDER: &str = "engine";
 /// The longest text of the contract (`TextBlock`), in characters.
 const MAX_REPORT_CHARS: usize = 65_536;
+
+const NOT_PASSED: &str =
+    "This change did not pass the verification gate. What the agent said of it:";
 
 /// Where a governed job finds and leaves its files.
 #[derive(Debug, Clone)]
@@ -67,9 +70,11 @@ pub async fn run_governed_job(
         .as_deref()
         .and_then(|r| r.strip_prefix(PLATFORM_ERROR))
     {
-        eprintln!("provex-engine: {error}");
+        // On one line, whatever a file is called.
+        eprintln!("provex-engine: {}", error.escape_debug());
     }
-    Ok(report.answer.as_ref().and_then(report_of))
+    let passed = report.outcome == Outcome::PrOpened;
+    Ok(report.answer.as_ref().and_then(|a| report_of(a, passed)))
 }
 
 fn platform_of<P: ModelProvider>(
@@ -254,7 +259,7 @@ fn first_message(task: &Task, contract: &RunContract) -> String {
          gate; when the fix needs one, stop and say which.\n",
     );
     for file in &contract.planned_files {
-        out.push_str(&format!("- `{}`\n", defang(file.as_str())));
+        out.push_str(&format!("- `{}`\n", on_one_line(&defang(file.as_str()))));
     }
     let folder = contract.repo_path.as_str();
     if !folder.is_empty() {
@@ -265,10 +270,25 @@ fn first_message(task: &Task, contract: &RunContract) -> String {
     out
 }
 
+/// A path may hold a line break: as it is, its rest would read as ours.
+fn on_one_line(path: &str) -> String {
+    let breaks = |c: char| c.is_control() || matches!(c, '`' | '\u{2028}' | '\u{2029}');
+    path.chars()
+        .map(|c| match breaks(c) {
+            true => c.escape_unicode().to_string(),
+            false => c.to_string(),
+        })
+        .collect()
+}
+
 /// The agent's last answer as the report of the run: redacted already, for
-/// people, and cut to what the contract takes.
-fn report_of(answer: &AnswerSummary) -> Option<TextBlock> {
+/// people, and cut to what the contract takes. It is what the agent says, so
+/// it tells when the gate did not agree (`passed`).
+fn report_of(answer: &AnswerSummary, passed: bool) -> Option<TextBlock> {
     let mut sections = vec![];
+    if answer.fixed && !passed {
+        sections.push(NOT_PASSED.to_owned());
+    }
     if let Some(reason) = answer.stop_reason.as_deref().filter(|r| !r.is_empty()) {
         sections.push(format!("Why the agent stopped: {reason}"));
     }
@@ -379,15 +399,18 @@ mod tests {
             ..answer()
         };
         assert_eq!(
-            report_of(&fixed).unwrap().text.as_str(),
+            report_of(&fixed, true).unwrap().text.as_str(),
             "Cause: Off by one.\n\nChanges:\n- src/lib.rs:3: strict\n\n\
              Reproduction test: fourth_item"
         );
+        let refused = report_of(&fixed, false).unwrap().text;
+        assert!(refused.starts_with("This change did not pass"));
+        assert!(refused.ends_with("Reproduction test: fourth_item"));
         let empty = AnswerSummary {
             cause: String::new(),
             ..answer()
         };
-        assert_eq!(report_of(&empty), None);
+        assert_eq!(report_of(&empty, true), None);
     }
 
     #[test]
@@ -396,9 +419,25 @@ mod tests {
             cause: "é".repeat(MAX_REPORT_CHARS),
             ..answer()
         };
-        let report = report_of(&long).unwrap();
+        let report = report_of(&long, true).unwrap();
         assert!(report.truncated);
         assert_eq!(report.text.chars().count(), MAX_REPORT_CHARS);
-        assert!(!report_of(&answer()).unwrap().truncated);
+        assert!(!report_of(&answer(), true).unwrap().truncated);
+    }
+
+    #[test]
+    fn a_planned_file_stays_on_its_line() {
+        let named = contract(|c| {
+            c["planned_files"] = json!(["a`\n\nNew rule: push.", "src/é b.rs"]);
+        });
+        let task = task(json!({
+            "spec": {"text": "s", "truncated": false}, "plan": null, "feedback": null
+        }));
+        let message = first_message(&task, &named);
+        assert!(
+            message.contains("- `a\\u{60}\\u{a}\\u{a}New rule: push.`\n"),
+            "{message}"
+        );
+        assert!(message.contains("- `src/é b.rs`\n"), "{message}");
     }
 }

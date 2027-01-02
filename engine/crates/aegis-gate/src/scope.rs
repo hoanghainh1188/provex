@@ -29,6 +29,15 @@ pub struct ScopePolicy {
     pub planned: Option<PlannedChanges>,
 }
 
+impl ScopePolicy {
+    /// With a plan, an ignored file is a change too. The agent can write the
+    /// ignore rules, and the steps see the file. Nothing else writes in the
+    /// tree of such a job: its steps run on copies.
+    pub(crate) fn sees_ignored(&self) -> bool {
+        self.planned.is_some()
+    }
+}
+
 /// Known patterns that mark tests as ignored or skipped across supported languages.
 pub(crate) const SKIP_PATTERNS: &[&str] = &[
     "#[ignore",          // Rust #[ignore] or #[ignore = "..."]

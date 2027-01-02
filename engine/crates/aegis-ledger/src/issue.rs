@@ -381,8 +381,11 @@ impl<'a, S: LedgerStore> IssueLedger<'a, S> {
         passed_files: Option<u64>,
     ) -> Result<(), LedgerError> {
         self.passed_files = passed_files.or(self.passed_files);
+        let ran = steps
+            .iter()
+            .filter(|s| s.result != crate::GateStepResult::NotRun);
         self.count(JobCounts {
-            gate_steps: u32::try_from(steps.len()).unwrap_or(u32::MAX),
+            gate_steps: u32::try_from(ran.count()).unwrap_or(u32::MAX),
             ..JobCounts::default()
         });
         self.tell(JobEvent::GateRan(steps)).await

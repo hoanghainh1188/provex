@@ -151,11 +151,21 @@ pub struct Change {
 
 /// Paths the working tree changes against `base`, through a scratch index
 /// at `index`: modified, added, deleted, both sides of a rename, new files
-/// not ignored. Ignored files are listed by [`ignored`].
-pub fn changes(repo: &Path, base: &str, index: &Path) -> Result<Vec<Change>, GateError> {
+/// not ignored. Ignored files are listed by [`ignored`], or are changes as
+/// any other with `with_ignored`.
+pub fn changes(
+    repo: &Path,
+    base: &str,
+    index: &Path,
+    with_ignored: bool,
+) -> Result<Vec<Change>, GateError> {
     let _ = std::fs::remove_file(index);
     git_ok(repo, &["read-tree", base], Some(index))?;
-    git_ok(repo, &["add", "--all", "--", "."], Some(index))?;
+    let add: &[&str] = match with_ignored {
+        true => &["add", "--all", "--force", "--", "."],
+        false => &["add", "--all", "--", "."],
+    };
+    git_ok(repo, add, Some(index))?;
     let raw = git_ok(
         repo,
         &[
@@ -526,7 +536,7 @@ new file mode 100644
         let named = super::git_dir(&tree).unwrap();
         assert!(named.starts_with(root.canonicalize().unwrap().join("clone")));
         let base = super::resolve(&tree, "HEAD").unwrap();
-        let changes = super::changes(&tree, &base, &root.join("index")).unwrap();
+        let changes = super::changes(&tree, &base, &root.join("index"), false).unwrap();
         let paths: Vec<&str> = changes.iter().map(|c| c.path.as_str()).collect();
         assert_eq!(paths, ["b.txt"]);
         std::fs::remove_dir_all(&root).unwrap();
@@ -561,7 +571,7 @@ new file mode 100644
         assert!(marker.exists(), "the attack does not reproduce");
         std::fs::remove_file(&marker).unwrap();
 
-        let refused = super::changes(&tree, "HEAD", &root.join("index")).unwrap_err();
+        let refused = super::changes(&tree, "HEAD", &root.join("index"), false).unwrap_err();
         assert!(refused.to_string().contains("#902"), "{refused}");
         assert!(!marker.exists(), "the filter ran on the host");
 
