@@ -7,7 +7,7 @@
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner tạo container cho từng bước (D1, D2); platform push và mở PR (D5); chỉ thay phần liên quan của ADR-C01 |
 | Liên quan | Issue #112; ADR-C01 D1, D3, D6, D10, mục 3, 5 và 7; ADR-C04 D3, D6; ADR-E23; ADR-M25, ADR-M29, ADR-M38, ADR-M42, ADR-M80, ADR-M81 mục 2.5, ADR-M105; `platform/apps/runner/CLAUDE.md` |
 | Thay thế | Một phần ADR-C01, chỉ cho chế độ `governed`: câu chính của D3, dòng "Tạo PR đa forge, review round" ở mục 3, và `run.heartbeat` cùng `pr.opened` do engine gửi ở mục 5. Phần còn lại của ADR-C01 giữ nguyên |
-| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi. 2027-01-02 (#156, Harry duyệt): D3 thêm "Chi tiết để engine làm server": lệnh, port, thứ tự kiểm một lời gọi, và lúc nào engine thoát. D9 thêm cách engine hiểu mã tool có sẵn, và cách chọn profile ngôn ngữ từ `repo_path`. Lý do: register chỉ có ba mã tool chung, khác tên tool của engine; contract không có ngôn ngữ của repo. Không quyết định nào đổi. 2027-01-02 (#157, Harry duyệt): D1 bỏ giới hạn "formatter đọc stdin chưa hỗ trợ", và thêm dbt, OpenTofu và repo nhiều ngôn ngữ vào phần chưa hỗ trợ. D2 thêm "Chi tiết để engine chạy bước": engine đồng bộ cây và chép thư mục dependency thế nào, ACI nhờ engine chạy bước qua đâu, và cách kết thúc nào của bước không pass. Lý do: formatter của Rust cũng đọc stdin, nên giữ giới hạn cũ thì pilot không sửa được file Rust; runner không mount được cache nằm trong `/work`; ACI là process riêng nên cần đường gọi bước. Không quyết định nào đổi 2027-01-02 (#158, Harry duyệt): D1 thêm "Chi tiết của image engine": nội dung image, user, lệnh health check. D2 thêm "Chi tiết của các image bước": gồm ngôn ngữ nào, label được tạo từ đâu, và engine biết image bước của mình bằng cách nào. Lý do: engine phải gửi digest và tên cache trong mỗi yêu cầu bước, nhưng process trong container không đọc được label của chính image đó. Không quyết định nào đổi. 2027-01-02 (#119, Harry duyệt): D1 nói rõ một `repo_path` là thư mục con vẫn chạy được. D5 thêm "Chi tiết để engine chạy job thật": job lấy gì từ contract, `planned_files` được so thế nào, text của việc vào prompt ra sao, và cái gì còn lại sau job. D7 và D9 thêm cách đếm tiến độ, phụ phí `jp.` và cách báo tier dùng model của Core. Lý do: các mục trước nói engine phải làm gì, chưa nói job lấy các giá trị đó từ đâu. Không quyết định nào đổi. 2027-01-02 (#118): D6 thêm "Chi tiết để platform nhận event": bảng riêng cho Run Event v1, thứ tự kiểm một event, cách ghi `run_ended`, khi nào bằng chứng là đủ. D7 thêm thứ tự việc khi mất engine. D10 nói rõ Evidence Pack chứa gì. Lý do: các mục trước nói runner lưu event, chưa nói lưu ở đâu và so với `run_events` của platform thế nào. Không quyết định nào đổi |
+| Sửa đổi | 2026-12-31 (#127): D2 thêm thư mục làm việc trong cây, gọi cache bằng tên, và nói rõ output khi bị cắt. D3 thêm dạng HTTP, trạng thái, giới hạn kích thước và ba luật A1–A3. Lý do: viết schema Engine API v1 cần các chi tiết này. Không quyết định nào đổi. 2027-01-01 (#116, Harry duyệt): D9 thêm cách engine gọi LiteLLM: model của ba tier, địa chỉ HTTP, lỗi hết budget và text của lỗi. Lý do: contract chỉ có danh sách model được phép, không nói tier nào dùng model nào. Không quyết định nào đổi. 2027-01-01 (#117, Harry duyệt): D4 thêm ID của run vào `start`. D6 ghi rõ file hàng đợi, event nào được gửi khi nào, và mã của `agent_failed`. Lý do: contract bị từ chối thì engine không biết run nào để ghi event; runner (#118) cần đọc được file khi engine chết. Không quyết định nào đổi. 2027-01-01 (#115): D7 và D8 thêm cách engine dừng: lý do nào được ghi, thời hạn dọn dẹp, và ai tính thời gian chờ. Lý do: engine không biết thời gian chờ mà runner được cấu hình, và hai lý do dừng có thể tới gần như cùng lúc. Không quyết định nào đổi. 2027-01-01 (#128, Harry duyệt): D2 thêm "Chi tiết để runner làm được": dạng của label `dev.provex.step-images`, tên thư mục trong volume trạng thái, tên biến môi trường được phép, cách áp dụng thời hạn và giới hạn output, giới hạn RAM và CPU riêng. D8 thêm cách dừng container bước. Lý do: D2 nói tới label và danh sách cho phép nhưng chưa nói dạng của chúng; runner (#128) và image engine (#119) phải hiểu giống nhau. Không quyết định nào đổi. 2027-01-02 (#156, Harry duyệt): D3 thêm "Chi tiết để engine làm server": lệnh, port, thứ tự kiểm một lời gọi, và lúc nào engine thoát. D9 thêm cách engine hiểu mã tool có sẵn, và cách chọn profile ngôn ngữ từ `repo_path`. Lý do: register chỉ có ba mã tool chung, khác tên tool của engine; contract không có ngôn ngữ của repo. Không quyết định nào đổi. 2027-01-02 (#157, Harry duyệt): D1 bỏ giới hạn "formatter đọc stdin chưa hỗ trợ", và thêm dbt, OpenTofu và repo nhiều ngôn ngữ vào phần chưa hỗ trợ. D2 thêm "Chi tiết để engine chạy bước": engine đồng bộ cây và chép thư mục dependency thế nào, ACI nhờ engine chạy bước qua đâu, và cách kết thúc nào của bước không pass. Lý do: formatter của Rust cũng đọc stdin, nên giữ giới hạn cũ thì pilot không sửa được file Rust; runner không mount được cache nằm trong `/work`; ACI là process riêng nên cần đường gọi bước. Không quyết định nào đổi 2027-01-02 (#158, Harry duyệt): D1 thêm "Chi tiết của image engine": nội dung image, user, lệnh health check. D2 thêm "Chi tiết của các image bước": gồm ngôn ngữ nào, label được tạo từ đâu, và engine biết image bước của mình bằng cách nào. Lý do: engine phải gửi digest và tên cache trong mỗi yêu cầu bước, nhưng process trong container không đọc được label của chính image đó. Không quyết định nào đổi. 2027-01-02 (#119, Harry duyệt): D1 nói rõ một `repo_path` là thư mục con vẫn chạy được. D5 thêm "Chi tiết để engine chạy job thật": job lấy gì từ contract, `planned_files` được so thế nào, text của việc vào prompt ra sao, và cái gì còn lại sau job. D7 và D9 thêm cách đếm tiến độ, phụ phí `jp.` và cách báo tier dùng model của Core. Lý do: các mục trước nói engine phải làm gì, chưa nói job lấy các giá trị đó từ đâu. Không quyết định nào đổi. 2027-01-02 (#118): D6 thêm "Chi tiết để platform nhận event": bảng riêng cho Run Event v1, thứ tự kiểm một event, cách ghi `run_ended`, khi nào bằng chứng là đủ. D7 thêm thứ tự việc khi mất engine. D10 nói rõ Evidence Pack chứa gì. Lý do: các mục trước nói runner lưu event, chưa nói lưu ở đâu và so với `run_events` của platform thế nào. Không quyết định nào đổi. 2027-01-02 (#120): sau D10 thêm "Chi tiết để runner lái engine": phần thêm của interface adapter, nguồn của từng trường trong `start`, bảng trạng thái kết thúc, đường đi của báo cáo tới PR, và cách so interceptor. Lý do: các mục trước nói runner phải làm gì, chưa nói nối vào vòng lái hiện có ra sao và báo cáo đi qua đâu. Không quyết định nào đổi |
 
 ## 1. Bối cảnh
 
@@ -685,6 +685,89 @@ Control plane, và CI ở G6 vẫn bắt buộc. Diff luôn được tính lại
 Với mỗi run có contract v6, Evidence Pack có thêm `correlation_id`, mọi Run Event v1 theo `source` và `seq`, và
 câu trả lời bằng chứng đã đủ chưa, kèm mã nếu chưa (#118). Bản Markdown có bảng các bước gate của lần thử cuối.
 Run cũ không có các trường này, nên hash của pack cũ không đổi. Code quyết định G5 không đọc `gate_step_finished`.
+
+### Chi tiết để runner lái engine (#120)
+
+Mục này nói D1, D4, D5, D8 và D9 được làm thế nào trong runner. Không quyết định nào ở trên đổi.
+
+**Adapter.** Engine dùng chung vòng lái `driveAgent` với OpenHands và OpenCode: kill, budget, thời gian, lưu diff,
+quét secret, đo kích thước và G5 đều là code đang có. Phần riêng của engine nằm trong `runner/src/engine/`.
+
+- Runner đăng ký mỗi adapter cùng một **hồ sơ sandbox**: image lấy từ đâu, cần volume nào, spec của container, và
+  thay đổi nằm ở đường dẫn nào. OpenHands và OpenCode dùng chung hồ sơ hiện nay (`/workspace`, image của project).
+  Engine có hồ sơ riêng (`/state/change`, image trong register theo ADR-C07 D2).
+- Interface `AgentAdapter` có thêm các phần **không bắt buộc**. Adapter cũ không khai báo thì chạy như trước:
+
+  | Phần thêm | Ý nghĩa |
+  | --- | --- |
+  | `busy` trong trạng thái | Đang có bước chạy, nên không tính là đứng yên (D7) |
+  | `stopCause`, `errorCode` trong trạng thái | Agent tự dừng vì giới hạn nào, hoặc hỏng vì mã nào |
+  | Lý do khi gọi `stop` | Để engine ghi đúng lý do vào `agent_stopped` |
+  | `halt` | Chấm dứt mọi process của agent. Vòng lái gọi nó khi hết thời gian chờ, trước khi đọc thay đổi |
+  | `report` | Báo cáo của agent, là text không tin cậy |
+  | Không có `commitWork`, `collectOutputs` | Agent không để lại commit hay log. Số file đổi lấy từ diff mà runner tính |
+
+- Ngoài `runner/src/engine/` và chỗ đăng ký, không code nào của runner hỏi "có phải engine không". Một test quét mã
+  nguồn để giữ luật này. Các chỗ có trước #120 (register, hàm cấp và hàm kiểm contract) không đổi.
+- Runner đọc contract v6 qua một hàm đổi sang dạng chung trong `core`. Contract v6 có `push_branch` là `forbidden` thì run chỉ
+  tạo đề xuất, như L1. Năm chỗ ở ADR-C06 mục 4 và mọi chỗ khác của runner dùng hàm này.
+
+**Đầu vào của `start`** (D4):
+
+| Trường | Lấy từ |
+| --- | --- |
+| `envelope` | Canonical JSON của contract vừa kiểm và chữ ký đang lưu |
+| `public_keys` | Cấu hình của runner: `SDLC_RUNNER_CONTRACT_PUBLIC_KEYS`, dạng `<version>:<base64>`, cách nhau bằng dấu phẩy. Thiếu version đã ký contract thì run dừng trước khi tạo container |
+| `task.spec` | File spec ở commit đã duyệt, đọc từ bản clone của runner, so với hash đã duyệt ở G2 |
+| `task.plan` | Text của plan như hiện nay; plan cũ không có file thì dùng `summary` |
+| `task.feedback` | Yêu cầu sửa ở G7. Run chạy lại vì CI hỏng thì là một câu cố định của platform, không có log CI |
+
+- Spec và plan được làm sạch và cắt như hiện nay (R066). Spec dài tối đa 64.000 ký tự. Lệch hash, không đọc được hoặc
+  rỗng sau khi làm sạch thì run kết thúc `task_unavailable`.
+- **Engine chưa nhận memory** của project (ADR-M74), vì `start` không có trường đó. Runner không đọc ghi chú memory cho run của engine
+  và ghi `memory_read` với lý do `unsupported`.
+
+**Kết thúc run:**
+
+| Event cuối của engine | Trạng thái run | `stop_reason` |
+| --- | --- | --- |
+| `agent_finished` | `succeeded` | không có |
+| `agent_stopped`: `budget` | `stopped_budget` | `max_budget` |
+| `agent_stopped`: `iterations` | `stopped_budget` | `max_iterations` |
+| `agent_stopped`: `duration` | `stopped_timeout` | `max_duration` |
+| `agent_stopped`: `loop` | `stopped_stalled` | `loop_detected` |
+| `agent_stopped`: `kill` mà runner không yêu cầu | `failed` | `engine_lost` |
+| `agent_failed` | `failed` | đúng mã của engine |
+| `contract_rejected` | `failed` | `contract_rejected` |
+
+- Khi runner là bên dừng thì lý do của runner được dùng, không phải lý do trong event.
+- Trong lúc dừng, runner **vẫn `poll`** để nhận và xác nhận event cuối (D8 bước 2). Hết 30 giây thì runner kill container, rồi
+  đọc nốt hàng đợi event như khi mất engine. Sau đó mới lưu diff.
+- Run dừng vì giới hạn đi tới G5 kèm diff, như mọi agent. Run `failed` không có diff.
+- Không lấy được `result` thì run vẫn giữ kết quả của event cuối, và báo cáo coi như không có.
+
+**Báo cáo đi từ runner tới PR:**
+
+1. Chỉ run `succeeded` mới có báo cáo. Runner làm sạch nó, cắt còn 16.000 ký tự, rồi quét secret bằng đúng Gitleaks và cấu hình
+   đang dùng cho diff. Có secret, có virtual key của run, hoặc quét lỗi thì báo cáo bị bỏ (`report_withheld`, chỉ có mã).
+2. Runner lưu nó trong evidence store, cạnh diff, với loại mới `run_report` (migration 0069). Event `report_stored` chỉ có
+   hash và kích thước. Text không vào Temporal, bảng, log hay Evidence Pack.
+3. Worker đọc lại bằng credential đang có, so hash, rồi đặt vào cuối phần mô tả PR: dưới tiêu đề nói rõ "do agent viết, chưa được
+   platform kiểm", trong một khối code. Trong khối code, GitHub không xử lý mention, link, ảnh, HTML hay `Closes #…`.
+   Hàng rào của khối luôn dài hơn mọi chuỗi backtick trong báo cáo.
+4. Thiếu báo cáo, hoặc đọc lỗi, thì PR vẫn được mở và có một dòng nói là không có báo cáo.
+
+- Lỗi ở báo cáo không bao giờ đổi kết quả của run. PR đã mở rồi thì run sau không sửa phần mô tả.
+- Luật R060 ("text của PR chỉ là mã") có thêm đúng một ngoại lệ: khối báo cáo này.
+
+**Interceptor** (D9). Runner có một danh sách những gì gateway đang áp dụng, và chỉ nhận contract khi mỗi mục trong chuỗi trùng
+hoàn toàn: key, version, hash, hook, thứ tự, cách xử lý khi lỗi và timeout. Danh sách production là rỗng tới khi có #122, và
+không code production nào báo shadow run trước #125 (ADR-C06 D4). Vì vậy sau #120, runner production vẫn từ chối mọi run của
+engine. Chỉ integration test báo shadow run, để chạy một intent tới G5.
+
+**Test.** `pnpm test:engine-run` chạy image engine thật trên Docker, với database và model theo kịch bản: một intent tới G5,
+kill có đo thời gian, hết budget, hết giờ, engine chết, và các tấn công ở ADR-M80 mục 4.3. Cần image từ `just engine-image`, nên
+chạy trên máy, không chạy trong CI, như `pnpm test:engine-image`.
 
 ## 3. Phương án bị loại
 
