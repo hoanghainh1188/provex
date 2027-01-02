@@ -5,7 +5,7 @@
 | Trạng thái | **Accepted** (2027-01-02) |
 | Ngày | 2027-01-02 |
 | Người quyết | Harry (owner của ADR), duyệt 2027-01-02 |
-| Sửa đổi | 2027-01-02 (#122): `modify` chỉ dùng được ở `pre_llm`; ở `post_llm` nó là lỗi của interceptor. Lý do: thử trên LiteLLM v1.116.0 với service thật, khi câu trả lời là stream thì LiteLLM bỏ bản đã sửa và agent nhận bản gốc; service không biết call có stream hay không. Sửa D3 và bảng ở mục 1. Harry duyệt 2027-01-02 |
+| Sửa đổi | 2027-01-02 (#122): `modify` chỉ dùng được ở `pre_llm`; ở `post_llm` nó là lỗi của interceptor. Lý do: thử trên LiteLLM v1.116.0 với service thật, khi câu trả lời là stream thì LiteLLM bỏ bản đã sửa và agent nhận bản gốc; service không biết call có stream hay không. Sửa D3 và bảng ở mục 1. Harry duyệt 2027-01-02<br>2027-01-02 (#122): D6: key của run dùng ProvEx Engine chỉ mở `/v1/messages` và `/key/info`; ghi giới hạn đã biết với message không có chữ. Lý do: review độc lập thấy, và test thật xác nhận, LiteLLM không gọi guardrail trước call khi prompt không có chữ. D9: nói rõ lỗi của chính service chỉ có log mã và metric. Harry duyệt 2027-01-02 |
 | Liên quan | Issue #122; SPEC mục Interceptor pipeline, EXE-10, EXE-12, POL-08, ADM-07; ADR-C01 D10; ADR-C05 D9; ADR-C06 D1, D4; ADR-M24; ADR-M110 |
 | Thay thế | Không thay ADR nào. ADR-C05 và ADR-C06 được sửa tại chỗ (xem mục 5) |
 
@@ -107,6 +107,14 @@ prefix, nên không dùng được.
   (máy dev, không có profile `models`) không có model nào.
 - Danh sách gồm route gọi model của ba adapter và của tool, cộng các route quản trị mà Cost Controller và runner gọi.
 - Test trên LiteLLM thật kiểm từng route: route gọi model phải qua guardrail; route ngoài danh sách bị 403. Nâng version LiteLLM phải chạy lại test này.
+- LiteLLM chỉ gọi guardrail trước call khi tìm thấy chữ trong prompt. Đã thử: embedding bằng token ID tới thẳng
+  provider, không hook nào chạy. Vì vậy key của run có contract v6 chỉ mở `/v1/messages` và `/key/info`, đúng
+  hai route mà engine và runner cần. So theo prefix ở đây không hại, vì danh sách chung vẫn chặn route con.
+- Giới hạn đã biết: message chỉ có ảnh hoặc document, không kèm chữ nào, tới provider trước; chỉ `post_llm` chặn
+  câu trả lời. Interceptor cũng chỉ thấy chữ, không thấy ảnh, document hay tool call. Hôm nay chấp nhận được:
+  chỉ engine giữ key, engine luôn gửi chữ, và key vẫn giới hạn danh sách model. Phải bịt trước khi có
+  interceptor đầu tiên soi nội dung. Test thật giữ hành vi này, để biết khi LiteLLM thay đổi.
+- Khi run v6 dùng tool tài liệu (chưa có), việc tạo index cần một key riêng có route embedding.
 
 ### D7 – Built-in thuộc policy sàn
 
@@ -128,9 +136,12 @@ Guardrail áp dụng cho mọi call của gateway. Contract schema 3–5 không 
 
 ### D9 – Event và đo độ trễ
 
-- `modify`, `deny` và mọi lỗi được ghi vào `run_events_v1` với nguồn `interceptor`, trước khi trả lời LiteLLM.
+- `modify`, `deny` và mọi lỗi của một interceptor được ghi vào `run_events_v1` với nguồn `interceptor`, trước khi trả lời LiteLLM.
   Không ghi được thì chặn call. `allow` không được ghi, đúng SPEC.
 - `run_not_active` và `interceptor_chain_mismatch` không gắn với interceptor nào, nên chỉ có log mã và metric.
+- Lỗi của chính service (quá hạn chung, body sai hay quá lớn, database hỏng) cũng vậy: event bắt buộc có
+  `interceptor_key`, và lúc đó service thường chưa biết run hoặc không ghi được. Call vẫn bị chặn. Quyết định xong
+  sau hạn chung thì không ghi event, vì LiteLLM không nhận được nó.
 - Event, log và metric không chứa prompt, kết quả hay tên rule. Service không log body.
 - Thời gian của cả chuỗi là một histogram. `pnpm test:interceptor` đo p95 trên LiteLLM và PostgreSQL thật, và đỏ khi
   vượt 300 ms.
