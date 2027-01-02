@@ -25,6 +25,11 @@ export const APPROLE_FOLDERS: readonly {
   { service: 'sdlc-worker', folder: '/run/sdlc/cost-approle', credentials: 'worker-credentials' },
   { service: 'sdlc-runner', folder: '/run/sdlc/approle', credentials: 'runner-credentials' },
   { service: 'litellm-agent', folder: '/openbao/approle', credentials: 'litellm-credentials' },
+  {
+    service: 'sdlc-interceptor',
+    folder: '/run/sdlc/approle',
+    credentials: 'interceptor-credentials',
+  },
 ];
 
 /**

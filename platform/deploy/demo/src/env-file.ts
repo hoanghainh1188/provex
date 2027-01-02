@@ -14,6 +14,7 @@ export const DEMO_PROFILES = ['core', 'models', 'platform'] as const;
 /** OpenBao credentials commands required by `core` + `models` + `platform`. */
 export const DEMO_CREDENTIALS_COMMANDS = [
   'litellm-credentials',
+  'interceptor-credentials',
   'api-credentials',
   'worker-credentials',
   'api-evidence-credentials',

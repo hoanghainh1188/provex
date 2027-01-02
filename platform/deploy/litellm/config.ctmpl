@@ -10,7 +10,8 @@
   - Every model declares model_info.provider_type (api or self_hosted, D-07 section 4). A
     self-hosted model must declare an internal cost per token above 0: with cost 0, LiteLLM
     skips budget checks (D-07 section 3).
-  - Adding a model: add an entry below inside "if in $providers ...", then restart LiteLLM.
+  - Adding a model: add an entry below inside "if in $providers ..." and its line in
+    models.ctmpl, then restart LiteLLM.
   - Self-hosted vLLM (L01, ADR-M71): the provider entry vllm holds the address and the served
     model name, no key; the sidecar's SDLC_VLLM_MAX_NUM_SEQS is the limit of requests at a time.
   - Tracing (A08, design/ADR-M35 §2.4): when the sidecar has SDLC_OTEL_ENDPOINT (up.sh sets it with
@@ -89,6 +90,66 @@ general_settings:
   master_key: {{ .Data.data.value | toJSON }}
 {{- end }}
   database_url: os.environ/DATABASE_URL
+  # Only the routes the platform and its agents call (#122, design/ADR-C08 D6), compared exactly.
+  # /v1/messages/count_tokens stays closed: it sends the prompt to the provider past every guardrail.
+  # Before a route that takes a prompt is added: check that the guardrails see it (test:interceptor).
+  allowed_routes:
+    - /v1/messages
+    - /v1/chat/completions
+    - /chat/completions
+    - /v1/embeddings
+    - /embeddings
+    # OpenHands and the worker read the models of their key.
+    - /v1/model/info
+    - /model/info
+    # The Cost Controller and the runner.
+    - /key/generate
+    - /key/info
+    - /key/delete
+    - /team/new
+    - /team/update
+    - /spend/logs/v2
+    # The health check of the container.
+    - /health/liveliness
+    - /health/readiness
+{{- with secret "kv/data/interceptor/service-key" }}
+
+# The Interceptor Service decides on every model call (#122, design/ADR-C08 D1, D3). `default_on`: no
+# key, team or request turns it off. No answer, a late or a wrong one: LiteLLM blocks the call.
+guardrails:
+  - guardrail_name: provex-pre-llm
+    litellm_params:
+      guardrail: generic_guardrail_api
+      mode: pre_call
+      api_base: http://sdlc-interceptor:8080/pre_llm
+      api_key: {{ .Data.data.value | toJSON }}
+      default_on: true
+      unreachable_fallback: fail_closed
+      fail_on_error: true
+      timeout: 3
+  - guardrail_name: provex-during-llm
+    litellm_params:
+      guardrail: generic_guardrail_api
+      mode: during_call
+      api_base: http://sdlc-interceptor:8080/during_llm
+      api_key: {{ .Data.data.value | toJSON }}
+      default_on: true
+      unreachable_fallback: fail_closed
+      fail_on_error: true
+      timeout: 3
+  - guardrail_name: provex-post-llm
+    litellm_params:
+      guardrail: generic_guardrail_api
+      mode: post_call
+      api_base: http://sdlc-interceptor:8080/post_llm
+      api_key: {{ .Data.data.value | toJSON }}
+      default_on: true
+      unreachable_fallback: fail_closed
+      fail_on_error: true
+      timeout: 3
+      # The agent gets nothing of a streamed answer before the decision on all of it.
+      streaming_buffer_until_moderated: true
+{{- end }}
 
 environment_variables:
 {{- with secret "kv/data/litellm/salt-key" }}

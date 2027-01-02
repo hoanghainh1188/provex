@@ -109,6 +109,17 @@ volumes:
       type: tmpfs
       device: tmpfs
       o: size=1m,uid=100,gid=1000,mode=0700
+  # The provider type of each gateway model, rendered by the same sidecar for sdlc-interceptor
+  # (#122, design/ADR-C08 D5). No key in it, so it has a volume of its own that the service may read.
+  litellm-models:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=64k,uid=100,gid=1000,mode=0755
+  # AppRole role ID and secret ID of sdlc-interceptor (mode 600, owner node). Written by
+  # `openbao/bootstrap.sh interceptor-credentials` (#122, runbook T11 §5q).
+  interceptor-approle:
   valkey-data:
   clickhouse-data:
   clickhouse-logs:
@@ -401,12 +412,56 @@ services:
       - ./litellm/agent.hcl:/openbao/agent/agent.hcl:ro
       # The template. Live tests point SDLC_LITELLM_TEMPLATE at a test template (stub model).
       - ${SDLC_LITELLM_TEMPLATE:-./litellm/config.ctmpl}:/openbao/litellm-template/config.ctmpl:ro
+      - ./litellm/models.ctmpl:/openbao/litellm-template/models.ctmpl:ro
       - litellm-approle:/openbao/approle
       - litellm-config:/run/litellm
+      - litellm-models:/run/litellm-models
       - openbao-ca:/openbao/ca:ro
     healthcheck:
       <<: *healthcheck-defaults
-      test: [CMD-SHELL, 'test -s /run/litellm/config.yaml']
+      test: [CMD-SHELL, 'test -s /run/litellm/config.yaml && test -e /run/litellm-models/models.jsonl']
+
+  # The Interceptor Service (#122, design/ADR-C08): LiteLLM asks it before, during and after every
+  # model call, and blocks the call without its answer. In the profile of the configuration that
+  # names it (config.ctmpl). No published port; only LiteLLM has its key.
+  sdlc-interceptor:
+    image: sdlc-interceptor:0.0.0
+    build:
+      context: ../..
+      dockerfile: platform/apps/interceptor/Dockerfile
+    profiles: [models]
+    restart: unless-stopped
+    networks: [sdlc]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      openbao:
+        condition: service_healthy
+      litellm-agent:
+        condition: service_healthy
+    environment:
+      SDLC_INTERCEPTOR_PORT: '8080'
+      SDLC_INTERCEPTOR_DB_HOST: postgres
+      SDLC_INTERCEPTOR_DB_NAME: platform
+      SDLC_INTERCEPTOR_MODEL_TYPES_FILE: /run/litellm-models/models.jsonl
+      # Traces over OTLP to the collector (A08, ADR-M35). Empty: off. Set by up.sh (observability).
+      SDLC_OTEL_ENDPOINT: ${SDLC_OTEL_ENDPOINT:-}
+      # TLS (A10, ADR-M63): the client always verifies OpenBao's certificate with this CA.
+      SDLC_OPENBAO_ADDR: https://openbao:8200
+      SDLC_OPENBAO_CA_CERT_FILE: /run/sdlc/openbao-ca/ca.pem
+      SDLC_OPENBAO_ROLE_ID_FILE: /run/sdlc/approle/role_id
+      SDLC_OPENBAO_SECRET_ID_FILE: /run/sdlc/approle/secret_id
+    volumes:
+      - interceptor-approle:/run/sdlc/approle
+      - litellm-models:/run/litellm-models:ro
+      - openbao-ca:/run/sdlc/openbao-ca:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: [CMD, node, /app/dist/healthcheck.js]
 
   # ---------------------------------------------------------- models-local ----
   # A self-hosted model service (L01, design/ADR-M71). Optional, off by default (R041): a server

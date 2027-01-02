@@ -24,6 +24,7 @@ const LOCK_NAMES: Record<string, string> = {
   TOOL_PROJECT_DOCS: 'tool-project-docs',
   TOOL_CODE_INDEX: 'tool-code-index',
   DOCREADER: 'sdlc-docreader',
+  INTERCEPTOR: 'sdlc-interceptor',
 };
 
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -102,7 +103,7 @@ describe('V04, V15: scripts/images.sh (ADR-M94 §2.4)', () => {
     [
       `SDLC_IMAGES_VERSION=${version}`,
       ...Object.entries(LOCK_NAMES).map(
-        ([n, image], i) => `SDLC_IMAGE_${n}=${prefix}/${image}@${digest('abcdef01'[i]!)}`,
+        ([n, image], i) => `SDLC_IMAGE_${n}=${prefix}/${image}@${digest('abcdef012'[i]!)}`,
       ),
     ].join('\n') + '\n';
 

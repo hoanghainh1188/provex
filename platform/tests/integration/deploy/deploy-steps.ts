@@ -25,6 +25,7 @@ export const SERVER_PROFILES = ['core', 'models', 'platform', 'sandbox'] as cons
 /** README step 5, in its order. */
 export const CREDENTIALS_COMMANDS = [
   'litellm-credentials',
+  'interceptor-credentials',
   'api-credentials',
   'worker-credentials',
   'runner-credentials',

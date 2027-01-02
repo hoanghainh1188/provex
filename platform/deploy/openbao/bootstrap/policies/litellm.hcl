@@ -21,3 +21,8 @@ path "kv/data/litellm/salt-key" {
 path "kv/data/cost-controller/litellm-master-key" {
   capabilities = ["read"]
 }
+
+# The key LiteLLM shows to the Interceptor Service (#122, design/ADR-C08 D1).
+path "kv/data/interceptor/service-key" {
+  capabilities = ["read"]
+}

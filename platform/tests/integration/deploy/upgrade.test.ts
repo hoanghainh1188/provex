@@ -48,7 +48,7 @@ const DOWN_PROFILES = [
   'models-remote',
 ] as const;
 /** The platform's own images of a release (`images.lock`). */
-const PLATFORM_IMAGES = ['API', 'WORKER', 'RUNNER', 'OTEL_COLLECTOR'] as const;
+const PLATFORM_IMAGES = ['API', 'WORKER', 'RUNNER', 'OTEL_COLLECTOR', 'INTERCEPTOR'] as const;
 
 function git(args: string[]): string {
   const r = spawnSync('git', args, { cwd: repoRoot(), encoding: 'utf8' });
@@ -146,7 +146,11 @@ describe.skipIf(!enabled)(
       old.startStores();
       old.initOpenBao();
       old.sharedSecrets();
-      for (const command of CREDENTIALS_COMMANDS) old.credentials(command);
+      // Only the commands that release has: `interceptor-credentials` came with #122.
+      const bootstrap = fs.readFileSync(path.join(old.deployDir, 'openbao/bootstrap.sh'), 'utf8');
+      for (const command of CREDENTIALS_COMMANDS) {
+        if (bootstrap.includes(`${command})`)) old.credentials(command);
+      }
       old.migrate();
       old.up();
       old.tenant();

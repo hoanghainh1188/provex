@@ -72,7 +72,7 @@ function rotate(env: Record<string, string> = {}) {
 describe('rotate-credentials against a stub docker (O05)', () => {
   it('renews every AppRole that has a secret ID, with the one token given once', () => {
     const r = rotate();
-    expect(r.out).toContain('secret IDs renewed: api worker runner litellm backup');
+    expect(r.out).toContain('secret IDs renewed: api worker runner litellm interceptor backup');
     expect(r.status).toBe(0);
     // The token is on stdin only, never an argument; the output never shows it.
     const args = r.log.split('\n').filter((l) => l.startsWith('ARGS '));
@@ -82,7 +82,11 @@ describe('rotate-credentials against a stub docker (O05)', () => {
   });
 
   it('skips an AppRole with no secret ID yet and says so', () => {
-    const r = rotate({ STUB_STATE_litellm: 'none', STUB_STATE_backup: 'none' });
+    const r = rotate({
+      STUB_STATE_litellm: 'none',
+      STUB_STATE_interceptor: 'none',
+      STUB_STATE_backup: 'none',
+    });
     expect(r.status).toBe(0);
     expect(r.out).toContain('litellm: no secret ID yet');
     expect(r.out).toContain('backup: no secret ID yet');
@@ -99,7 +103,7 @@ describe('rotate-credentials against a stub docker (O05)', () => {
 
   it('nothing set up: a failure, never "renewed"', () => {
     const none = Object.fromEntries(
-      ['api', 'worker', 'runner', 'litellm', 'backup'].map((r) => [`STUB_STATE_${r}`, 'none']),
+      ['api', 'worker', 'runner', 'litellm', 'interceptor', 'backup'].map((r) => [`STUB_STATE_${r}`, 'none']),
     );
     const r = rotate(none);
     expect(r.status).not.toBe(0);

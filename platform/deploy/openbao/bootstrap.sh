@@ -46,6 +46,13 @@ Commands:
                        "litellm" and write it with the role ID into the volume of the LiteLLM
                        sidecar (Compose profile "models"). Prints no secret. Run it again to
                        rotate the secret ID, then restart litellm-agent (runbook T11).
+  interceptor-credentials
+                       The same as api-credentials for the Interceptor Service:
+                       kv/interceptor/database, AppRole "interceptor", volume of sdlc-interceptor
+                       (Compose profile "models"). Also makes the key LiteLLM shows the service
+                       (kv/interceptor/service-key) when there is none; an existing key stays.
+                       Prints no secret. Run it again to rotate the secret ID, then restart
+                       sdlc-interceptor (runbook T11 section 5q).
   api-credentials      Ask for an admin token (hidden). Store the platform_app database password
                        (PLATFORM_APP_DB_PASSWORD from the env file) at kv/api/database, issue a
                        new secret ID for the AppRole "api" and write it with the role ID into the
@@ -140,8 +147,8 @@ Commands:
 
   rotate-credentials   Ask for an admin token (hidden) once and renew every AppRole secret ID
                        that is set up here: api-credentials, worker-credentials (worker and
-                       cost-controller), runner-credentials, litellm-credentials and
-                       backup-credentials; an AppRole with no secret ID yet is skipped. The other
+                       cost-controller), runner-credentials, litellm-credentials,
+                       interceptor-credentials and backup-credentials; an AppRole with no secret ID yet is skipped. The other
                        credentials do not expire and are not touched. Prints no secret. Then
                        restart the services it names (O05, runbook T11 section 8.1).
 
@@ -212,7 +219,7 @@ case "$command" in
     usage
     exit 0
     ;;
-  status | init | unseal | configure | root-token | rekey | litellm-credentials | backup-credentials | api-credentials | worker-credentials | runner-credentials | runner-evidence-credentials | api-evidence-credentials | worker-evidence-credentials | worker-purge-credentials | worker-anchor-credentials | worker-langfuse-credentials | worker-knowledge-credentials | knowledge-issuer-credentials | api-github-oauth-credentials | github-webhook-secret | rotate-credentials) ;;
+  status | init | unseal | configure | root-token | rekey | litellm-credentials | interceptor-credentials | backup-credentials | api-credentials | worker-credentials | runner-credentials | runner-evidence-credentials | api-evidence-credentials | worker-evidence-credentials | worker-purge-credentials | worker-anchor-credentials | worker-langfuse-credentials | worker-knowledge-credentials | knowledge-issuer-credentials | api-github-oauth-credentials | github-webhook-secret | rotate-credentials) ;;
   *)
     usage >&2
     exit 2
@@ -661,7 +668,7 @@ deliver_approle() {
 
 # The database password goes from the env file to the openbao container on stdin, after the admin
 # token; the AppRole credentials go into the service's volume (deliver_approle).
-# platform_credentials <AppRole and KV prefix: api | worker | runner> <Compose service> [profile]
+# platform_credentials <AppRole and KV prefix: api | worker | runner | interceptor> <Compose service> [profile]
 #   [owner]
 # The profile is "platform" by default; the runner lives in the profile "sandbox" (C04). The owner
 # of the files is node:node unless given (the runner host's job: 1000:1000, the runner's node).
@@ -710,6 +717,26 @@ cmd_runner_credentials() {
     return 0
   fi
   platform_credentials runner sdlc-runner sandbox
+}
+
+# The Interceptor Service (#122, design/ADR-C08 D1). Its service key is random and made inside the
+# openbao container, so nobody sees it. `-cas=0` writes only when there is none: a new key would
+# block every model call until both LiteLLM and the service have read it (runbook T11 §5q).
+cmd_interceptor_credentials() {
+  platform_credentials interceptor sdlc-interceptor models
+  state="$(printf '%s\n' "$token" |
+    bao_exec sh -c 'IFS= read -r BAO_TOKEN && export BAO_TOKEN
+      if bao kv get -mount=kv -field=value interceptor/service-key >/dev/null 2>&1; then
+        echo kept
+        exit 0
+      fi
+      head -c 32 /dev/urandom | od -An -v -tx1 | tr -d " \n" |
+        bao kv put -mount=kv -cas=0 interceptor/service-key value=- >/dev/null && echo made')" ||
+    fail "could not store kv/interceptor/service-key (token valid? OpenBao configured?)"
+  case "$state" in
+    kept) say "kv/interceptor/service-key exists and was kept" ;;
+    *) say "kv/interceptor/service-key made; restart litellm-agent, then litellm, if they run" ;;
+  esac
 }
 
 # The GitHub App's client secret for the dashboard's sign-in (U05, ADR-M73 §2.2, runbook T11 §5n).
@@ -1071,7 +1098,7 @@ cmd_api_evidence_credentials() {
 }
 
 # Every AppRole secret ID in one pass, with one admin token (O05, ADR-M102, runbook T11 §8.1):
-# the five commands doctor watches (`credentials.approle`). An AppRole with no secret ID yet is
+# the six commands doctor watches (`credentials.approle`). An AppRole with no secret ID yet is
 # skipped (its profile or feature is not set up here); any other answer (a token without the
 # right, a missing role) stops the pass, so "renewed" is never claimed for nothing. A failing
 # command stops the pass with its own message; running it again is safe. The S3, ClickHouse and
@@ -1097,7 +1124,7 @@ cmd_rotate_credentials() {
   # Each credentials command below asks for the token again: it gets the one given here.
   read_secret() { printf '%s' "$rotate_token"; }
   renewed=""
-  for role in api worker runner litellm backup; do
+  for role in api worker runner litellm interceptor backup; do
     case "$(secret_id_state "$role")" in
       none)
         say "$role: no secret ID yet, so it is not set up here; skipped"
@@ -1111,6 +1138,7 @@ cmd_rotate_credentials() {
       worker) cmd_worker_credentials ;;
       runner) cmd_runner_credentials ;;
       litellm) cmd_litellm_credentials ;;
+      interceptor) cmd_interceptor_credentials ;;
       backup) cmd_backup_credentials ;;
     esac
     renewed="$renewed $role"
@@ -1130,6 +1158,7 @@ case "$command" in
   root-token) cmd_root_token ;;
   rekey) cmd_rekey ;;
   litellm-credentials) cmd_litellm_credentials ;;
+  interceptor-credentials) cmd_interceptor_credentials ;;
   backup-credentials) cmd_backup_credentials ;;
   api-credentials) cmd_api_credentials ;;
   worker-credentials) cmd_worker_credentials ;;

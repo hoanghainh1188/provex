@@ -1,6 +1,6 @@
 # T11 Runbook: operating OpenBao (unseal, root token, the processes' credentials, backup, restore)
 
-> Status: **v0.58. Tested on a development machine with throw-away keys (tasks A03, 2026-09-25, and C03, 2026-09-26): sections 3.1, 4, 5, 5b, 5d and 8.1.** Sections 6 and 7 (backup, restore) are tested by `pnpm test:backup` on throw-away keys; section 8.3 (rekey) is tested by `pnpm test:openbao` on throw-away keys, without PGP keys; the first deployment and the drill on the real server are task A10 PR 3 (the checklist: section 3.3).
+> Status: **v0.61. Tested on a development machine with throw-away keys (tasks A03, 2026-09-25, and C03, 2026-09-26): sections 3.1, 4, 5, 5b, 5d and 8.1.** Sections 6 and 7 (backup, restore) are tested by `pnpm test:backup` on throw-away keys; section 8.3 (rekey) is tested by `pnpm test:openbao` on throw-away keys, without PGP keys; the first deployment and the drill on the real server are task A10 PR 3 (the checklist: section 3.3).
 > Readers: key holders, infrastructure operator, the OpenBao admin (the operator who holds the admin token, section 5.1).
 > The real initialisation on the internal server **has not been done**. It waits until leadership names the three key holders.
 
@@ -982,6 +982,45 @@ Needs `core` running and OpenBao unsealed.
 - A delivery only wakes the worker's poll of its repository; the platform keeps nothing of its content.
 - `pnpm doctor` line `github.webhook` warns when no delivery with a correct signature arrived in the last 24 hours; the api logs `webhook.secret_refresh_failed` when it cannot read the secret again.
 
+## 5q. The Interceptor Service (Compose profile `models`)
+
+LiteLLM asks the Interceptor Service (service `sdlc-interceptor`, `design/ADR-C08-interceptor-service.md`) before, during and after every model call. Without an answer LiteLLM blocks the call. The service logs in with the AppRole `interceptor` and reads two secrets once, when it starts: the password of the database role `platform_app` (`kv/interceptor/database`) and its service key (`kv/interceptor/service-key`), which LiteLLM shows with every question.
+
+### First set-up
+
+1. OpenBao is initialised, unsealed and configured (sections 3 and 4). `configure` creates the AppRole `interceptor`. On a stack from before this service, run `configure` again first.
+2. Store the secrets and deliver the credentials. The command asks for an admin token (hidden) and prints no secret. It makes a random service key when there is none:
+   ```bash
+   pnpm openbao:bootstrap interceptor-credentials
+   ```
+   Record it in the operations log (role `interceptor`, date, reason; not the secret ID).
+3. Start: on the server every profile at once (Fresh deployment step 7); on a development machine `pnpm compose:models`.
+4. Check: `docker compose -f platform/deploy/docker-compose.yml --env-file platform/deploy/.env --profile core --profile models ps` shows `sdlc-interceptor` as healthy.
+
+### Rotation
+
+| What | Steps |
+|---|---|
+| The secret ID (every 90 days, section 8.1) | `pnpm openbao:bootstrap interceptor-credentials`, then restart `sdlc-interceptor`. The command destroys the old secret ID itself (section 8.1) and keeps the service key |
+| The `platform_app` password | Section 5f; also run `interceptor-credentials` and restart `sdlc-interceptor` |
+| The service key | Store a new random value at `kv/interceptor/service-key`, field `value` (section 5b shows how to make one that nobody sees). Restart `sdlc-interceptor` and `litellm-agent`, then `litellm`. Until all three have the new key, every model call is blocked: do it when no run is going on |
+
+### What the codes mean
+
+An agent, and the log of the service, see a code, never the rule behind it.
+
+| Code | Meaning | Do |
+|---|---|---|
+| `model_not_allowed` | The residency guard: the model, or another model of the run, is outside the `model_policy` of the Run Contract | Nothing is broken. The project's policy or its list of models is wrong for this data class |
+| `interceptor_failed` | An interceptor, or the service, gave no good answer in time | The log of `sdlc-interceptor` (`interceptor.call_failed`, with a reason). `interceptor.key_refused`: LiteLLM has another service key, see Rotation |
+| `run_not_active` | The key of the call belongs to no run that is going on | Expected for a run that just ended. Also for a call with the master key: the gateway serves runs only |
+| `interceptor_chain_mismatch` | The interceptors of the contract are not the ones of this service | The platform was upgraded while the run was going on. Start the run again |
+| `interceptor.model_types_unreadable` (log only) | The service cannot read the provider types that `litellm-agent` writes | Runs with the policy `local_only` are refused until it can. Restart `litellm-agent`, then `sdlc-interceptor` |
+
+### A new version of an interceptor
+
+The hash of an interceptor is in the code, and in every contract that uses it. A release with a changed interceptor refuses the runs that were started before it. Let the running runs end, then upgrade the worker, the runner and `sdlc-interceptor` together.
+
 ## 6. Daily backup
 
 The whole platform is backed up by one command, `pnpm backup` (`platform/deploy/backup/backup.sh`, task A10, `design/ADR-M63-openbao-tls-and-backups.md` §5, QUESTIONS #326–#329). It writes one folder per run into `SDLC_BACKUP_DIR`:
@@ -1052,7 +1091,7 @@ The whole platform is backed up by one command, `pnpm backup` (`platform/deploy/
 
 Every 3 months, and when someone changes project:
 - check the list of key holders and people with Docker access on the server;
-- **rotate every AppRole secret ID** in one pass: `pnpm openbao:bootstrap rotate-credentials` asks for the admin token once and runs `api-credentials`, `worker-credentials`, `runner-credentials`, `litellm-credentials` and `backup-credentials` for every AppRole that has a secret ID here (task O05, `design/ADR-M102-key-rotation.md`). `pnpm doctor` and `pnpm alerts` warn 14 days before a secret ID ends (`SDLC_APPROLE_WARN_DAYS`). The single commands stay, one per credential: `worker-credentials` (AppRoles `worker` and `cost-controller`), `runner-credentials`, `litellm-credentials`, `backup-credentials` and the evidence, purge, anchor and Langfuse credentials (sections 5d–5m and 6; the full list: `platform/deploy/README.md`, Fresh deployment step 5). Each command:
+- **rotate every AppRole secret ID** in one pass: `pnpm openbao:bootstrap rotate-credentials` asks for the admin token once and runs `api-credentials`, `worker-credentials`, `runner-credentials`, `litellm-credentials`, `interceptor-credentials` and `backup-credentials` for every AppRole that has a secret ID here (task O05, `design/ADR-M102-key-rotation.md`). `pnpm doctor` and `pnpm alerts` warn 14 days before a secret ID ends (`SDLC_APPROLE_WARN_DAYS`). The single commands stay, one per credential: `worker-credentials` (AppRoles `worker` and `cost-controller`), `runner-credentials`, `litellm-credentials`, `interceptor-credentials`, `backup-credentials` and the evidence, purge, anchor and Langfuse credentials (sections 5d–5q and 6; the full list: `platform/deploy/README.md`, Fresh deployment step 5). Each command:
   1. issues a new secret ID;
   2. writes it with the role ID into the service's volume;
   3. then destroys **every other** secret ID of the AppRole. It keeps the one named by the accessor of the new secret ID, never the newest by time (`design/QUESTIONS.md` #140).
@@ -1161,7 +1200,7 @@ After a revocation only the new version may appear. After an automatic rotation 
 | `openbao` does not start; `openbao-tls-init` exited with `… missing in SDLC_OPENBAO_TLS_DIR` | The certificate folder is not set, or a file is missing | Development: `pnpm openbao:tls dev`. Server: section 3c |
 | `openbao` stays unhealthy after a renewal | The new certificate is not signed by the CA in `openbao-ca` | `pnpm openbao:tls check`, then `pnpm openbao:tls reload` |
 | `no file audit device` | `openbao.hcl` changed | Restore the `audit "file"` block. OpenBao also refuses requests when it cannot write the audit log: check the `openbao-audit` volume (disk full, permissions) |
-| `litellm-agent` stays unhealthy; LiteLLM does not start | OpenBao is sealed, the sidecar's secret ID is missing or expired, or the master key or salt key is not stored | Section 4; `pnpm openbao:bootstrap litellm-credentials`; section 5d step 2. `docker compose … logs litellm-agent` shows the reason (never a key) |
+| `litellm-agent` stays unhealthy; LiteLLM does not start | OpenBao is sealed, the sidecar's secret ID is missing or expired, or the master key, the salt key or the key of the Interceptor Service is not stored | Section 4; `pnpm openbao:bootstrap litellm-credentials`; section 5d step 2; section 5q step 2. `docker compose … logs litellm-agent` shows the reason (never a key) |
 | LiteLLM exits with `no rendered configuration (Compose profile models) and no LITELLM_MASTER_KEY` | Started without the profile `models` and without a development master key | On the server: `pnpm compose:models`. On a development machine: set `LITELLM_MASTER_KEY` in `.env` |
 | `could not deliver the litellm credentials` | Wrong or expired admin token, or `configure` has not created the AppRole `litellm` yet | Section 5.1; run `configure` again after an upgrade |
 | `sdlc-api` restarts with "Cannot read SDLC_OPENBAO_ROLE_ID_FILE" or "no password field" | `api-credentials` was not run, or the volume was removed | Section 5e, step 2 |
@@ -1193,6 +1232,7 @@ Keep one log per installation. Never write a share, a token or a secret ID in it
 
 | Version | Date | Author | Notes |
 |---|---|---|---|
+| 0.61 | 2027-01-02 | Claude Code (#122) | New section 5q: the Interceptor Service (`interceptor-credentials`, its service key, the codes, a new version of an interceptor; ADR-C08); section 8.1: `rotate-credentials` renews its secret ID too |
 | 0.60 | 2027-01-02 | Claude Code (#120) | Section 8.4: the public keys of the Run Contract key for the ProvEx Engine (`SDLC_RUNNER_CONTRACT_VERIFIERS`), also after a rotation and a revocation |
 | 0.59 | 2026-12-13 | Claude Code (task X05 PR 3c) | Section 5j: `worker-purge` also has its rights on `evidence/documents/*` (documents uploaded to a project); run `worker-purge-credentials` again after the upgrade (ADR-M51 0.9) |
 | 0.58 | 2026-12-12 | Claude Code (U10 plan purge fix) | Section 5j: `worker-purge` also has its rights on `evidence/plans/*` (uploaded plans); run `worker-purge-credentials` again after the upgrade (ADR-M51 0.8) |

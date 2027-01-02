@@ -148,8 +148,8 @@ describe('OpenBao bootstrap settings (bootstrap.conf)', () => {
     expect(settings.get('SECRET_ID_BOUND_CIDRS')).toBe('compose-network');
   });
 
-  it('has one AppRole per platform process (AC2), the LiteLLM sidecar (C03), the backup job (A10), one policy each', () => {
-    expect(roles).toEqual(['api', 'worker', 'runner', 'cost-controller', 'litellm', 'backup']);
+  it('has one AppRole per platform process (AC2), the LiteLLM sidecar (C03), the Interceptor Service (#122), the backup job (A10), one policy each', () => {
+    expect(roles).toEqual(['api', 'worker', 'runner', 'cost-controller', 'litellm', 'interceptor', 'backup']);
     expect(policyNames).toEqual([...roles, 'platform-admin'].sort());
   });
 });
@@ -197,6 +197,7 @@ describe('rotate-credentials (bootstrap.sh, O05, ADR-M102)', () => {
       'cmd_worker_credentials',
       'cmd_runner_credentials',
       'cmd_litellm_credentials',
+      'cmd_interceptor_credentials',
       'cmd_backup_credentials',
     ]);
   });
@@ -287,13 +288,15 @@ describe('OpenBao policies', () => {
     expect(roles.filter((r) => canRead(r, 'kv/data/litellm/salt-key'))).toEqual(['litellm']);
   });
 
-  it('the LiteLLM sidecar reads exactly its keys and the master key, and writes nothing (C03)', () => {
+  it('the LiteLLM sidecar reads exactly its keys, the master key and the key of the Interceptor Service, and writes nothing (C03, #122)', () => {
     expect(policyRules('litellm')).toEqual([
       { path: 'kv/data/litellm/providers/*', capabilities: ['read'] },
       { path: 'kv/metadata/litellm/providers/*', capabilities: ['list'] },
       { path: 'kv/data/litellm/salt-key', capabilities: ['read'] },
       { path: 'kv/data/cost-controller/litellm-master-key', capabilities: ['read'] },
+      { path: 'kv/data/interceptor/service-key', capabilities: ['read'] },
     ]);
+    expect(canRead('litellm', 'kv/data/interceptor/database')).toBe(false);
     expect(canRead('litellm', 'kv/data/cost-controller/other')).toBe(false);
     expect(canRead('litellm', 'kv/data/shared/github-app')).toBe(false);
   });

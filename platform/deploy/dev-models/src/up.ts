@@ -201,6 +201,8 @@ export async function devModelsUp(deps: DevModelsUpDeps): Promise<DevModelsUpRes
         providerStored = 'ollama';
       }
       await deploy.credentials(adminToken, 'litellm-credentials');
+      // LiteLLM blocks every model call without the Interceptor Service (#122).
+      await deploy.credentials(adminToken, 'interceptor-credentials');
     } finally {
       activeToken = '';
       deps.onActiveCleanup?.(null);
@@ -238,8 +240,8 @@ export async function devModelsUp(deps: DevModelsUpDeps): Promise<DevModelsUpRes
     deps.log('[3/4] Dev OpenBao is already unsealed; skipping init/unseal.');
   }
 
-  // Step 4: Bring `core` + `models` (`litellm`, `litellm-agent`) to healthy.
-  deps.log('[4/4] Starting models profile (litellm, litellm-agent)...');
+  // Step 4: Bring `core` + `models` (`litellm`, `litellm-agent`, `sdlc-interceptor`) to healthy.
+  deps.log('[4/4] Starting models profile (litellm, litellm-agent, sdlc-interceptor)...');
   await deploy.up(DEV_MODELS_PROFILES);
 
   return { state, composeProject, keyFile, providerStored };

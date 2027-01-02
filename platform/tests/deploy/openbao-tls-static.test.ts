@@ -37,6 +37,7 @@ describe('OpenBao clients in Compose (A10)', () => {
       'litellm-agent',
       'openbao',
       'sdlc-api',
+      'sdlc-interceptor',
       'sdlc-runner',
       'sdlc-worker',
     ]);
