@@ -12,6 +12,8 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json tsconfig.json .npmrc ./
 COPY platform/apps platform/apps
 COPY platform/packages platform/packages
+# The contract between the platform and the engine: core signs and parses with it (ADR-C06).
+COPY contracts contracts
 COPY platform/eval platform/eval
 # Workspace member required by @provex/runner (H07, ADR-M105); copied so frozen install resolves.
 COPY platform/deploy/docker-authz platform/deploy/docker-authz
