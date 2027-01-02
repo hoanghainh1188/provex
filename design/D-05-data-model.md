@@ -632,6 +632,7 @@ The Run Events v1 of ProvEx Engine runs (Run Contract v6): what the engine sent,
 - Written under the row lock of the run, and never after `run_ended`. `run_ended` is in the transaction that changes `runs.status` (`RunRepository.end`).
 - Run event `engine_events_refused` (in `run_events`): `reason` (the code of the check that refused), `events` (how many were not stored; absent when the answer could not be read). Stop reasons `engine_lost`, `engine_events_refused`.
 - Run events `report_stored` (`sha256`, `size_bytes`) and `report_withheld` (`reason`: `virtual_key`, `secret_found`, `scan_failed`, `store_failed`), in `run_events` (version 1.86, #120).
+- Run event `engine_cost_checked` (in `run_events`, version 1.87, #121, ADR-C09): `result` (`within`, `above`, `no_engine_total`), `gateway_cost_usd`, `engine_cost_usd` (absent without a total of the engine). Once per run with a Run Contract v6; not part of the Evidence Pack.
 
 ### 6.4b. Escalations
 
@@ -1234,6 +1235,7 @@ CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log
 | 1.63 | 2026-10-24 | Claude (task H04), approved by Harry on 2026-10-24 in the H04 plan (QUESTIONS #586–#590) | §5: G5 reason codes `secret_in_diff`, `secret_scan_failed`; §6.4: run event `secrets_scanned` and the value kind `codes`; migration `0042-diff-scan`; ADR-M93 |
 | 1.64 | 2026-10-26 | Claude (task H05), approved by Harry on 2026-10-26 in the H05 plan (QUESTIONS #456, #601–#605) | §5: five gate reason codes (`review_too_large`, `review_size_unknown`, `generated_change`, `mechanical_change`, `cannot_split`); §6.4: run event `diff_measured`, audit action `gate.g5_split_requested`; migration `0043-review-limits`; ADR-M95 |
 | 1.69 | 2026-11-12 | Claude Code (task U09, PR 1), approved by Harry in the U09 plan | §6.1 `passkey_challenges.action`: the admin step-up codes of U09 (one per area; no intent, escalation, gate or input hash); no migration (ADR-M73 1.7 §2.4b, QUESTIONS #685) |
+| 1.87 | 2027-01-02 | Claude Code (#121), approved by Harry with ADR-C09 | §6.4: run event `engine_cost_checked` |
 | 1.86 | 2027-01-02 | Claude Code (#120), approved by Harry with the amendment of ADR-C05 | §6.6: evidence kind `run_report` (migration `0070-run-report-evidence`); §6.4: run events `report_stored`, `report_withheld` |
 | 1.85 | 2027-01-02 | Claude Code (#118), approved by Harry with the amendment of ADR-C05 | §6.4: `run_events_v1` (AO; migration `0069-run-events-v1`), run event `engine_events_refused`, stop reasons `engine_lost`, `engine_events_refused` |
 | 1.84 | 2027-01-01 | Claude Code (#114), approved by Harry with ADR-C07 | §6.1 `agents`: the adapter `provex-engine`, `runtime_image_ref`, `runtime_image_digest` (migration `0068-agent-runtime-image`; ADR-M31 0.7) |

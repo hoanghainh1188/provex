@@ -769,6 +769,10 @@ export interface AgentStopped {
 export interface AgentStoppedPayload {
   reason: "kill" | "budget" | "duration" | "iterations" | "loop" | "interceptor_denied";
   method: "graceful" | "forced";
+  /**
+   * What the engine counted for the whole run, rounded up. Only the engine sends it, and only when it knows it.
+   */
+  cost_usd?: Usd;
 }
 /**
  * The agent or engine failed.
@@ -790,6 +794,10 @@ export interface AgentFailed {
 }
 export interface AgentFailedPayload {
   reason: Code;
+  /**
+   * What the engine counted for the whole run, rounded up. Only the engine sends it, and only when it knows it.
+   */
+  cost_usd?: Usd;
 }
 /**
  * The last event of every run, written by the platform.

@@ -187,6 +187,20 @@ export class CostRecordRepository extends TenantRepository {
     return row !== undefined;
   }
 
+  /** Total cost of one run, as a decimal string. */
+  async totalForRun(runId: string): Promise<string> {
+    if (!isUuid(runId)) return '0';
+    const row = await this.run(
+      this.db
+        .selectFrom('cost_records')
+        .select((eb) => eb.fn.coalesce(eb.fn.sum<string>('cost_usd'), eb.val('0')).as('total'))
+        .where('tenant_id', '=', this.tenantId)
+        .where('run_id', '=', runId)
+        .executeTakeFirstOrThrow(),
+    );
+    return String(row.total);
+  }
+
   /** Total cost of one intent, as a decimal string. */
   async totalForIntent(intentId: string): Promise<string> {
     if (!isUuid(intentId)) return '0';

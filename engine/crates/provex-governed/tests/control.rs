@@ -192,7 +192,11 @@ async fn a_runner_that_goes_while_the_engine_stops_or_waits_is_noticed() {
     let report = control.run(pending::<()>()).await.expect("events");
     assert_eq!(report, None, "a job that does not end is given up");
     assert_eq!(started.elapsed().as_secs(), 120 + 30);
-    assert_eq!(last(&control)["payload"]["reason"], "budget");
+    assert_eq!(
+        last(&control)["payload"],
+        json!({"reason": "budget", "method": "graceful"}),
+        "its total is not known"
+    );
 
     let (_folder, control) = a_run();
     ended(&control, JobEnd::Finished);
@@ -210,7 +214,8 @@ async fn a_job_that_ends_without_a_word_still_has_a_last_event() {
     control.run(async {}).await.expect("events");
     let event = last(&control);
     assert_eq!(event["type"], "agent_failed");
-    assert_eq!(event["payload"]["reason"], "engine_error");
+    // Nobody knows what it spent: no total, and never 0 (ADR-C09 D2).
+    assert_eq!(event["payload"], json!({"reason": "engine_error"}));
 }
 
 #[tokio::test(start_paused = true)]

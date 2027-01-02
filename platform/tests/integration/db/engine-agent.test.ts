@@ -15,13 +15,17 @@ import {
   updateAgent,
   type RegisterAgent,
 } from '../../../packages/core/src/agents/index.js';
-import { CostController } from '../../../packages/core/src/cost/index.js';
+import { CostController, toMicros } from '../../../packages/core/src/cost/index.js';
 import { DbError } from '../../../packages/core/src/db/errors.js';
 import {
   runContractBytes,
   verifyRunContract,
   type EngineRunContract,
 } from '../../../packages/core/src/run-contract/index.js';
+import {
+  acknowledgeEscalation,
+  decideEscalation,
+} from '../../../packages/core/src/escalation/decide.js';
 import { finishRun, startRun } from '../../../packages/core/src/workflow/run-lifecycle.js';
 import { FakeTransit } from '../../run-contract/helpers.js';
 import { seedAgent, type SeededAgent } from '../agent-seed.js';
@@ -148,6 +152,7 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
     const gateway = {
       ensureTenantBudget: () => Promise.resolve({ tenantGroupId: 'group' }),
       createRunKey: (input: Parameters<ModelGateway['createRunKey']>[0]) => {
+        labels.push(input.labels);
         keys.push({
           models: input.models,
           maxBudgetUsd: input.maxBudgetUsd,
@@ -160,6 +165,7 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
         });
       },
     } as unknown as ModelGateway;
+    const labels: CreateRunKey['labels'][] = [];
     const keys: Pick<CreateRunKey, 'models' | 'maxBudgetUsd' | 'messagesOnly'>[] = [];
 
     const deps = () => {
@@ -183,6 +189,7 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
     beforeEach(async () => {
       t.setClock(T0);
       keys.length = 0;
+      labels.length = 0;
       Object.assign(t.world, { base: BASE_1, models: [MODEL], instructions: AGENTS_MD });
       engine = await seedAgent(t.f.scope, t.f.users.a, {
         model: MODEL,
@@ -199,6 +206,24 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
       expect(await t.settleRuns(intent)).toEqual({ outcome: 'run_prepare' });
       return intent;
     }
+
+    let refs = 0;
+    const spend = (intentId: string, runId: string, costUsd: string) =>
+      t.f.scope.costRecords.insertIfNew({
+        projectId: t.f.target.projectId,
+        intentId,
+        runId,
+        gate: 'G4',
+        agent: engine.key,
+        model: MODEL,
+        providerType: 'self_hosted',
+        inputTokens: 100,
+        outputTokens: 10,
+        cachedInputTokens: 0,
+        costUsd,
+        sourceRef: `engine-121-${String(++refs)}`,
+        occurredAt: T0,
+      });
 
     const contractOf = async (runId: string) =>
       (await t.f.scope.runContracts.getByRunId(runId))!
@@ -232,6 +257,91 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
       });
       // The Cost Controller read the models and the cap from the contract v6.
       expect(keys).toEqual([{ models: [MODEL], maxBudgetUsd: '2', messagesOnly: true }]);
+      const project = (await t.f.scope.projects.getById(t.f.target.projectId))!;
+      const tenant = (await db.app.system.getTenant(t.f.scope.tenantId))!;
+      expect(labels).toEqual([
+        {
+          tenant: tenant.slug,
+          project: project.slug,
+          intent_id: intent.code,
+          run_id: started.run.runId,
+          gate: 'G4',
+          agent: engine.key,
+          data_class: contract.governance.data_class,
+        },
+      ]);
+    });
+
+    it('a budget increase at G5 starts from the cap of its contract v6 (#121, ADR-C06 section 4)', async () => {
+      const clock = { now: () => t.f.registry.now() };
+      const intent = await toRunning();
+      const budget = (await t.reload(intent)).budget_usd;
+      const first = await startRun(t.f.scope, deps(), intent.id);
+      if (!first.ok) throw new Error(first.reason);
+      const { runId } = first.run;
+      const now = new Date();
+      await t.f.scope.runs.claimForProvisioning(runId, now);
+      await t.f.scope.runs.transition(runId, { from: ['provisioning'], to: 'running', now });
+      await spend(intent.id, runId, '1.999999');
+      const events = t.f.scope.runEvents;
+      await events.append(runId, 'diff_stored', {
+        sha256: SHA('d'),
+        size_bytes: 120,
+        changed_files: 2,
+      });
+      await events.append(runId, 'changes_checked', {
+        changed_files: 2,
+        out_of_scope: 0,
+        instruction_files: 0,
+        paths_sha256: SHA('a'),
+      });
+      await events.append(runId, 'secrets_scanned', {
+        result: 'clean',
+        findings: 0,
+        rules: 'built_in',
+      });
+      await t.f.scope.runs.end(runId, {
+        from: ['running'],
+        to: 'stopped_budget',
+        stopReason: 'max_budget',
+        source: 'runner',
+        now,
+        finishedAt: now,
+      });
+      expect(await t.settleRuns(intent)).toEqual({ outcome: 'run_ended', runId });
+      await finishRun(t.f.scope, deps(), intent.id, runId);
+      await t.settleRuns(intent);
+      const escalation = (await t.f.scope.escalations.listForIntent(intent.id)).at(-1)!;
+      const by = { escalationId: escalation.id, actorId: t.f.users.a };
+      await acknowledgeEscalation(t.f.scope, by, clock);
+      await decideEscalation(
+        t.f.scope,
+        {
+          ...by,
+          decision: 'resume',
+          actions: ['run_start', 'budget_increase'],
+          budgetIncreaseUsd: '1.5',
+        },
+        clock,
+      );
+      expect(await t.settleRuns(intent)).toEqual({ outcome: 'run_prepare' });
+      const raised = await t.reload(intent);
+      expect(raised.run_budget_usd).toBe('3.500000');
+      expect(toMicros(raised.budget_usd)).toBe(toMicros(budget) + 1_500_000n);
+
+      // The intent goes on with a new run: its own contract, key and total.
+      const second = await startRun(t.f.scope, deps(), intent.id);
+      if (!second.ok) throw new Error(second.reason);
+      expect(await contractOf(second.run.runId)).toMatchObject({
+        schema_version: 6,
+        max_budget_usd: '3.5',
+      });
+      expect(keys.map((key) => key.maxBudgetUsd)).toEqual(['2', '3.5']);
+      await spend(intent.id, second.run.runId, '0.25');
+      const costs = t.f.scope.costRecords;
+      expect(await costs.totalForRun(runId)).toBe('1.999999');
+      expect(await costs.totalForRun(second.run.runId)).toBe('0.250000');
+      expect(await costs.totalForIntent(intent.id)).toBe('2.249999');
     });
 
     it('pins the repository root file in the fingerprint too', async () => {

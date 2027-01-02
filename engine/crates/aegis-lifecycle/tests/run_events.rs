@@ -540,8 +540,20 @@ async fn a_job_resumed_after_its_time_asks_no_model() {
     observed(&p, issue(), events.clone(), CancellationToken::new())
         .await
         .unwrap();
-    assert_eq!(reason(&told(&events)[2..]), ("agent_stopped", "duration"));
+    let told = told(&events);
+    assert_eq!(reason(&told[2..]), ("agent_stopped", "duration"));
     assert_eq!(p.provider.requests.lock().unwrap().len(), asked);
+    // What it spent before the crash, once (ADR-C09 D2, D5).
+    let id = aegis_ledger::IssueId::parse("fixture-7").unwrap();
+    let spent = p.store.events(&id).await.unwrap();
+    let spent = aegis_ledger::IssueRecord::from_events(id, &spent).cost_usd;
+    assert!(spent > 0.0);
+    let cost: f64 = told[2]["payload"]["cost_usd"]
+        .as_str()
+        .expect("a total")
+        .parse()
+        .unwrap();
+    assert!((cost - spent).abs() < 2e-6, "{cost} of {spent}");
 }
 
 /// #115: a job resumed twice still counts from its first start.

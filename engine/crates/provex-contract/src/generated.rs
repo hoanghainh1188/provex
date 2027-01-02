@@ -284,6 +284,13 @@ impl ::std::str::FromStr for AgentAdapter {
 )]
 #[serde(deny_unknown_fields)]
 pub struct AgentFailedPayload {
+    ///What the engine counted for the whole run, rounded up. Only the engine sends it, and only when it knows it.
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub cost_usd: ::std::option::Option<Usd>,
     pub reason: Code,
 }
 ///`AgentFinishedPayload`
@@ -311,7 +318,6 @@ pub struct AgentFinishedPayload {
     ::serde::Deserialize,
     ::serde::Serialize,
     Clone,
-    Copy,
     Debug,
     Eq,
     Hash,
@@ -321,6 +327,13 @@ pub struct AgentFinishedPayload {
 )]
 #[serde(deny_unknown_fields)]
 pub struct AgentStoppedPayload {
+    ///What the engine counted for the whole run, rounded up. Only the engine sends it, and only when it knows it.
+    #[serde(
+        default,
+        deserialize_with = "::json_serde::deserialize_some",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub cost_usd: ::std::option::Option<Usd>,
     pub method: AgentStoppedPayloadMethod,
     pub reason: AgentStoppedPayloadReason,
 }

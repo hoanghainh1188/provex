@@ -816,6 +816,10 @@
                 "graceful",
                 "forced"
               ]
+            },
+            "cost_usd": {
+              "$ref": "common.schema.json#/$defs/usd",
+              "description": "What the engine counted for the whole run, rounded up. Only the engine sends it, and only when it knows it."
             }
           }
         }
@@ -843,6 +847,10 @@
           "properties": {
             "reason": {
               "$ref": "common.schema.json#/$defs/code"
+            },
+            "cost_usd": {
+              "$ref": "common.schema.json#/$defs/usd",
+              "description": "What the engine counted for the whole run, rounded up. Only the engine sends it, and only when it knows it."
             }
           }
         }
