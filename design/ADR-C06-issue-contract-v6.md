@@ -4,7 +4,7 @@
 | --- | --- |
 | Trạng thái | **Accepted** (2027-01-01) |
 | Ngày | 2027-01-01 |
-| Sửa đổi | 2027-01-01 (#114): Cost Controller đọc được v6 ngay trong #114 thay vì #120. Lý do: #114 nối `prepareRun` với đường cấp v6; nếu Cost Controller chưa đọc được v6 thì mọi lần chuẩn bị run đều hỏng rồi cấp lại contract mới, không dừng (ADR-C07 D4). Sửa mục 4 |
+| Sửa đổi | 2027-01-01 (#114): Cost Controller đọc được v6 ngay trong #114 thay vì #120. Lý do: #114 nối `prepareRun` với đường cấp v6; nếu Cost Controller chưa đọc được v6 thì mọi lần chuẩn bị run đều hỏng rồi cấp lại contract mới, không dừng (ADR-C07 D4). Sửa mục 4. 2027-01-02 (#122, Harry duyệt): D1 và D4: contract v6 nào cũng có các interceptor built-in, kể cả shadow run. Lý do: gateway đã áp dụng được chuỗi (ADR-C08). Luật từ chối của D4 không đổi |
 | Người quyết | Harry (owner của ADR và contract). Đã chọn trước khi viết: runner nhận schema 3 đến 6 (D2); `environment` luôn là `prod` (D3); runner từ chối chuỗi interceptor rỗng theo mặc định (D4) |
 | Liên quan | Issue #113; ADR-C01 D10 và mục 5; ADR-C04 D2, D4; ADR-C05 D4, D9 và mục 4; ADR-M22 mục 2.3, 2.4; ADR-M34; `contracts/README.md` mục 1, 3, 4 |
 | Thay thế | Không thay ADR nào. ADR-C01 mục 5 và ADR-M22 được sửa tại chỗ (xem mục 5) |
@@ -48,7 +48,7 @@ Các trường chưa có nguồn dữ liệu:
 | `fingerprint_components.skills` | Rỗng: register chưa có skill | Khi có skill |
 | `memory` | `disabled` khi project tắt memory | Không |
 | `knowledge` | `null`: chưa tool nào có quyền `search_knowledge` | Khi có tool đó |
-| `interceptors` | Rỗng | #122 |
+| `interceptors` | Các interceptor built-in (ADR-C08 D7) | Khi project chọn được interceptor (POL-08) |
 
 ### D2 – Runner nhận schema 3, 4, 5 và 6
 
@@ -99,7 +99,10 @@ Runner từ chối bằng `interceptor_not_enforceable` khi:
 - chuỗi có mục mà runner không xác nhận được là gateway áp dụng.
 
 Mặc định của cả hai là từ chối. Chưa code production nào báo shadow; #125 thêm phần đó từ cài đặt của
-project. Vì vậy trước #122 và #125, engine không chạy thật được, kể cả khi cấu hình sai.
+project.
+
+Từ #122, hàm cấp luôn đặt các interceptor built-in vào chuỗi, kể cả cho shadow run (ADR-C08 D7). Chuỗi rỗng vì vậy chỉ
+còn ở contract cấp trước #122, và vẫn bị từ chối như trên. Interceptor Service cũng từ chối chuỗi thiếu built-in.
 
 ### D5 – Thứ tự kiểm v6 ở runner
 
