@@ -11,9 +11,12 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use aegis_gate::{CancelToken, SpawnRetry};
+use aegis_gate::{
+    CancelToken, OUTPUT_LOST, SpawnRetry, StepCommand, StepEnd, StepRunner, StepSource,
+    out_of_memory, step_env,
+};
 
-use aegis_lang::{CommandTemplate, MAX_SOURCE_BYTES, Placeholder};
+use aegis_lang::{CommandTemplate, MAX_SOURCE_BYTES, Placeholder, join_dir};
 
 use crate::{AciError, FormatContainer};
 
@@ -166,6 +169,83 @@ fn failed(message: impl Into<String>) -> Result<Result<Option<String>, Failure>,
     }))
 }
 
+/// Feeds the file to a formatter that reads stdin, and puts what it printed
+/// in the file's place once it ended well: a step has no stdin. The file and
+/// the command are arguments, never part of the script.
+const STDIN_SCRIPT: &str = r#"f=$1; shift; t=$(mktemp) && "$@" < "$f" > "$t" && cat "$t" > "$f""#;
+
+/// The file a step formats: `relative` to `folder`, the part of the repo it
+/// is in, with `text` in it now.
+pub(crate) struct StepFile<'a> {
+    pub folder: &'a str,
+    pub relative: &'a str,
+    pub text: &'a str,
+    /// The formatter reads it on stdin and prints it (`[edit] stdin`).
+    pub on_stdin: bool,
+}
+
+/// [`run`] as a step of the engine, on its copy of the tree; always the
+/// formatted text, which the caller writes.
+pub(crate) fn run_as_step(
+    steps: &dyn StepRunner,
+    command: &CommandTemplate,
+    file: StepFile<'_>,
+    cancel: &CancelToken,
+) -> Result<Result<Option<String>, Failure>, AciError> {
+    let argument = format!("./{}", file.relative);
+    let argv = command.render(&[(Placeholder::File, &argument)])?;
+    let program = argv[0].clone();
+    let argv = match file.on_stdin {
+        true => ["sh", "-c", STDIN_SCRIPT, "sh", &argument]
+            .map(str::to_owned)
+            .into_iter()
+            .chain(argv)
+            .collect(),
+        false => argv,
+    };
+    let command = StepCommand {
+        folder: file.folder.to_owned(),
+        argv,
+        env: step_env(&[]),
+        timeout: TIMEOUT,
+        read_back: Some(join_dir(file.folder, file.relative)),
+    };
+    let ran = steps
+        .run(StepSource::Patch, &command, cancel)
+        .map_err(|e| AciError::Formatter {
+            program,
+            message: e.to_string(),
+        })?;
+    match ran.end {
+        StepEnd::Cancelled => Ok(Err(Failure::Cancelled)),
+        StepEnd::TimedOut => Ok(Err(Failure::TimedOut)),
+        StepEnd::OutOfMemory => failed(out_of_memory(None)),
+        StepEnd::Exited(_) if ran.truncated => failed(OUTPUT_LOST),
+        StepEnd::Exited(0) => match ran.file {
+            None => failed("the formatter left no text file of a source file's size"),
+            // As in `run`: it printed nothing, which is no formatted file.
+            Some(text) if text.is_empty() && !file.text.is_empty() => {
+                failed("the formatter printed nothing")
+            }
+            Some(text) => Ok(Ok(Some(text))),
+        },
+        StepEnd::Exited(code) => Ok(Err(Failure::Exit {
+            code: Some(code),
+            message: first_lines(&ran.output),
+        })),
+    }
+}
+
+/// What the agent sees of a formatter's output.
+fn first_lines(output: &str) -> String {
+    output
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .take(MAX_MESSAGE_LINES)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// `relative` is the file's path from `root`; it is passed as `./path` so
 /// a name starting with `-` cannot read as an option. With `input` the
 /// formatter reads it on stdin, and its stdout is the formatted file
@@ -265,14 +345,8 @@ pub(crate) fn run(
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let message = output
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .take(MAX_MESSAGE_LINES)
-        .collect::<Vec<_>>()
-        .join("\n");
     Ok(Err(Failure::Exit {
         code: status.code(),
-        message,
+        message: first_lines(&output),
     }))
 }

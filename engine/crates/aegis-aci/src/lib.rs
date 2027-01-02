@@ -21,6 +21,7 @@ mod search;
 // The rules live in the gate (#509), which scans patches with them too.
 use aegis_gate::secrets;
 mod server;
+mod step_client;
 mod summary;
 mod third_party;
 mod viewer;
@@ -28,8 +29,9 @@ mod workspace;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 
-use aegis_gate::CancelToken;
+use aegis_gate::{CancelToken, StepRunner};
 use aegis_lang::{ProfilePart, RepoProfiles};
 
 pub use edit::{CONTEXT, EditOutcome, EditRequest, Rejection, Snippet, has_conflict_markers};
@@ -43,6 +45,7 @@ pub use secrets::{
     redact_file_content, shannon_entropy,
 };
 pub use server::AciServer;
+pub use step_client::SocketSteps;
 pub use summary::{MAP_FORMAT, load_or_create_summary, module_summary};
 pub use viewer::{WINDOW, Window};
 pub use workspace::{FormatContainer, Workspace};
@@ -120,6 +123,16 @@ impl Aci {
         }
     }
 
+    /// Runs the formatter and `run_tests` as steps of the engine, and no
+    /// language server: this process then runs nothing of the repo
+    /// (ADR-C05 D2).
+    pub fn with_steps(self, steps: Arc<dyn StepRunner>) -> Self {
+        Self {
+            workspace: self.workspace.with_steps(steps),
+            ..self
+        }
+    }
+
     /// Mounts `mounts[dir]` in the formatter's and `run_tests`' containers
     /// of the part at `dir` (see [`Workspace::part_mounts`]).
     pub fn with_part_mounts(
@@ -139,7 +152,7 @@ impl Aci {
             .profiles()
             .parts()
             .iter()
-            .any(|p| p.profile.profile.aci.lsp.is_some())
+            .any(|p| self.workspace.has_lsp(p))
     }
 
     /// Starts the language server of each part whose profile names one now,
@@ -148,7 +161,7 @@ impl Aci {
     pub fn start_language_server(&mut self) -> Result<(), AciError> {
         let mut failed = Vec::new();
         for part in self.workspace.profiles().parts() {
-            if part.profile.profile.aci.lsp.is_none() {
+            if !self.workspace.has_lsp(part) {
                 continue;
             }
             if let Err(e) = server_of(&mut self.lsp, &self.workspace, part) {
@@ -181,7 +194,7 @@ impl Aci {
     fn lookup(&mut self, kind: Lookup, at: LookupAt<'_>) -> Result<LookupResult, AciError> {
         let target = navigate::resolve(&self.workspace, at)?;
         let part = self.workspace.profiles().part_of(&target.relative);
-        if part.profile.profile.aci.lsp.is_none() {
+        if !self.workspace.has_lsp(part) {
             return Err(AciError::LanguageServer(format!(
                 "no language server is running for {}; use search_symbol",
                 part.label()

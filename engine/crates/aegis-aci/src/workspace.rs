@@ -4,8 +4,9 @@
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
-use aegis_gate::{Hardening, Limits};
+use aegis_gate::{Hardening, Limits, StepRunner};
 use aegis_lang::{MAX_SOURCE_BYTES, ProfilePart, RepoProfiles, ResolvedProfile};
 
 use crate::AciError;
@@ -88,6 +89,9 @@ pub struct Workspace {
     /// The repo's profile, and its directories' own (#71).
     profiles: RepoProfiles,
     container: Option<FormatContainer>,
+    /// Who runs the repo's commands, in place of this process and of
+    /// `container` (ADR-C05 D2).
+    steps: Option<Arc<dyn StepRunner>>,
     /// Each part's dependency dirs, as its gate steps mount them (#198):
     /// (host directory, path in the container), by the part's `dir`.
     part_mounts: BTreeMap<String, Vec<(String, String)>>,
@@ -120,6 +124,7 @@ impl Workspace {
             root,
             profiles,
             container: None,
+            steps: None,
             part_mounts: BTreeMap::new(),
             skipped_dirs,
         })
@@ -131,6 +136,24 @@ impl Workspace {
             container: Some(container.for_profile(self.profiles.root())),
             ..self
         }
+    }
+
+    /// Runs the repo's commands as steps of the engine.
+    pub fn with_steps(self, steps: Arc<dyn StepRunner>) -> Self {
+        Self {
+            steps: Some(steps),
+            ..self
+        }
+    }
+
+    pub(crate) fn steps(&self) -> Option<&dyn StepRunner> {
+        self.steps.as_deref()
+    }
+
+    /// Whether `part` has a language server here: one reads and builds the
+    /// repo in this process's container, so not with steps.
+    pub(crate) fn has_lsp(&self, part: &ProfilePart) -> bool {
+        self.steps.is_none() && part.profile.profile.aci.lsp.is_some()
     }
 
     /// Mounts `mounts[dir]` in the containers of the part at `dir`.

@@ -21,6 +21,10 @@
 //! with `--format-image`, `run_tests` reaches them as the gate's test steps
 //! do, fresh for each run, and they are removed when the session ends.
 //!
+//! With `--step-socket <path>` (ADR-C05 D2) the formatter and the test are
+//! steps the engine runs, asked for over that socket: this process then starts
+//! no command of the repo, no container and no language server.
+//!
 //! With `--listen <addr:port> --tls-cert <pem> --tls-key <pem>
 //! --tls-client-ca <pem> [--allowed-host <name>]...` (#664) the same tools
 //! are served to a remote worker over MCP Streamable HTTP at `/mcp`, only
@@ -31,10 +35,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use aegis_aci::{Aci, AciServer, FormatContainer, RUN_TESTS_TIMEOUT, TestSettings};
+use aegis_aci::{Aci, AciServer, FormatContainer, RUN_TESTS_TIMEOUT, SocketSteps, TestSettings};
 use aegis_gate::{Limits, Sandbox, SidecarSpec, Sidecars, check_sidecars};
 use aegis_lang::{Language, ProfileOverrides, Profiles, RepoProfiles};
 use rmcp::ServiceExt;
@@ -48,6 +53,7 @@ const USAGE: &str = "usage: aegis-aci --repo <dir> --language <id> [--overrides 
         [--sandbox-runtime <name>]]
        [--test-env <key>=<value>]... [--test-timeout <secs>] [--test-dir <dir>]
        [--sidecars <file.toml>]
+       [--step-socket <path>]
        [--listen <addr:port> --tls-cert <pem> --tls-key <pem> --tls-client-ca <pem>
         [--allowed-host <name>]...]";
 
@@ -71,6 +77,8 @@ struct Args {
     test_timeout: Option<Duration>,
     test_dir: Option<PathBuf>,
     sidecars: Option<PathBuf>,
+    /// The engine's socket for steps (ADR-C05 D2).
+    step_socket: Option<PathBuf>,
     /// Served over mutual TLS instead of stdio (#664).
     remote: Option<Remote>,
 }
@@ -127,6 +135,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             }
             "--test-dir" => parsed.test_dir = Some(value()?.into()),
             "--sidecars" => parsed.sidecars = Some(value()?.into()),
+            "--step-socket" => parsed.step_socket = Some(value()?.into()),
             "--sandbox-memory-mb" => parsed.limits.memory_mb = number(&flag, &value()?)?,
             "--sandbox-cpus" => parsed.limits.cpus = number(&flag, &value()?)?,
             "--sandbox-pids" => parsed.limits.pids = number(&flag, &value()?)?,
@@ -159,6 +168,14 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             );
         }
     };
+    let docker = parsed.format_image.is_some() || parsed.docker.is_some();
+    if parsed.step_socket.is_some()
+        && (docker || parsed.sidecars.is_some() || parsed.remote.is_some())
+    {
+        return Err(
+            "--step-socket takes no --format-image, --docker, --sidecars or --listen".into(),
+        );
+    }
     Ok(parsed)
 }
 
@@ -251,6 +268,10 @@ fn build(args: Args) -> Result<Aci, String> {
     let aci = Aci::new(&repo, profiles)
         .map_err(|e| e.to_string())?
         .with_part_mounts(mounts);
+    let aci = match &args.step_socket {
+        Some(socket) => aci.with_steps(Arc::new(SocketSteps::new(socket))),
+        None => aci,
+    };
     let defaults = TestSettings::default();
     let sidecars: Vec<SidecarSpec> = match &args.sidecars {
         Some(path) => read_toml::<SidecarsFile>(path)?.sidecar,
@@ -310,11 +331,14 @@ fn test_sandbox(container: &FormatContainer) -> Sandbox {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    // What a killed run of an earlier process left on the daemon goes at
-    // this process's first use of it (#873).
-    aegis_gate::sweep_orphans_on_first_use();
-    let built = parse_args(std::env::args().skip(1))
-        .and_then(|args| Ok((args.remote.clone(), build(args)?)));
+    let built = parse_args(std::env::args().skip(1)).and_then(|args| {
+        // What a killed run of an earlier process left on the daemon goes at
+        // this process's first use of it (#873).
+        if args.step_socket.is_none() {
+            aegis_gate::sweep_orphans_on_first_use();
+        }
+        Ok((args.remote.clone(), build(args)?))
+    });
     let (remote, aci) = match built {
         Ok(built) => built,
         Err(message) => {
@@ -458,6 +482,22 @@ mod tests {
         );
         assert!(args(&["--sandbox-runtime", "--privileged"]).is_err());
         assert!(args(&["--sandbox-runtime"]).is_err());
+    }
+
+    #[test]
+    fn steps_of_the_engine_take_no_container_of_their_own() {
+        let socket = ["--step-socket", "/s"];
+        assert_eq!(
+            args(&socket).unwrap().step_socket.as_deref(),
+            Some(Path::new("/s"))
+        );
+        for more in [
+            ["--format-image", "i"],
+            ["--docker", "d"],
+            ["--sidecars", "s.toml"],
+        ] {
+            assert!(args(&[socket, more].concat()).is_err(), "{more:?}");
+        }
     }
 
     #[test]

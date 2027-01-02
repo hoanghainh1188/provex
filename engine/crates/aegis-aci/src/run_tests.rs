@@ -6,14 +6,14 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use aegis_gate::{
-    CancelToken, Exit, Runner, Sandbox, SidecarSession, Sidecars, failing_tests_with,
-    out_of_memory, tail,
+    CancelToken, Exit, GateError, OUTPUT_LOST, Ran, Runner, Sandbox, SidecarSession, Sidecars,
+    StepCommand, StepSource, failing_tests_with, out_of_memory, run_step, step_env, tail,
 };
-use aegis_lang::{Placeholder, ResolvedProfile};
+use aegis_lang::{Placeholder, ProfilePart, ResolvedProfile};
 
 use crate::AciError;
 use crate::workspace::Workspace;
@@ -123,26 +123,16 @@ impl TestRunner {
         self.cancel.clone()
     }
 
-    pub(crate) fn run(&mut self, workspace: &Workspace, test: &str) -> Result<TestRun, AciError> {
-        let test = test.trim();
-        if test.is_empty() {
-            return Err(AciError::InvalidInput("`test` is empty".into()));
-        }
-        // A test inside a part's directory runs with that part's profile,
-        // in that directory (#71).
-        let (part, name) = workspace.part_of_test(test);
-        let profile: &ResolvedProfile = &part.profile;
-        let Some(command) = profile.gate.repro_test.command() else {
-            return Err(AciError::InvalidInput(
-                "this repo has no command to run one test".into(),
-            ));
-        };
-        let argv = command.render(&[(Placeholder::Test, name)])?;
-        self.runs += 1;
-        let dir = &self.settings.work_dir;
-        let tmp = dir.join("tmp");
-        std::fs::create_dir_all(&tmp).map_err(|e| AciError::io(&tmp, &e))?;
-        let log = dir.join(format!("run_tests-{}.log", self.runs));
+    /// On the machine, or in the part's container.
+    fn run_here(
+        &mut self,
+        workspace: &Workspace,
+        part: &ProfilePart,
+        argv: &[String],
+        log: &Path,
+        tmp: &Path,
+        timeout: Duration,
+    ) -> Result<Result<Ran, GateError>, AciError> {
         let sandbox = self.settings.sandbox.clone().map(|s| {
             // Locked down as the part's formatter is (#320).
             let hardening = workspace
@@ -166,19 +156,54 @@ impl TestRunner {
         let sandbox = sandbox.map(|s| self.with_sidecars(s)).transpose()?;
         let runner = Runner {
             env: self.settings.env.clone(),
-            timeout: self.settings.timeout.min(RUN_TESTS_TIMEOUT),
+            timeout,
             cancel: self.cancel.clone(),
             sandbox,
         };
         let tmp = tmp.display().to_string();
-        let ran = runner
-            .run(
-                &argv,
-                &workspace.root().join(&part.dir),
-                &log,
-                &[("TMPDIR", &tmp)],
-            )
-            .map_err(|e| AciError::Tests(e.to_string()))?;
+        Ok(runner.run(
+            argv,
+            &workspace.root().join(&part.dir),
+            log,
+            &[("TMPDIR", &tmp)],
+        ))
+    }
+
+    pub(crate) fn run(&mut self, workspace: &Workspace, test: &str) -> Result<TestRun, AciError> {
+        let test = test.trim();
+        if test.is_empty() {
+            return Err(AciError::InvalidInput("`test` is empty".into()));
+        }
+        // A test inside a part's directory runs with that part's profile,
+        // in that directory (#71).
+        let (part, name) = workspace.part_of_test(test);
+        let profile: &ResolvedProfile = &part.profile;
+        let Some(command) = profile.gate.repro_test.command() else {
+            return Err(AciError::InvalidInput(
+                "this repo has no command to run one test".into(),
+            ));
+        };
+        let argv = command.render(&[(Placeholder::Test, name)])?;
+        self.runs += 1;
+        let dir = &self.settings.work_dir;
+        let tmp = dir.join("tmp");
+        std::fs::create_dir_all(&tmp).map_err(|e| AciError::io(&tmp, &e))?;
+        let log = dir.join(format!("run_tests-{}.log", self.runs));
+        let timeout = self.settings.timeout.min(RUN_TESTS_TIMEOUT);
+        let ran = match workspace.steps() {
+            Some(steps) => {
+                let command = StepCommand {
+                    folder: part.dir.clone(),
+                    argv,
+                    env: step_env(&self.settings.env),
+                    timeout,
+                    read_back: None,
+                };
+                run_step(steps, StepSource::Patch, &command, &log, &self.cancel)
+            }
+            None => self.run_here(workspace, part, &argv, &log, &tmp, timeout)?,
+        }
+        .map_err(|e| AciError::Tests(e.to_string()))?;
         let output =
             String::from_utf8_lossy(&std::fs::read(&ran.log).unwrap_or_default()).into_owned();
         let failing = profile
@@ -216,6 +241,7 @@ impl fmt::Display for TestRun {
                 "TIMED OUT `{}` after {secs}s; run a narrower test",
                 self.test
             )?,
+            Exit::Truncated => write!(f, "FAILED `{}` ({OUTPUT_LOST}, {secs}s)", self.test)?,
             Exit::Cancelled => write!(f, "CANCELLED `{}`", self.test)?,
             Exit::OutOfMemory { limit_mb } => write!(
                 f,
