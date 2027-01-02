@@ -175,7 +175,13 @@ async function loadSource(
   const engineEvidence = new Map<string, EngineEvidence>();
   const agents = new Map<string, Agent>();
   for (const run of runs) {
-    runEvents.set(run.id, await scope.runEvents.list(run.id));
+    // The cost check comes some time after the run: in a pack it would change `release_sha256` and void
+    // an approval of G8 (ADR-C09 D4).
+    const events = await scope.runEvents.list(run.id);
+    runEvents.set(
+      run.id,
+      events.filter((e) => e.event_type !== 'engine_cost_checked'),
+    );
     const correlationId = await scope.runEventsV1.correlationId(run.id);
     if (correlationId !== undefined) {
       const events = await scope.runEventsV1.list(run.id);

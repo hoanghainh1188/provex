@@ -16,7 +16,7 @@ import { seedAiRecord } from '../ai-record-seed.js';
 import type { TestDatabase } from './helpers.js';
 
 const NOW = new Date('2027-01-01T08:00:00.000Z');
-const MODEL = 'anthropic/claude-haiku-4-5-20251001';
+export const ENGINE_MODEL = 'anthropic/claude-haiku-4-5-20251001';
 const SHA = (c: string) => c.repeat(64);
 
 const registry = new Registry({
@@ -26,6 +26,8 @@ const registry = new Registry({
 
 export interface EngineRun extends EventRun {
   readonly scope: TenantScope;
+  readonly slug: string;
+  readonly intentId: string;
   readonly intentCode: string;
   readonly personA: string;
 }
@@ -97,7 +99,7 @@ export async function seedEngineRun(
         rootInstructionsSha256: null,
         tools,
         runtimeImageDigest: `sha256:${SHA('e')}`,
-        modelRef: MODEL,
+        modelRef: ENGINE_MODEL,
       },
       planTools: tools,
       toolGrants,
@@ -105,7 +107,7 @@ export async function seedEngineRun(
       maxBudgetUsd: '2',
       maxIterations: 40,
       maxDurationMin: 60,
-      allowedModels: [MODEL],
+      allowedModels: [ENGINE_MODEL],
       egressAllowlist: ['litellm:4000'],
       triggeredBy: null,
     },
@@ -125,6 +127,8 @@ export async function seedEngineRun(
   return {
     scope,
     personA,
+    slug,
+    intentId: intent.id,
     intentCode: intent.code,
     runId: run.id,
     tenantId: tenant.id,

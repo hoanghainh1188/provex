@@ -3,9 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use aegis_ledger::{
-    FailCause, JobCounts, JobEnd, JobEvent, JobObserver, JobTotals, ObserverError, StopCause,
-};
+use aegis_ledger::{FailCause, JobCounts, JobEnd, JobEvent, JobObserver, ObserverError, StopCause};
 use provex_contract::{Count, PollResponseState, Progress, RunEvent, StopRequestReason};
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep_until, timeout};
@@ -196,10 +194,7 @@ impl RunControl {
             JobEnd::Failed(FailCause::Engine)
         };
         let events = Arc::clone(&self.events);
-        let written = tokio::task::spawn_blocking(move || {
-            let totals = JobTotals::default();
-            events.tell(&JobEvent::Ended { end, totals })
-        });
+        let written = tokio::task::spawn_blocking(move || events.ended_unseen(end));
         match written.await.map_err(|_| EventsError::Broken)? {
             // The dropped job was writing it at the same time.
             Err(EventsError::OutOfOrder) if self.events.is_over()? => Ok(()),

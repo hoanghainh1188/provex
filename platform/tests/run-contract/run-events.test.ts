@@ -71,7 +71,18 @@ describe('run event payloads', () => {
       'memory_publish_failed',
       // #118
       'engine_events_refused',
+      // #121
+      'engine_cost_checked',
     ]);
+  });
+
+  it('#121: engine_cost_checked holds a code and decimal amounts', () => {
+    const payload = { result: 'above', gateway_cost_usd: '1.7', engine_cost_usd: '1.5' };
+    expect(checkRunEvent('engine_cost_checked', payload)).toEqual(payload);
+    const none = { result: 'no_engine_total', gateway_cost_usd: '0.3' };
+    expect(checkRunEvent('engine_cost_checked', none)).toEqual(none);
+    expect(refused('engine_cost_checked', { ...payload, gateway_cost_usd: 1.7 })).toThrow(DbError);
+    expect(refused('engine_cost_checked', { ...payload, run: 'x' })).toThrow(/undeclared/);
   });
 
   it('X07: context_snapshot holds a hash, a source code and counts, never a path', () => {

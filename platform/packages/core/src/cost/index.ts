@@ -6,6 +6,13 @@ export {
   type IssueRunKey,
   type IssuedRunKey,
 } from './controller.js';
+export {
+  compareEngineCost,
+  type EngineCostCheck,
+  type EngineCostPass,
+  type EngineCostResult,
+  type EngineCostWindow,
+} from './engine-check.js';
 export { COST_ERROR_CODES, COST_ERROR_MESSAGES, CostError, type CostErrorCode } from './errors.js';
 export {
   silentCostLogger,

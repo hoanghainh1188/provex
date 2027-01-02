@@ -268,6 +268,7 @@ async function main(): Promise<void> {
   const costSync = workerRuns
     ? new CostSyncLoop({
         sync: (range) => workerRuns.costController.syncSpend(range),
+        checkEngineCosts: (window) => workerRuns.costController.checkEngineCosts(window),
         earliestStartOfRunsEndedSince: (since) => db.system.earliestStartOfRunsEndedSince(since),
         withLock: (fn) => db.system.withSpendSyncLock(fn),
         now: () => new Date(),

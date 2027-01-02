@@ -1231,6 +1231,10 @@
             "graceful",
             "forced"
           ]
+        },
+        "cost_usd": {
+          "$ref": "#/definitions/Usd",
+          "description": "What the engine counted for the whole run, rounded up. Only the engine sends it, and only when it knows it."
         }
       }
     },
@@ -1243,6 +1247,10 @@
       "properties": {
         "reason": {
           "$ref": "#/definitions/Code"
+        },
+        "cost_usd": {
+          "$ref": "#/definitions/Usd",
+          "description": "What the engine counted for the whole run, rounded up. Only the engine sends it, and only when it knows it."
         }
       }
     },

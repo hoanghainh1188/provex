@@ -215,10 +215,15 @@ fn how_the_job_ends_is_the_last_event() {
     let stopped = |reason: &str| {
         (
             "agent_stopped",
-            json!({"reason": reason, "method": "graceful"}),
+            json!({"reason": reason, "method": "graceful", "cost_usd": "0.123457"}),
         )
     };
-    let failed = |reason: &str| ("agent_failed", json!({ "reason": reason }));
+    let failed = |reason: &str| {
+        (
+            "agent_failed",
+            json!({"reason": reason, "cost_usd": "0.123457"}),
+        )
+    };
     for (end, (kind, payload)) in [
         (JobEnd::Stopped(StopCause::Cancelled), stopped("kill")),
         (JobEnd::Stopped(StopCause::Budget), stopped("budget")),
@@ -268,7 +273,7 @@ fn a_loop_is_told_right_before_the_stop() {
     );
     assert_eq!(
         got[3]["payload"],
-        json!({"reason": "loop", "method": "graceful"})
+        json!({"reason": "loop", "method": "graceful", "cost_usd": "0.123457"})
     );
 }
 

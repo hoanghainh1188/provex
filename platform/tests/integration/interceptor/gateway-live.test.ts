@@ -18,6 +18,7 @@ import {
   builtInChain,
   type Interceptor,
 } from '../../../packages/core/src/interceptors/index.js';
+import { CostController } from '../../../packages/core/src/cost/index.js';
 import { parseTenantId } from '../../../packages/core/src/db/tenant-id.js';
 import { changeContract, seedEngineRun, type EngineRun } from '../db/engine-run-seed.js';
 import { createTestDatabase, type TestDatabase } from '../db/helpers.js';
@@ -426,6 +427,95 @@ describe.skipIf(!enabled)('#122: LiteLLM and the Interceptor Service (live)', ()
         }
       }
     });
+  });
+
+  // #121 (ADR-C09): what LiteLLM records is the cost of a run, with its built-in prices of Claude Haiku
+  // 4.5: 1 USD per million input tokens, 5 for output; cache writes cost 1.25 (5 minutes) and 2
+  // (1 hour) times the input, cache reads 0.1.
+  describe('the cost of a run, from the call to cost_records (#121)', () => {
+    const usage = (over: object = {}) => ({
+      input_tokens: 1000,
+      output_tokens: 100,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+      ...over,
+    });
+    const written = (fiveMinutes: number, oneHour: number) =>
+      usage({
+        cache_creation_input_tokens: fiveMinutes + oneHour,
+        cache_creation: {
+          ephemeral_5m_input_tokens: fiveMinutes,
+          ephemeral_1h_input_tokens: oneHour,
+        },
+      });
+    const controller = () => new CostController({ gateway, db: t.app, now: () => new Date() });
+
+    /** Syncs until the run has `calls` records: LiteLLM writes its spend log in batches. */
+    async function recorded(run: EngineRun, calls: number) {
+      const from = new Date(Date.now() - 3_600_000);
+      await expect
+        .poll(
+          async () => {
+            await controller().syncSpend({ from, to: new Date(Date.now() + 1000) });
+            return (await run.scope.costRecords.listForRun(run.runId)).length;
+          },
+          { timeout: 60_000, interval: 2_000 },
+        )
+        .toBe(calls);
+      const again = await controller().syncSpend({ from, to: new Date(Date.now() + 1000) });
+      expect(again.inserted, 'a repeated sync').toBe(0);
+      const records = await run.scope.costRecords.listForRun(run.runId);
+      return records.map((r) => String(r.cost_usd)).sort();
+    }
+
+    it('prices cache writes of both lifetimes and cache reads', async () => {
+      const { run, key } = await start({}, { messagesOnly: true });
+      rig.scripted.push(
+        { usage: written(10_000, 0) },
+        { usage: written(0, 10_000) },
+        { usage: written(4_000, 6_000) },
+        { usage: usage({ cache_read_input_tokens: 10_000 }) },
+        { usage: usage() },
+      );
+      for (let call = 0; call < 5; call += 1) {
+        expect((await post(key, '/v1/messages', chatBody())).status).toBe(200);
+      }
+      expect(await recorded(run, 5)).toEqual([
+        '0.001500', // no cache
+        '0.002500', // read
+        '0.014000', // 5 minutes
+        '0.018500', // both
+        '0.021500', // 1 hour
+      ]);
+      expect(await run.scope.costRecords.totalForRun(run.runId)).toBe('0.058000');
+    }, 120_000);
+
+    it('a retried call is paid once, and a call without an answer as the provider charges it', async () => {
+      const { run, key } = await start({}, { messagesOnly: true });
+      // LiteLLM itself tries again after an error of the provider.
+      rig.scripted.push({ fail: 529 }, { usage: usage() });
+      expect((await post(key, '/v1/messages', chatBody())).status).toBe(200);
+      expect(rig.providerCalls).toHaveLength(2);
+
+      // The agent gives up waiting; the provider still does the work.
+      rig.scripted.push({ afterMs: 2_000, usage: usage({ output_tokens: 300 }) });
+      await expect(
+        fetch(`${rig.url}/v1/messages`, {
+          method: 'POST',
+          headers: { 'x-api-key': key, 'content-type': 'application/json' },
+          body: JSON.stringify(chatBody()),
+          signal: AbortSignal.timeout(1_000),
+        }),
+      ).rejects.toThrow();
+
+      // The provider never answers: nothing was paid.
+      rig.scripted.push(...Array.from({ length: 5 }, () => ({ fail: 'hang_up' }) as const));
+      const status = (await post(key, '/v1/messages', chatBody())).status;
+      rig.scripted.length = 0;
+      expect(status).toBeGreaterThanOrEqual(500);
+
+      expect(await recorded(run, 3)).toEqual(['0.000000', '0.001500', '0.002500']);
+    }, 120_000);
   });
 
   it(`p95 of the chain is below ${String(BUDGET_MS)} ms`, async () => {
