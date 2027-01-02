@@ -267,7 +267,11 @@ pub(crate) async fn gate(
             build_cache(cfg, root),
         ),
     };
-    let sonar = sonar_step(cfg)?;
+    // The scanner needs the server's network and token: no step of the runner.
+    let sonar = match steps {
+        Some(_) => None,
+        None => sonar_step(cfg)?,
+    };
     let gate_cancel = CancelToken::new();
     // Stops the gate when the job is cancelled, and when this future is
     // dropped (a server aborting the job).

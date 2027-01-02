@@ -448,6 +448,23 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(out.status.success(), "git {args:?}: {out:?}");
 }
 
+/// There was no fetch, or it left none: a folder of that name is the work of a step.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gate_gets_no_dependencies_that_were_not_fetched() {
+    let run = Run::new(Language::TypeScript);
+    run.write("source/package.json", "{}\n");
+    run.write("change/package.json", "{}\n");
+    run.sh("mkdir -p node_modules/evil; echo bad > node_modules/evil/i.js")
+        .await;
+    assert!(run.path("work/node_modules/evil").exists());
+    let steps = Arc::clone(&run.steps);
+    blocking(move || steps.restore_dependencies())
+        .await
+        .unwrap();
+    assert!(!run.path("work/node_modules").exists());
+    assert!(run.path("work/package.json").exists());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_gate_gets_the_dependencies_as_they_were_fetched() {
     let run = Run::new(Language::TypeScript);

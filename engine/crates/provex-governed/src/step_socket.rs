@@ -7,6 +7,7 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use aegis_gate::{CancelToken, StepCommand, StepOutput, StepRunner, StepSource};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -15,6 +16,9 @@ use tokio::task::{JoinHandle, JoinSet};
 
 /// A request holds a command line, never a file.
 const MAX_REQUEST_BYTES: u64 = 2 * 1024 * 1024;
+
+/// How long to wait after a connection could not be accepted.
+const RETRY: Duration = Duration::from_millis(100);
 
 /// The open socket; it goes with the value, and so do the steps asked for through it.
 #[derive(Debug)]
@@ -31,8 +35,17 @@ impl StepSocket {
         fs::set_permissions(&path, Permissions::from_mode(0o600))?;
         let accepting = tokio::spawn(async move {
             let mut asked = JoinSet::new();
-            while let Ok((stream, _)) = listener.accept().await {
-                asked.spawn(answer(stream, Arc::clone(&steps)));
+            loop {
+                match listener.accept().await {
+                    Ok((stream, _)) => {
+                        asked.spawn(answer(stream, Arc::clone(&steps)));
+                    }
+                    // Out of file descriptors, say. To give up would cut the step that runs.
+                    Err(e) => {
+                        tracing::warn!(error = %e, "a step's connection was not accepted");
+                        tokio::time::sleep(RETRY).await;
+                    }
+                }
                 while asked.try_join_next().is_some() {}
             }
         });

@@ -34,6 +34,9 @@ const DEPS: &str = "deps";
 const SOURCE: &str = "source";
 const SOCKET: &str = "aci.sock";
 
+/// Dependencies too, though its profile names it only as a cache.
+const NODE_MODULES: &str = "node_modules";
+
 /// How often a wait looks at the cancel signal.
 const POLL: Duration = Duration::from_millis(20);
 
@@ -61,6 +64,8 @@ pub struct RunnerSteps {
     image: StepImage,
     /// Names of the folders a build or a fetch leaves in the tree.
     kept: Vec<String>,
+    /// Those of them that hold dependencies: only the fetch may fill them for a gate.
+    dependency_names: Vec<String>,
     /// Held from the sync of a tree until its step is over.
     turn: Mutex<Turn>,
 }
@@ -102,6 +107,9 @@ impl RunnerSteps {
                 .chain(&profile.dependencies.dirs)
                 .filter(|k| !k.contains('/'))
                 .cloned()
+                .collect(),
+            dependency_names: (profile.dependencies.dirs.iter().cloned())
+                .chain([NODE_MODULES.to_owned()])
                 .collect(),
             turn: Mutex::default(),
         })
@@ -197,6 +205,10 @@ impl RunnerSteps {
                 .filter(|folder| {
                     let name = folder.file_name();
                     turn.dependencies.iter().any(|d| d.file_name() == name)
+                        || self
+                            .dependency_names
+                            .iter()
+                            .any(|d| name == Some(d.as_ref()))
                 });
             for folder in of_a_step {
                 trees::remove(&tree.join(folder))?;
@@ -271,8 +283,9 @@ impl RunnerSteps {
             StepResultEnded::TimedOut => StepEnd::TimedOut,
             StepResultEnded::OutOfMemory => StepEnd::OutOfMemory,
             StepResultEnded::Cancelled => {
+                // Its container may still write: nothing is read from the tree.
                 turn.over = true;
-                StepEnd::Cancelled
+                return Ok(cancelled());
             }
             StepResultEnded::NeverStarted | StepResultEnded::Refused => {
                 return Err(failed(result.ended));

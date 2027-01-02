@@ -117,6 +117,10 @@ fn config(scratch: &Scratch, during: During) -> (RunConfig, Runner) {
     let mut config = governed(scratch, WIDE);
     config.run.sandbox = true;
     config.run.docker = docker.display().to_string();
+    // No step can reach a server, so its missing token is no reason to stop.
+    let sonar =
+        "url = \"http://127.0.0.1:1\"\ntoken_env = \"PROVEX_TEST_UNSET\"\nproject_key = \"k\"";
+    config.sonar = Some(toml::from_str(sonar).unwrap());
     let program = only_in_a_step.display().to_string();
     let step = |argv: &[&str]| -> toml::Value {
         let argv: Vec<&str> = [program.as_str()]
@@ -296,6 +300,27 @@ async fn a_job_stopped_in_the_middle_of_a_step_has_none_of_its_files() {
         last.contains("made-by-the-step"),
         "no step after it: {last}"
     );
+    runner.end();
+}
+
+/// A cancel, not a fetch that failed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_cancelled_in_its_fetch_says_cancelled() {
+    let scratch = repo_with_bug();
+    let cancel = CancellationToken::new();
+    let during: During = {
+        let cancel = cancel.clone();
+        Box::new(move |step, _| {
+            assert_eq!(step.kind, StepRequestKind::Fetch);
+            cancel.cancel();
+            thread::sleep(Duration::from_millis(500));
+        })
+    };
+    let (config, runner) = config(&scratch, during);
+    let p = platform(config, Scripted::new(vec![], vec![]));
+    let report = run(&p, &cancel).await;
+    assert_eq!(report.reason.as_deref(), Some("cancelled"), "{report:?}");
+    assert_eq!(runner.commands().len(), 1);
     runner.end();
 }
 

@@ -127,6 +127,10 @@ impl ExecutionEnv for GovernedEnv {
                     steps.keep_dependencies()?;
                     return Ok(None);
                 }
+                // The job sees its own cancel next, and says so.
+                if stop.is_cancelled() {
+                    return Ok(None);
+                }
                 let lines: Vec<&str> = ran.output.lines().collect();
                 let tail = &lines[lines.len().saturating_sub(FETCH_LINES)..];
                 Ok(Some(format!(
