@@ -53,7 +53,11 @@ Bảng giá có sẵn của LiteLLM cho ba model `jp.` đã gồm 10% phụ phí
 - Run được so khi có contract v6, đã kết thúc quá `SDLC_WORKER_COST_SYNC_SETTLE_MINUTES` (mặc định 30
   phút), và chưa được so. Lý do phải chờ: LiteLLM ghi theo lô, và lời gọi bị ngắt chỉ được ghi khi
   provider trả lời xong (engine chờ tối đa 10 phút).
-- Chỉ tìm lại trong khoảng `SDLC_WORKER_COST_SYNC_CATCH_UP_MINUTES`, như vòng sync.
+- Chỉ so run bắt đầu trong khoảng `SDLC_WORKER_COST_SYNC_CATCH_UP_MINUTES` (mặc định 24 giờ), là khoảng
+  vòng sync đọc lại được. Run cũ hơn có thể thiếu chi phí sau một lần dừng lâu, và kết quả so không sửa
+  được, nên không so. Khoảng thiếu đã có cảnh báo `worker.cost_sync_gap`.
+- Lời gọi mà vòng sync đọc được nhưng bỏ qua (ví dụ model không rõ) bị thiếu trong tổng, nên run báo
+  `above`. Kết quả này không được so lại khi lời gọi đó được ghi sau.
 - Lệch khi `|LiteLLM − engine| × 100 > LiteLLM`, tính bằng số nguyên phần triệu USD. Đúng 1% thì chưa lệch.
   LiteLLM bằng 0 mà engine lớn hơn 0 là lệch.
 
@@ -100,5 +104,6 @@ M1 không chạy tiếp một run sau crash (ADR-C05 D6). Test phủ hai trườ
 | `engine/crates/provex-governed` | Gửi `cost_usd` khi bị dừng và khi thất bại |
 | ADR-C05 D6 | `cost_usd` có ở cả ba event kết thúc; dẫn tới ADR này |
 | ADR-M24 mục 2.5 | Bước so sau lượt sync |
+| D-05 mục 6.4 | Run event `engine_cost_checked` |
 | SPEC, mục Cost Controller và hai bảng chuyển đổi | Bỏ "đọc từ aegis-ledger"; engine chỉ gửi tổng để đối chiếu |
 | `design/RULES.md`, `platform/packages/core/CLAUDE.md` | Luật mới: số của engine không bao giờ vào `cost_records` |

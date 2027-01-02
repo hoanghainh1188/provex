@@ -257,8 +257,18 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
       });
       // The Cost Controller read the models and the cap from the contract v6.
       expect(keys).toEqual([{ models: [MODEL], maxBudgetUsd: '2', messagesOnly: true }]);
-      expect(labels).toMatchObject([
-        { intent_id: intent.code, run_id: started.run.runId, gate: 'G4', agent: engine.key },
+      const project = (await t.f.scope.projects.getById(t.f.target.projectId))!;
+      const tenant = (await db.app.system.getTenant(t.f.scope.tenantId))!;
+      expect(labels).toEqual([
+        {
+          tenant: tenant.slug,
+          project: project.slug,
+          intent_id: intent.code,
+          run_id: started.run.runId,
+          gate: 'G4',
+          agent: engine.key,
+          data_class: contract.governance.data_class,
+        },
       ]);
     });
 

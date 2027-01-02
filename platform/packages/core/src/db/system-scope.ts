@@ -537,12 +537,13 @@ export class SystemScope {
   }
 
   /**
-   * #121 (ADR-C09 D3): the ProvEx Engine runs (Run Contract v6), of any tenant, that ended from
-   * `from` to `to` and whose cost was not compared with the engine's total yet. IDs only.
+   * #121 (ADR-C09 D3): the ProvEx Engine runs (Run Contract v6), of any tenant, that started at
+   * `startedFrom` or later, ended by `endedBy`, and whose cost was not compared with the engine's
+   * total yet. IDs only.
    */
   async engineRunsWithoutCostCheck(window: {
-    readonly from: Date;
-    readonly to: Date;
+    readonly startedFrom: Date;
+    readonly endedBy: Date;
   }): Promise<{ readonly tenantId: TenantId; readonly runId: string }[]> {
     const found: { tenantId: TenantId; runId: string }[] = [];
     for (const tenantId of await this.tenantIds('all')) {
@@ -555,8 +556,8 @@ export class SystemScope {
           .select('r.id')
           .where('r.tenant_id', '=', tenantId)
           .where('r.status', 'in', FINAL_RUN_STATUSES)
-          .where('r.finished_at', '>=', window.from)
-          .where('r.finished_at', '<=', window.to)
+          .where('r.created_at', '>=', window.startedFrom)
+          .where('r.finished_at', '<=', window.endedBy)
           .where(sql<boolean>`rc.contract_json ->> 'schema_version' = '6'`)
           .where((eb) =>
             eb.not(

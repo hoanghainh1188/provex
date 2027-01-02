@@ -11,7 +11,7 @@ import {
   type CostSyncLoopDeps,
 } from '../../apps/worker/src/cost-sync-loop.js';
 import type { CostSyncSettings } from '../../apps/worker/src/settings.js';
-import type { EngineCostCheck } from '../../packages/core/src/cost/index.js';
+import type { EngineCostCheck, EngineCostWindow } from '../../packages/core/src/cost/index.js';
 
 const MIN = 60_000;
 const SETTINGS: CostSyncSettings = {
@@ -39,7 +39,7 @@ function harness(settings: CostSyncSettings = SETTINGS) {
     endedStart: null as Date | null,
     endedSince: [] as Date[],
     /** The windows of the engine cost check, and what it answers. */
-    windows: [] as Range[],
+    windows: [] as EngineCostWindow[],
     checks: [] as EngineCostCheck[],
     checkError: false,
   };
@@ -269,11 +269,11 @@ describe('#121: the check against the total of the engine (ADR-C09 D3)', () => {
     ...(result === 'no_engine_total' ? {} : { engineCostUsd: '1.5' }),
   });
 
-  it('looks at the runs past the settle window, as far back as the catch-up', async () => {
+  it('looks at the ended runs past the settle window whose whole time a pass can have read', async () => {
     const h = harness();
     await h.loop.tick();
     expect(h.state.windows).toEqual([
-      { from: minus(T0, (30 + 1440) * MIN), to: minus(T0, 30 * MIN) },
+      { startedFrom: minus(T0, 1440 * MIN), endedBy: minus(T0, 30 * MIN) },
     ]);
   });
 

@@ -12,8 +12,9 @@
 //   `now − catch_up`; a range cut at that limit is logged as `worker.cost_sync_gap`.
 // - The range is read in slices oldest first, so a long window stays under the gateway's page cap;
 //   a slice the gateway cannot read whole (`truncated`) fails the pass instead of dropping rows.
-// - After a pass that recorded everything, the cost of each ProvEx Engine run past the settle window is
-//   compared once with the engine's own total (#121, ADR-C09 D3). It changes no cost record.
+// - After a pass that read its whole range, the cost of each ProvEx Engine run past the settle window is
+//   compared once with the engine's own total (#121, ADR-C09 D3). It changes no cost record. A run that
+//   started before `now − catch_up` is not compared: after a gap its spend may be incomplete.
 // - Only one process syncs at a time (a PostgreSQL advisory lock); the loop never throws.
 import type {
   EngineCostPass,
@@ -159,8 +160,10 @@ export class CostSyncLoop {
   /** A failure is logged only: the next pass finds the same runs again. */
   async #checkEngineCosts(now: Date): Promise<void> {
     const { settings, logger } = this.#deps;
-    const settled = new Date(now.getTime() - settings.settleMs);
-    const window = { from: new Date(settled.getTime() - settings.catchUpMs), to: settled };
+    const window = {
+      startedFrom: new Date(now.getTime() - settings.catchUpMs),
+      endedBy: new Date(now.getTime() - settings.settleMs),
+    };
     try {
       const { checks, failures } = await this.#deps.checkEngineCosts(window);
       for (const { runId, error } of failures) {

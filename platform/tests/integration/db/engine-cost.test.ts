@@ -225,6 +225,30 @@ describeDb('#121: the cost of a ProvEx Engine run', () => {
     ]);
   });
 
+  it('after a long outage, a run whose first calls no pass can read is not judged', async () => {
+    const w = world();
+    const run = await seedEngineRun(t, 'running');
+    // It started 26 hours ago and ended 23 hours ago; the worker reads back 24 hours only.
+    const ago = (hours: number) => new Date(now.getTime() - hours * 60 * MIN);
+    await sql`UPDATE runs SET created_at = ${ago(26)} WHERE id = ${run.runId}`.execute(t.owner);
+    w.spend.push(
+      call(run, '1', { occurredAt: ago(25) }),
+      call(run, '0.5', { occurredAt: ago(23.5) }),
+    );
+    await run.scope.runEventsV1.receive(run.runId, [json(stopped(run, { cost_usd: '1.5' }))]);
+    await run.scope.runs.end(run.runId, {
+      from: ['running'],
+      to: 'stopped_budget',
+      source: 'runner',
+      now,
+      finishedAt: ago(23),
+    });
+    await pass(w.loop, 5);
+    expect(await run.scope.costRecords.totalForRun(run.runId)).toBe('0.500000');
+    expect(await checks(run)).toEqual([]);
+    expect(warnings(w.logs)).toEqual([]);
+  });
+
   it('a run in progress is left alone', async () => {
     const w = world();
     const run = await seedEngineRun(t, 'running');

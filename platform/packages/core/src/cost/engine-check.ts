@@ -23,10 +23,13 @@ export interface EngineCostPass {
   readonly failures: readonly { readonly runId: string; readonly error: unknown }[];
 }
 
-/** When the runs to compare ended: from `from` up to and including `to`. */
+/**
+ * The runs to compare. `startedFrom`: as far back as the spend sync reads; the spend of an older run
+ * may be incomplete, and a wrong result could not be taken back. `endedBy`: the settle window.
+ */
 export interface EngineCostWindow {
-  readonly from: Date;
-  readonly to: Date;
+  readonly startedFrom: Date;
+  readonly endedBy: Date;
 }
 
 /** Above: more than this share of what LiteLLM recorded. */
@@ -68,8 +71,9 @@ async function checkRun(scope: TenantScope, runId: string): Promise<EngineCostCh
 }
 
 /**
- * Compares each engine run that ended in the window and was not compared before. Call it under the
- * spend sync lock, after a sync that recorded everything: that is what keeps it to once per run.
+ * Compares each engine run of the window that was not compared before. Call it under the spend sync
+ * lock, which keeps it to once per run, after a sync that read its whole range. A call that the sync
+ * read but skipped (logged there, e.g. an unknown model) is missing in the sum, and shows as `above`.
  * A run that fails holds up no other, and the results before it are not lost.
  */
 export async function checkEngineCosts(
