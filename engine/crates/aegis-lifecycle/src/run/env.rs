@@ -20,6 +20,7 @@ use aegis_lang::RepoProfiles;
 use aegis_orchestrator::McpServerSpec;
 use tokio_util::sync::CancellationToken;
 
+use super::governed_env::GovernedEnv;
 use super::pool::{self, PodJob};
 use super::{JobTree, build_cache, fetch_base, gate, tool_specs};
 use crate::answer::FinalAnswer;
@@ -102,6 +103,16 @@ impl LocalExecutionEnv {
             tree: Worktree::create(clone, start, &job_dir.join("repo"))?,
             job_dir: job_dir.to_owned(),
         })
+    }
+}
+
+impl LocalExecutionEnv {
+    /// The environment on a worktree that is there already.
+    pub(super) fn of(tree: Worktree, job_dir: &Path) -> Self {
+        Self {
+            tree,
+            job_dir: job_dir.to_owned(),
+        }
     }
 }
 
@@ -386,10 +397,11 @@ impl ExecutionEnv for RemoteExecutionEnv {
 pub(crate) enum JobEnv {
     Local(LocalExecutionEnv),
     Remote(RemoteExecutionEnv),
+    Governed(GovernedEnv),
 }
 
 impl JobEnv {
-    /// A remote one when the run names `[run.remote_execution]`, or a pod
+    /// The runner's steps in governed mode, before anything else. A remote one when the run names `[run.remote_execution]`, or a pod
     /// of the job's own from `[run.execution_pool]` (#665): `previous`,
     /// the pod the job had before its worker failed.
     pub(crate) async fn create(
@@ -399,6 +411,10 @@ impl JobEnv {
         job_id: &str,
         previous: Option<&str>,
     ) -> Result<Self, LifecycleError> {
+        if let Some(steps) = &cfg.run.steps {
+            let env = GovernedEnv::create(&cfg.repo.path, start, job_dir, steps)?;
+            return Ok(Self::Governed(env));
+        }
         if let Some(pool) = &cfg.run.execution_pool {
             std::fs::create_dir_all(job_dir).map_err(|e| LifecycleError::io(job_dir, &e))?;
             let job = PodJob {
@@ -462,6 +478,7 @@ impl ExecutionEnv for JobEnv {
         match self {
             Self::Local(e) => e.root(),
             Self::Remote(e) => e.root(),
+            Self::Governed(e) => e.root(),
         }
     }
 
@@ -469,6 +486,7 @@ impl ExecutionEnv for JobEnv {
         match self {
             Self::Local(e) => e.job_dir(),
             Self::Remote(e) => e.job_dir(),
+            Self::Governed(e) => e.job_dir(),
         }
     }
 
@@ -480,6 +498,7 @@ impl ExecutionEnv for JobEnv {
         match self {
             Self::Local(e) => e.tool_servers(cfg, profiles),
             Self::Remote(e) => e.tool_servers(cfg, profiles),
+            Self::Governed(e) => e.tool_servers(cfg, profiles),
         }
     }
 
@@ -492,6 +511,7 @@ impl ExecutionEnv for JobEnv {
         match self {
             Self::Local(e) => e.prepare_parts(cfg, profiles, cancel).await,
             Self::Remote(e) => e.prepare_parts(cfg, profiles, cancel).await,
+            Self::Governed(e) => e.prepare_parts(cfg, profiles, cancel).await,
         }
     }
 
@@ -513,6 +533,10 @@ impl ExecutionEnv for JobEnv {
                 e.run_gate(cfg, profiles, base, answer, policy, cancel)
                     .await
             }
+            Self::Governed(e) => {
+                e.run_gate(cfg, profiles, base, answer, policy, cancel)
+                    .await
+            }
         }
     }
 
@@ -520,6 +544,7 @@ impl ExecutionEnv for JobEnv {
         match self {
             Self::Local(e) => e.export_diff(start).await,
             Self::Remote(e) => e.export_diff(start).await,
+            Self::Governed(e) => e.export_diff(start).await,
         }
     }
 
@@ -527,6 +552,7 @@ impl ExecutionEnv for JobEnv {
         match self {
             Self::Local(e) => e.apply_diff(diff).await,
             Self::Remote(e) => e.apply_diff(diff).await,
+            Self::Governed(e) => e.apply_diff(diff).await,
         }
     }
 
@@ -534,6 +560,7 @@ impl ExecutionEnv for JobEnv {
         match self {
             Self::Local(e) => e.pod(),
             Self::Remote(e) => e.pod(),
+            Self::Governed(e) => e.pod(),
         }
     }
 }

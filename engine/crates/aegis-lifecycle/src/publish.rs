@@ -278,6 +278,9 @@ where
         });
     }
     let record = ledger.record();
+    // The runner's steps leave their reports in a tree of their own.
+    let results = cfg.run.steps.as_ref().map(|steps| steps.results());
+    let reports = results.as_deref().unwrap_or(tree);
     let body = render(&PrContent {
         issue_url: issue.url.clone(),
         cause,
@@ -287,7 +290,7 @@ where
         allowed_test_changes: answer.allowed_test_changes.clone(),
         allowed_reference_changes: answer.allowed_reference_changes.clone(),
         gate,
-        coverage_percent: coverage_percent(profiles, tree, &gate.parts),
+        coverage_percent: coverage_percent(profiles, reports, &gate.parts),
         untested: issue
             .upgrade
             .is_some()
