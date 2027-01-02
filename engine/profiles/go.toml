@@ -63,8 +63,9 @@ image = "aegis-sandbox-go"
 # phải ghi vào build cache (GOCACHE), nên mỗi container có build cache riêng
 # của nó (#210).
 cache_dirs = ["/go/pkg/mod"]
-# Ngoài các thư mục trên, image chỉ đọc (#320). GOCACHE nằm trong HOME.
-writable = ["/home/aegis"]
+# Ngoài các thư mục trên, image chỉ đọc (#320). GOCACHE nằm trong HOME;
+# `go` ghi trạng thái của sum.golang.org vào sumdb khi go.sum chưa có module (#158).
+writable = ["/home/aegis", "/go/pkg/sumdb"]
 
 [sonar.properties]
 "sonar.go.coverage.reportPaths" = "coverage.out"

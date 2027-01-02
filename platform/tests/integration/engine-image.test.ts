@@ -187,10 +187,14 @@ describe.skipIf(!enabled)('live: the image set of the engine', () => {
     return JSON.parse(array.replace(/,\s*\]$/, ']')) as string[];
   }
 
+  const GATE = ['format', 'lint', 'typecheck', 'test', 'coverage'] as const;
+
   interface Case {
     readonly profile: string;
     readonly step: string;
     readonly fixture: string;
+    /** The steps of the profile's gate. */
+    readonly gate: readonly (typeof GATE)[number][];
     /** Files the fixture has not, for a gate that passes with the profile's own commands. */
     readonly files?: Readonly<Record<string, string>>;
     /** Makes the lockfile the fixture has not, or has with made-up hashes. */
@@ -203,23 +207,45 @@ describe.skipIf(!enabled)('live: the image set of the engine', () => {
       profile: 'csharp',
       step: 'step-dotnet',
       fixture: 'csharp',
+      gate: ['format', 'lint', 'test', 'coverage'],
       // The test platform of the SDK opens its session folder below /tmp with the flags of x86, so
       // on arm64 it ends with errno 22 after the tests passed. It does so in `standalone` too.
       skipped: process.arch === 'arm64' ? ['coverage'] : [],
     },
-    { profile: 'go', step: 'step-go', fixture: 'go' },
+    {
+      profile: 'go',
+      step: 'step-go',
+      fixture: 'go',
+      gate: ['format', 'lint', 'test', 'coverage'],
+      // No go.sum: `go` asks sum.golang.org and keeps its answers in /go/pkg/sumdb.
+      files: {
+        'id/id.go':
+          '// Package id names a cart.\npackage id\n\nimport "github.com/google/uuid"\n\n' +
+          '// New gives a name.\nfunc New() string { return uuid.NewString() }\n',
+        'go.mod':
+          'module example.com/fixture-go\n\ngo 1.22\n\nrequire github.com/google/uuid v1.6.0\n',
+      },
+      lock: ['go', 'mod', 'tidy'],
+    },
     {
       profile: 'helm',
       step: 'step-helm',
       fixture: 'iac-helm',
+      gate: ['lint', 'test'],
       files: { 'chart/ci/test-values.yaml': 'databaseSecret: shop-web-db\n' },
     },
-    { profile: 'java', step: 'step-java', fixture: 'java' },
-    { profile: 'kotlin', step: 'step-kotlin', fixture: 'kotlin' },
+    { profile: 'java', step: 'step-java', fixture: 'java', gate: ['lint', 'test', 'coverage'] },
+    {
+      profile: 'kotlin',
+      step: 'step-kotlin',
+      fixture: 'kotlin',
+      gate: ['lint', 'test', 'coverage'],
+    },
     {
       profile: 'php',
       step: 'step-php',
       fixture: 'php',
+      gate: ['format', 'lint', 'test', 'coverage'],
       files: {
         'phpstan.neon': 'parameters:\n  level: 5\n  paths: [src]\n',
         'phpunit.xml':
@@ -233,6 +259,7 @@ describe.skipIf(!enabled)('live: the image set of the engine', () => {
       profile: 'python',
       step: 'step-python',
       fixture: 'python',
+      gate: ['format', 'lint', 'test', 'coverage'],
       files: {
         'pyproject.toml': [
           '[project]',
@@ -248,15 +275,31 @@ describe.skipIf(!enabled)('live: the image set of the engine', () => {
       },
       lock: ['uv', 'lock'],
     },
-    { profile: 'rust', step: 'step-rust', fixture: 'rust' },
-    { profile: 'typescript', step: 'step-node', fixture: 'typescript' },
+    {
+      profile: 'rust',
+      step: 'step-rust',
+      fixture: 'rust',
+      gate: ['format', 'lint', 'test', 'coverage'],
+      files: {
+        'Cargo.toml': [
+          '[package]',
+          'name = "fixture-rust"',
+          'version = "0.1.0"',
+          'edition = "2021"',
+          '[dependencies]',
+          'itoa = "=1.0.15"',
+          '[workspace]',
+          '',
+        ].join('\n'),
+      },
+      lock: ['cargo', 'generate-lockfile'],
+    },
+    { profile: 'typescript', step: 'step-node', fixture: 'typescript', gate: [...GATE] },
   ];
-
-  const GATE = ['format', 'lint', 'typecheck', 'test', 'coverage'] as const;
 
   it.each(CASES)(
     '$step passes the gate of the $profile profile in step containers',
-    async ({ profile, step, fixture, files = {}, lock, skipped = [] }) => {
+    async ({ profile, step, fixture, gate, files = {}, lock, skipped = [] }) => {
       const [digest, stepImage] = [...images].find(([, { name }]) => name === step)!;
       const { runId, names, labels } = await newRun();
       const caches = [...stepImage.caches.keys()];
@@ -327,14 +370,11 @@ describe.skipIf(!enabled)('live: the image set of the engine', () => {
         if (lock !== undefined) await run([...lock], { kind: 'fetch', env });
         await run(fetch, { kind: 'fetch', env });
       }
-      let gate = 0;
-      for (const key of GATE) {
-        const argv = command(profile, 'gate', key);
-        if (argv === undefined || skipped.includes(key)) continue;
-        await run(argv, {});
-        gate += 1;
+      const commands = GATE.map((key) => ({ key, argv: command(profile, 'gate', key) }));
+      expect(commands.filter(({ argv }) => argv !== undefined).map(({ key }) => key)).toEqual(gate);
+      for (const { key, argv } of commands) {
+        if (argv !== undefined && !skipped.includes(key)) await run(argv, {});
       }
-      expect(gate).toBeGreaterThanOrEqual(2);
       await teardownSandbox(client, runId);
     },
     900_000,

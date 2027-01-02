@@ -47,6 +47,9 @@ digest() { # <name>
     echo "this Docker Engine gives an image its digest at the push: run again with --push" >&2
     return 1
   }
+  # A later build of the same commit moves the tag when a base image has moved, and Docker finds
+  # `name@digest` only while a tag of that name is left: an engine in the register needs this one.
+  docker tag "$names/$1:$tag" "$names/$1:sha256-${found#sha256:}" >&2
   echo "$found"
 }
 

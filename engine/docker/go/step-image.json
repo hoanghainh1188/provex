@@ -1,5 +1,5 @@
 {
   "name": "step-go",
   "caches": { "go-mod": "/go/pkg/mod" },
-  "writable": ["/home/aegis"]
+  "writable": ["/home/aegis", "/go/pkg/sumdb"]
 }
