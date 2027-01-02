@@ -9,6 +9,28 @@ model_list: []
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/DATABASE_URL
+  # Only the routes the platform and its agents call (#122, design/ADR-C08 D6), compared exactly.
+  # /v1/messages/count_tokens stays closed: it sends the prompt to the provider past every guardrail.
+  # Before a route that takes a prompt is added: check that the guardrails see it (test:interceptor).
+  allowed_routes:
+    - /v1/messages
+    - /v1/chat/completions
+    - /chat/completions
+    - /v1/embeddings
+    - /embeddings
+    # OpenHands and the worker read the models of their key.
+    - /v1/model/info
+    - /model/info
+    # The Cost Controller and the runner.
+    - /key/generate
+    - /key/info
+    - /key/delete
+    - /team/new
+    - /team/update
+    - /spend/logs/v2
+    # The health check of the container.
+    - /health/liveliness
+    - /health/readiness
 
 # Shared Valkey for rate-limit and router state. Valkey runs with
 # maxmemory-policy noeviction (needed by Langfuse), so LiteLLM must only

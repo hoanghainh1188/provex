@@ -42,6 +42,7 @@ const ROTATIONS = [
   { role: 'cost-controller', command: 'worker-credentials', volume: 'worker-cost-approle' },
   { role: 'runner', command: 'runner-credentials', volume: 'runner-approle' },
   { role: 'litellm', command: 'litellm-credentials', volume: 'litellm-approle' },
+  { role: 'interceptor', command: 'interceptor-credentials', volume: 'interceptor-approle' },
 ] as const;
 
 describe.skipIf(!enabled)(

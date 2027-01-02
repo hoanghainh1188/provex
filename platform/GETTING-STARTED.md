@@ -177,7 +177,7 @@ docker compose -f platform/deploy/docker-compose.yml --env-file platform/deploy/
 
 ### 5. Credentials of every process (🧑, Terminal app, admin token)
 
-The nine commands of `platform/deploy/README.md` "Fresh deployment", step 5: `litellm-credentials`, `api-credentials`, `worker-credentials`, `runner-credentials`, `runner-evidence-credentials`, `api-evidence-credentials`, `worker-evidence-credentials`, `worker-purge-credentials`, `worker-anchor-credentials`, each as `pnpm openbao:bootstrap <command>`. Each asks for the admin token and ends with a line that names what it stored. Skip `worker-langfuse-credentials` unless you run the profile `observability` (runbook T11 §5m).
+The ten commands of `platform/deploy/README.md` "Fresh deployment", step 5: `litellm-credentials`, `interceptor-credentials`, `api-credentials`, `worker-credentials`, `runner-credentials`, `runner-evidence-credentials`, `api-evidence-credentials`, `worker-evidence-credentials`, `worker-purge-credentials`, `worker-anchor-credentials`, each as `pnpm openbao:bootstrap <command>`. Each asks for the admin token and ends with a line that names what it stored. Skip `worker-langfuse-credentials` unless you run the profile `observability` (runbook T11 §5m).
 
 ### 6. Database and start (🤖)
 

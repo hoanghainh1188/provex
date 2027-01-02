@@ -86,6 +86,7 @@ describe.skipIf(!enabled)(
     const saltKey = keep(`sk-it-salt-${crypto.randomBytes(16).toString('hex')}`);
     const providerKey = keep(`sk-it-provider-${crypto.randomBytes(16).toString('hex')}`);
     let rootToken = '';
+    let serviceKey = '';
 
     let db: PlatformDatabase;
     let gateway: LiteLLMGateway;
@@ -258,6 +259,13 @@ describe.skipIf(!enabled)(
         `${masterKey}\n${saltKey}\n${providerKey}\n`,
       );
       ok(bootstrapCmd(['litellm-credentials'], `${rootToken}\n`), 'litellm-credentials');
+      // #122: LiteLLM blocks every model call without the Interceptor Service, so it runs here too.
+      ok(bootstrapCmd(['interceptor-credentials'], `${rootToken}\n`), 'interceptor-credentials');
+      serviceKey = keep(admin('bao kv get -mount=kv -field=value interceptor/service-key'));
+      ok(
+        compose('', '--profile', 'core', '--profile', 'models', 'build', 'sdlc-interceptor'),
+        'build sdlc-interceptor',
+      );
 
       // The stub provider on the Compose network, then the stack with the profile "models".
       ok(run('docker', ['pull', '-q', NODE_IMAGE]), 'pull node image');
@@ -302,6 +310,7 @@ describe.skipIf(!enabled)(
           'valkey',
           'litellm-agent',
           'litellm',
+          'sdlc-interceptor',
         ),
         'compose up litellm with the profile models',
       );
@@ -370,20 +379,20 @@ describe.skipIf(!enabled)(
       });
 
       it('the master key from OpenBao works; LiteLLM has no master key in its environment', async () => {
-        expect((await adminGet('/key/list')).status).toBe(200);
-        const response = await fetch(`${litellmUrl}/key/list`, {
+        expect((await adminGet('/model/info')).status).toBe(200);
+        const response = await fetch(`${litellmUrl}/model/info`, {
           headers: { authorization: 'Bearer sk-not-the-master-key' },
         });
         expect(response.status).toBe(401);
       });
 
       it('no container environment, image config or env file holds a key', () => {
-        for (const service of ['litellm', 'litellm-agent', 'openbao']) {
+        for (const service of ['litellm', 'litellm-agent', 'openbao', 'sdlc-interceptor']) {
           const inspect = ok(
             run('docker', ['inspect', containerOf(service)]),
             `inspect ${service}`,
           ).stdout;
-          for (const secret of [providerKey, masterKey, saltKey]) {
+          for (const secret of [providerKey, masterKey, saltKey, serviceKey]) {
             expect(inspect.includes(secret), `${service}: a key is visible in docker inspect`).toBe(
               false,
             );
@@ -397,7 +406,7 @@ describe.skipIf(!enabled)(
           expect.arrayContaining(['LITELLM_MASTER_KEY=', 'LITELLM_SALT_KEY=']),
         );
         const envText = fs.readFileSync(envFile, 'utf8');
-        for (const secret of [providerKey, masterKey, saltKey]) {
+        for (const secret of [providerKey, masterKey, saltKey, serviceKey]) {
           expect(envText.includes(secret)).toBe(false);
         }
       });
@@ -482,11 +491,67 @@ describe.skipIf(!enabled)(
         for (const p of paths) {
           const { status, text } = await adminGet(p);
           if (status === 200) reachable += 1;
-          for (const secret of [providerKey, masterKey, saltKey]) {
+          for (const secret of [providerKey, masterKey, saltKey, serviceKey]) {
             expect(text.includes(secret), `${p} (HTTP ${status}) returns a key`).toBe(false);
           }
         }
-        expect(reachable).toBeGreaterThanOrEqual(10);
+        // #122 (ADR-C08 D6): the six open ones; every other route is closed, the master key included.
+        expect(reachable).toBe(6);
+      });
+    });
+
+    describe('#122: the Interceptor Service of the Compose stack (ADR-C08)', () => {
+      it('knows the provider type of every model, from a file without a key', () => {
+        const text = ok(
+          compose('', 'exec', '-T', 'sdlc-interceptor', 'cat', '/run/litellm-models/models.jsonl'),
+          'read the model types',
+        ).stdout;
+        // The stub models are in the test template of LiteLLM only.
+        expect(
+          text
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as unknown),
+        ).toEqual([{ model: SELF_HOSTED, provider_type: 'self_hosted' }]);
+      });
+
+      it('a second interceptor-credentials keeps the service key', () => {
+        const r = ok(bootstrapCmd(['interceptor-credentials'], `${rootToken}\n`), 'again');
+        expect(r.stdout + r.stderr).toContain('was kept');
+        expect((r.stdout + r.stderr).includes(serviceKey), 'prints the service key').toBe(false);
+        const now = admin('bao kv get -mount=kv -field=value interceptor/service-key');
+        expect(now === serviceKey, 'the service key changed').toBe(true);
+      });
+
+      it('a key without a run is refused, and a stopped service blocks every call', async () => {
+        expect(await chat(masterKey)).toBe(400);
+        const s = await seed();
+        const key = (await issue(s)).key.key.reveal();
+        expect(await chat(key)).toBe(200);
+        ok(
+          compose('', '--profile', 'core', '--profile', 'models', 'stop', 'sdlc-interceptor'),
+          'stop',
+        );
+        try {
+          expect(await chat(key)).toBe(500);
+        } finally {
+          ok(
+            compose(
+              '',
+              '--profile',
+              'core',
+              '--profile',
+              'models',
+              'up',
+              '-d',
+              '--wait',
+              '--no-deps',
+              'sdlc-interceptor',
+            ),
+            'start again',
+          );
+        }
+        expect(await chat(key)).toBe(200);
       });
     });
 
@@ -569,14 +634,34 @@ describe.skipIf(!enabled)(
       it('the tenant team has the monthly budget, reset each UTC calendar month', async () => {
         const s = await seed({ monthly: '100' });
         await issue(s);
-        const team = JSON.parse(
-          (await adminGet(`/team/info?team_id=sdlc-tenant-${s.slug}`)).text,
-        ) as {
-          team_info: { max_budget: number; budget_duration: string; budget_reset_at: string };
+        // `/team/info` is closed (#122), so the test reads LiteLLM's own table.
+        const query = `SELECT row_to_json(t) FROM (SELECT max_budget, budget_duration,
+          budget_reset_at FROM "LiteLLM_TeamTable" WHERE team_id = 'sdlc-tenant-${s.slug}') t`;
+        const row = ok(
+          compose(
+            '',
+            'exec',
+            '-T',
+            'postgres',
+            'psql',
+            '-U',
+            'postgres',
+            '-d',
+            'litellm',
+            '-Atc',
+            query,
+          ),
+          'read the team',
+        ).stdout;
+        const team = JSON.parse(row) as {
+          max_budget: number;
+          budget_duration: string;
+          budget_reset_at: string;
         };
-        expect(team.team_info.max_budget).toBe(100);
-        expect(team.team_info.budget_duration).toBe('1mo');
-        const reset = new Date(team.team_info.budget_reset_at);
+        expect(team.max_budget).toBe(100);
+        expect(team.budget_duration).toBe('1mo');
+        // A timestamp without a time zone, in UTC.
+        const reset = new Date(`${team.budget_reset_at}Z`);
         expect([reset.getUTCDate(), reset.getUTCHours(), reset.getUTCMinutes()]).toEqual([1, 0, 0]);
       });
     });

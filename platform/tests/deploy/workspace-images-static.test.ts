@@ -28,7 +28,7 @@ describe('images built from the pnpm workspace', () => {
   it('finds the known ones', () => {
     expect(workspaceImages).toEqual(
       expect.arrayContaining(
-        ['api', 'runner', 'tool-code-index', 'tool-project-docs', 'worker'].map(
+        ['api', 'interceptor', 'runner', 'tool-code-index', 'tool-project-docs', 'worker'].map(
           (app) => `platform/apps/${app}/Dockerfile`,
         ),
       ),

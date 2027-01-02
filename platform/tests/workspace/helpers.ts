@@ -24,6 +24,7 @@ export const EXPECTED_PACKAGES: readonly WorkspacePackage[] = [
   { dir: 'platform/apps/api', name: '@provex/api' },
   { dir: 'platform/apps/worker', name: '@provex/worker' },
   { dir: 'platform/apps/runner', name: '@provex/runner' },
+  { dir: 'platform/apps/interceptor', name: '@provex/interceptor' },
   { dir: 'platform/apps/tool-project-docs', name: '@provex/tool-project-docs' },
   { dir: 'platform/apps/tool-code-index', name: '@provex/tool-code-index' },
   { dir: 'platform/apps/cli', name: '@provex/cli' },

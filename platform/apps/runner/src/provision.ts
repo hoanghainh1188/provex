@@ -111,8 +111,9 @@ export interface RunnerDeps {
    */
   readonly agentAdapters?: readonly AgentAdapterCode[];
   /**
-   * #120 (ADR-C05 D9): the interceptors the model gateway applies. Default: none, so a contract with a
-   * chain is refused (`interceptor_not_enforceable`).
+   * #120 (ADR-C05 D9): the interceptors the model gateway applies; in production the built-in ones
+   * (ADR-C08 D7). Default: none, so a contract with a chain is refused
+   * (`interceptor_not_enforceable`).
    */
   readonly interceptors?: readonly AppliedInterceptor[];
   /** As in `VerifyDeps` (ADR-C06 D4). Only a test sets it before #125. */

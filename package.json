@@ -53,6 +53,7 @@
     "test:workflow-compose": "tsc -b platform/apps/worker && SDLC_WORKFLOW_COMPOSE_TEST=1 SDLC_TEST_DB_DIR=platform/tests/integration/workflow/compose-smoke.test.ts platform/deploy/scripts/test-db.sh",
     "test:openbao": "SDLC_OPENBAO_TEST=1 vitest run --config vitest.integration.config.ts platform/tests/integration/openbao",
     "test:backup": "SDLC_BACKUP_TEST=1 vitest run --config vitest.integration.config.ts platform/tests/integration/backup",
+    "test:interceptor": "SDLC_INTERCEPTOR_TEST=1 SDLC_TEST_DB_DIR=platform/tests/integration/interceptor platform/deploy/scripts/test-db.sh",
     "test:litellm": "SDLC_LITELLM_TEST=1 vitest run --config vitest.integration.config.ts platform/tests/integration/litellm",
     "test:observability": "SDLC_OBSERVABILITY_TEST=1 vitest run --config vitest.integration.config.ts platform/tests/integration/observability",
     "test:api": "SDLC_API_TEST=1 vitest run --config vitest.integration.config.ts platform/tests/integration/api",

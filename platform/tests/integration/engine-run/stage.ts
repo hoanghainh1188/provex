@@ -1,8 +1,8 @@
 // The stage of `pnpm test:engine-run` (#120, ADR-C05): the workflow up to G4 on PostgreSQL, a Git host
 // on this machine, the scripted model gateway in a container, and the real `Runner` with the real
 // engine image on Docker. Only two things are not as in production: the runner is this process, so
-// it reaches the engine through a relay container, and it accepts an empty interceptor chain
-// (`shadowRun`), as the gateway applies none before #122.
+// it reaches the engine through a relay container, and the scripted gateway applies no interceptor
+// (`pnpm test:interceptor` has the real one).
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -22,6 +22,7 @@ import {
   type RunnerDeps,
 } from '../../../apps/runner/src/index.js';
 import type { Intent } from '../../../packages/core/src/db/schema.js';
+import { builtInChain } from '../../../packages/core/src/interceptors/index.js';
 import { startRun } from '../../../packages/core/src/workflow/run-lifecycle.js';
 import { repoRoot } from '../../workspace/helpers';
 import { FakeTransit } from '../../run-contract/helpers.js';
@@ -266,7 +267,7 @@ export class Stage {
             return Promise.resolve();
           },
         },
-        shadowRun: true,
+        interceptors: builtInChain(),
       },
       {},
       {

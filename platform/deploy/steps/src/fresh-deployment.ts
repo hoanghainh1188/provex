@@ -13,6 +13,7 @@ import type { SecretBag } from './secrets.js';
 /** README step 5, in its order: the credentials of every process. */
 export const CREDENTIALS_COMMANDS = [
   'litellm-credentials',
+  'interceptor-credentials',
   'api-credentials',
   'worker-credentials',
   'runner-credentials',

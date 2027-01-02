@@ -21,6 +21,9 @@ export const TROUBLESHOOTING: Readonly<Record<string, Coverage>> = {
   '`worker.cost_sync_gap`': { checks: ['credentials.logs'] },
   'An evaluation stays `queued`': { reason: 'doctor.no_check.evaluation' },
   'LiteLLM lists no model': { checks: ['models.litellm'] },
+  'Every model call is refused': {
+    checks: ['services.health', 'credentials.approle', 'models.litellm'],
+  },
   'A service stays unhealthy': { checks: ['services.health'] },
   'Valkey writes fail': { checks: ['valkey.memory'] },
   // The trial stack (V08).

@@ -237,6 +237,8 @@ describe.skipIf(!enabled)(
         `${masterKey}\n${saltKey}\n${providerKey}\n`,
       );
       ok(bootstrapCmd(['litellm-credentials'], `${rootToken}\n`), 'litellm-credentials');
+      // #122: LiteLLM blocks every model call without the Interceptor Service.
+      ok(bootstrapCmd(['interceptor-credentials'], `${rootToken}\n`), 'interceptor-credentials');
 
       ok(run('docker', ['pull', '-q', NODE_IMAGE]), 'pull node image');
       ok(
@@ -264,7 +266,7 @@ describe.skipIf(!enabled)(
         ),
         'start stub model',
       );
-      ok(compose('', ...PROFILES, 'build', 'otel-collector'), 'build otel-collector');
+      ok(compose('', ...PROFILES, 'build', 'otel-collector', 'sdlc-interceptor'), 'build');
       ok(
         compose(
           '',
@@ -278,6 +280,7 @@ describe.skipIf(!enabled)(
           'valkey',
           'litellm-agent',
           'litellm',
+          'sdlc-interceptor',
           'langfuse-web',
           'langfuse-worker',
           'otel-collector',

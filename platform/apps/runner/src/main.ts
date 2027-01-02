@@ -13,7 +13,13 @@ import { OpenHandsAdapter } from '@provex/adapter-agent-openhands';
 import { S3EvidenceStore } from '@provex/adapter-evidence-s3';
 import { GitHubAdapter } from '@provex/adapter-git-github';
 import { LiteLLMKeySpendReader } from '@provex/adapter-model-litellm';
-import { createJsonLogger, logIdleDbErrors, PlatformDatabase, withLogContext } from '@provex/core';
+import {
+  builtInChain,
+  createJsonLogger,
+  logIdleDbErrors,
+  PlatformDatabase,
+  withLogContext,
+} from '@provex/core';
 import { t } from '@provex/messages';
 import { OpenBaoClient, SecretsError } from '@provex/secrets';
 import { activityTracingInterceptor } from '@provex/telemetry';
@@ -161,6 +167,8 @@ async function main(): Promise<void> {
       settings,
       verifier: openbao.transit(),
       unwrapper: openbao.wrapping(),
+      // ADR-C08 D7: what the Interceptor Service applies at the model gateway.
+      interceptors: builtInChain(),
       // E01 PR 2: the same token-only adapter reads a request's feedback with the run's token.
       ...(tokenRevoker ? { tokenRevoker, feedbackReader: tokenRevoker } : {}),
     },

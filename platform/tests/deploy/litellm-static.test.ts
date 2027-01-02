@@ -53,8 +53,8 @@ const secretLists = [...template.matchAll(/\bsecrets "([^"]+)"/g)].map((m) => m[
 const KEY_PATTERN = /\bsk-(ant|proj|or|live)[-_][A-Za-z0-9_-]{8,}|\bsk-[A-Za-z0-9]{20,}/;
 
 describe('AC1: the sidecar (Compose profile "models")', () => {
-  it('the profile "models" holds only the sidecar; core is unchanged', () => {
-    expect(servicesInProfile(loadCompose(), 'models')).toEqual(['litellm-agent']);
+  it('the profile "models" holds the sidecar and the Interceptor Service; core is unchanged', () => {
+    expect(servicesInProfile(loadCompose(), 'models')).toEqual(['litellm-agent', 'sdlc-interceptor']);
     expect(servicesInProfile(loadCompose(), 'core')).not.toContain('litellm-agent');
   });
 
@@ -177,7 +177,8 @@ describe('AC1: the template', () => {
   it('reads provider keys only from kv/litellm/providers/, always through toJSON', () => {
     const providerReads = secretReads.filter((p) => p.includes('/providers/'));
     for (const p of providerReads) expect(p).toMatch(/^kv\/data\/litellm\/providers\/[a-z0-9-]+$/);
-    const keyLines = template.split('\n').filter((l) => /api_key:/.test(l));
+    const models = template.slice(0, template.indexOf('general_settings:'));
+    const keyLines = models.split('\n').filter((l) => /api_key:/.test(l));
     for (const line of keyLines)
       expect(line.trim()).toBe('api_key: {{ .Data.data.api_key | toJSON }}');
     expect(secretLists).toEqual(['kv/metadata/litellm/providers/']);

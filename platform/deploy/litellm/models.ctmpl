@@ -1,0 +1,18 @@
+{{- /*
+  The provider type of every model in config.ctmpl, for the residency guard of sdlc-interceptor
+  (#122, design/ADR-C08 D5). Rendered by the same sidecar into a volume of its own, which holds no
+  key. One JSON object per line. A static test keeps the models equal to those of config.ctmpl.
+*/ -}}
+{{- $providers := secrets "kv/metadata/litellm/providers/" }}
+{{- if in $providers "anthropic" }}
+{"model": "claude-haiku-4-5-20251001", "provider_type": "api"}
+{{- end }}
+{{- if in $providers "ollama" }}
+{"model": "gpt-oss-20b", "provider_type": "self_hosted"}
+{"model": "bge-m3", "provider_type": "self_hosted"}
+{{- end }}
+{{- if in $providers "vllm" }}
+{{- with secret "kv/data/litellm/providers/vllm" }}
+{"model": {{ .Data.data.model | toJSON }}, "provider_type": "self_hosted"}
+{{- end }}
+{{- end }}

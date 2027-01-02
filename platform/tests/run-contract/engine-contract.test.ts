@@ -7,6 +7,7 @@ import { parseContract, parseEnvelope } from '@provex/contracts';
 import type { DataClass, RiskTier } from '@provex/platform-contracts';
 import { describe, expect, it } from 'vitest';
 
+import { builtInChain } from '../../packages/core/src/interceptors/index.js';
 import {
   buildEngineRunContract,
   resolveGovernance,
@@ -76,7 +77,8 @@ describe('building a contract v6', () => {
         },
       },
       allowed_tools: ['editor', 'git'],
-      interceptors: [],
+      // ADR-C08 D7: the built-in chain, always.
+      interceptors: builtInChain(),
       memory: { reason: 'disabled', version: null, set_sha256: null },
       knowledge: null,
       model_policy: { kind: 'any', prefixes: [] },

@@ -3,6 +3,7 @@
 # configuration, with the provider keys, the master key and the salt key, into a tmpfs file.
 # LiteLLM reads that file at start-up. No key goes into .env, the repo, an image or an
 # environment variable.
+# A second file, without any key, tells sdlc-interceptor the provider type of each model (#122).
 #
 # The OpenBao address comes from BAO_ADDR (Compose). No token is written to disk (no sink).
 
@@ -26,5 +27,12 @@ template {
   source               = "/openbao/litellm-template/config.ctmpl"
   destination          = "/run/litellm/config.yaml"
   perms                = "0600"
+  error_on_missing_key = true
+}
+
+template {
+  source               = "/openbao/litellm-template/models.ctmpl"
+  destination          = "/run/litellm-models/models.jsonl"
+  perms                = "0644"
   error_on_missing_key = true
 }

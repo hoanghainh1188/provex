@@ -619,7 +619,9 @@ describe('V16 AC5: a second start', () => {
     f.host.failWhen = (c) => c.args[0] === 'runner-credentials';
     const error = (await serverSetup(f.settings, f.deps).catch((e: unknown) => e)) as SetupStopped;
     expect(error.step).toBe('5');
-    expect(f.host.delivered).toEqual(CREDENTIALS_COMMANDS.slice(0, 3));
+    expect(f.host.delivered).toEqual(
+      CREDENTIALS_COMMANDS.slice(0, CREDENTIALS_COMMANDS.indexOf('runner-credentials')),
+    );
 
     f.host.failWhen = () => false;
     const again = new ScriptedTerminal(f.host);

@@ -186,6 +186,8 @@ export class CostController {
       models: contract.allowed_models,
       durationMinutes: contract.max_duration_min + startWindowMin,
       tenantGroupId,
+      // The ProvEx Engine calls nothing else (ADR-C08 D6).
+      ...(contract.schema_version === 6 ? { messagesOnly: true as const } : {}),
     });
     this.logger.log('info', 'cost.run_key_issued', {
       tenant_id: input.tenantId,

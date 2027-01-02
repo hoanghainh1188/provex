@@ -78,7 +78,7 @@ describe('otel-collector service', () => {
       LANGFUSE_SECRET_KEY:
         '${LANGFUSE_INIT_PROJECT_SECRET_KEY:?set LANGFUSE_INIT_PROJECT_SECRET_KEY in .env}',
     });
-    for (const name of ['litellm', 'litellm-agent', 'sdlc-api', 'sdlc-runner']) {
+    for (const name of ['litellm', 'litellm-agent', 'sdlc-api', 'sdlc-interceptor', 'sdlc-runner']) {
       expect(JSON.stringify(compose.services[name]?.environment ?? {}), name).not.toMatch(
         /LANGFUSE/,
       );
@@ -119,7 +119,7 @@ describe('collector configuration', () => {
 
 describe('SDLC_OTEL_ENDPOINT', () => {
   it('is empty by default for the api, the worker and the LiteLLM sidecar', () => {
-    for (const name of ['sdlc-api', 'sdlc-worker', 'litellm-agent']) {
+    for (const name of ['sdlc-api', 'sdlc-worker', 'sdlc-interceptor', 'litellm-agent']) {
       expect(compose.services[name]?.environment?.SDLC_OTEL_ENDPOINT, name).toBe(
         '${SDLC_OTEL_ENDPOINT:-}',
       );

@@ -44,6 +44,7 @@ const PLATFORM_VOLUMES = [
   'worker-approle',
   'worker-cost-approle',
   'litellm-approle',
+  'interceptor-approle',
   'registry-data',
 ];
 

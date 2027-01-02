@@ -60,6 +60,11 @@ export interface CreateRunKey {
    * agent. Its alias is `tool-<run_id>-<tool_key>`, so it is revoked with the run's key by alias.
    */
   readonly toolKey?: string;
+  /**
+   * The key calls models through the messages route only, and reads its own spend: no embeddings, no
+   * chat completions. For a run whose Run Contract has interceptors (ADR-C08 D6).
+   */
+  readonly messagesOnly?: true;
 }
 
 export interface TenantBudget {

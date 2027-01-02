@@ -157,10 +157,10 @@ describe('V24 dev:models:up fresh bootstrap, reboot unseal, and token revocation
     expect(writtenEnv).not.toContain('sk-ant-test-secret-key-999');
     expect(logs.join('\n')).not.toContain('sk-ant-test-secret-key-999');
 
-    // Delivered litellm-credentials, revoked admin token, and started core + models.
-    expect(
-      calls.some((c) => c.cmd.endsWith('bootstrap.sh') && c.args[0] === 'litellm-credentials'),
-    ).toBe(true);
+    // Delivered the credentials of LiteLLM and of the Interceptor Service, revoked admin token, and started core + models.
+    expect(calls.filter((c) => c.cmd.endsWith('bootstrap.sh')).map((c) => c.args[0])).toEqual(
+      expect.arrayContaining(['litellm-credentials', 'interceptor-credentials']),
+    );
     expect(
       calls.some(
         (c) =>
@@ -226,6 +226,31 @@ describe('V24 dev:models:up fresh bootstrap, reboot unseal, and token revocation
     expect(calls.some((c) => c.cmd.endsWith('up.sh') && c.args.join(',') === 'core,models')).toBe(
       true,
     );
+  });
+
+  it('says what an OpenBao from before the Interceptor Service needs when the start fails (#122)', async () => {
+    const dir = makeTempDir('sdlc-v24-old-');
+    const envFile = path.join(dir, '.env');
+    fs.writeFileSync(envFile, 'COMPOSE_PROJECT_NAME=sdlc\n', { mode: 0o600 });
+    const exec: Exec = (cmd, args) =>
+      Promise.resolve(
+        cmd.endsWith('up.sh') && args.includes('models')
+          ? { status: 1, stdout: '', stderr: 'litellm-agent is unhealthy' }
+          : { status: 0, stdout: 'OpenBao is unsealed\n', stderr: '' },
+      );
+    const lines: string[] = [];
+    await expect(
+      devModelsUp({
+        repoRoot: root,
+        envFile,
+        nodeEnv: 'development',
+        stdinIsTTY: true,
+        exec,
+        prompts: { hidden: () => Promise.reject(new Error('no prompt')) },
+        log: (line) => lines.push(line),
+      }),
+    ).rejects.toThrow(DevModelsStepError);
+    expect(lines.join('\n')).toContain('interceptor-credentials');
   });
 
   it('revokes temporary admin token even when a later step fails', async () => {
@@ -304,6 +329,7 @@ describe('V24 dev:models:up fresh bootstrap, reboot unseal, and token revocation
     expect(calls[0]?.args).toContain('stop');
     expect(calls[0]?.args).toContain('litellm');
     expect(calls[0]?.args).toContain('litellm-agent');
+    expect(calls[0]?.args).toContain('sdlc-interceptor');
     expect(calls[0]?.args).not.toContain('--volumes');
   });
 });
