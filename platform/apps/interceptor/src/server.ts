@@ -63,13 +63,17 @@ async function readBody(req: http.IncomingMessage, limit: number): Promise<strin
   return Buffer.concat(chunks).toString('utf8');
 }
 
-async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const late = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
-      work,
+      run(late.signal),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new CallFailed('deadline')), ms);
+        timer = setTimeout(() => {
+          late.abort();
+          reject(new CallFailed('deadline'));
+        }, ms);
       }),
     ]);
   } finally {
@@ -96,7 +100,9 @@ export function createInterceptorServer(deps: InterceptorServerDeps): http.Serve
       const request = parseGuardrailRequest(await readBody(req, maxBodyBytes));
       if (request === undefined) throw new CallFailed('bad_request');
       const budgetMs = Math.max(deadlineMs - DATABASE_MS, 0);
-      const decision = await within(deadlineMs, decide({ hook, ...request }, { budgetMs }));
+      const decision = await within(deadlineMs, (signal) =>
+        decide({ hook, ...request }, { budgetMs, signal }),
+      );
       outcome = decision.outcome;
       return decision;
     } catch (error) {

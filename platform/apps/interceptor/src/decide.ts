@@ -37,10 +37,10 @@ export interface DecideDeps {
   readonly now?: () => Date;
 }
 
-/** `budgetMs`: the time the chain itself has. */
+/** `budgetMs`: the time the chain itself has. `signal`: aborted once the call is blocked as too late. */
 export type Decide = (
   call: GatewayCall,
-  limits: { readonly budgetMs: number },
+  limits: { readonly budgetMs: number; readonly signal?: AbortSignal },
 ) => Promise<GatewayDecision>;
 
 const ALLOW: GatewayDecision = { outcome: 'allow' };
@@ -65,7 +65,7 @@ export function createDecide(deps: DecideDeps): Decide {
     return NOT_ACTIVE;
   };
 
-  return async (call, { budgetMs }) => {
+  return async (call, { budgetMs, signal }) => {
     const { hook, model, texts } = call;
     const owner = keyOwner(call);
     if (owner === undefined) return notActive({ hook });
@@ -96,6 +96,8 @@ export function createDecide(deps: DecideDeps): Decide {
       { hook, model, texts, contract, providerTypes },
       { budgetMs },
     );
+    // The service has answered already: no event for a decision that LiteLLM never got.
+    signal?.throwIfAborted();
     // Written before the answer: a decision without its event is not given.
     if (events.length > 0 && !(await scope.runEventsV1.recordInterceptors(run.id, events, now()))) {
       return notActive(ids);

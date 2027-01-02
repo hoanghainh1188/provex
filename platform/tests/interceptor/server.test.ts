@@ -113,6 +113,19 @@ describe('whatever goes wrong blocks the call, with a code only', () => {
     const { call } = await start(() => new Promise(() => undefined), { deadlineMs: 50 });
     expect(await (await call(`/pre_llm${GUARDRAIL}`)).json()).toEqual(BLOCKED);
   });
+
+  it('tells a late decision that the call is already blocked', async () => {
+    let signal: AbortSignal | undefined;
+    const { call } = await start(
+      (_, limits) => {
+        signal = limits.signal;
+        return new Promise(() => undefined);
+      },
+      { deadlineMs: 50 },
+    );
+    await call(`/pre_llm${GUARDRAIL}`);
+    expect(signal?.aborted).toBe(true);
+  });
 });
 
 describe('health and metrics', () => {

@@ -53,7 +53,7 @@ describeDb('#122: the decisions of the Interceptor Service', () => {
     ...over,
   });
 
-  function decide(input: GatewayCall, deps: Partial<DecideDeps> = {}) {
+  function decide(input: GatewayCall, deps: Partial<DecideDeps> = {}, signal?: AbortSignal) {
     lines = [];
     return createDecide({
       // The service's type of the database comes from the built package, the test's from the sources.
@@ -61,7 +61,7 @@ describeDb('#122: the decisions of the Interceptor Service', () => {
       providerTypes: () => Promise.resolve(TYPES),
       log: (level, event, fields) => void lines.push(JSON.stringify({ level, event, ...fields })),
       ...deps,
-    })(input, { budgetMs: 2_000 });
+    })(input, { budgetMs: 2_000, ...(signal === undefined ? {} : { signal }) });
   }
 
   const withContract = (runId: string, change: object, base?: RawBuilder<unknown>) =>
@@ -101,6 +101,13 @@ describeDb('#122: the decisions of the Interceptor Service', () => {
       expect(await decide({ ...otherCall, model: SECOND })).toEqual({ outcome: 'allow' });
       const refused = { outcome: 'deny', reason: 'model_not_allowed' };
       expect(await decide(call({ model: SECOND }))).toEqual(refused);
+    });
+
+    it('a decision that comes after the deadline of the service stores no event (D9)', async () => {
+      const before = await eventsOf(run);
+      const late = decide(call({ model: SECOND }), {}, AbortSignal.abort());
+      await expect(late).rejects.toThrow();
+      expect(await eventsOf(run)).toEqual(before);
     });
 
     it('no identity, an unknown run or tenant, and a run that ended are refused', async () => {
