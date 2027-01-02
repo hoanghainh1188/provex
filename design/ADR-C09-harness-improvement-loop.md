@@ -4,7 +4,7 @@
 | --- | --- |
 | Trạng thái | **Proposed** (2027-01-02), chờ Harry duyệt |
 | Ngày | 2027-01-02 |
-| Người quyết | Harry (owner của ADR) |
+| Người quyết | Harry (owner của ADR). Đã chọn ngày 2027-01-02: cấm cả `platform/` với intent `--from-flaw` (D5); giữ các ngưỡng như đề xuất (D4, D7) |
 | Liên quan | SPEC EVL-02, EVL-03, EVL-04, KNW-03, REG-01; ADR-C05 D6, D10; ADR-C07 D2, D6; ADR-E09; ADR-M31 mục 2.5; ADR-M34; ADR-M40 mục 2.2; ADR-M51; ADR-M53; ADR-M81; ADR-M82 mục 2.3, 2.6; ADR-M83 mục 2.3; ADR-M85; ADR-M86; ADR-M97; ADR-M109 |
 | Thay thế | Không thay ADR nào. Giữ nguyên ADR-M109 mục 2.5: platform không tự mở thay đổi |
 
@@ -180,7 +180,7 @@ trong phép so bằng chứng (ADR-C07 D6). Trước đó, flaw của engine ch�
 | 2. Chẩn đoán | D2, D3, D4, `adlc flaws list` | Giai đoạn 1 cho thấy có triệu chứng lặp lại | Harry kiểm 20 chẩn đoán, `layer` đúng dưới 70% |
 | 3. Sửa | D5, D6 | Giai đoạn 2 đạt; với engine thì thêm điều kiện ở D6 | 5 bản sửa liên tiếp không được nhận |
 
-Không phần nào nằm trong M1. Các ngưỡng là đề xuất ban đầu, chỉnh lại khi có dữ liệu thật. Mỗi giai đoạn là một issue riêng.
+Không phần nào nằm trong M1. Các ngưỡng là mức khởi đầu Harry đã chọn, chỉnh lại khi có dữ liệu thật. Mỗi giai đoạn là một issue riêng.
 
 ## 3. Phương án bị loại
 
