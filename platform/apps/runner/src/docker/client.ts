@@ -110,6 +110,8 @@ export interface ContainerInfo {
     readonly Health?: { readonly Status: string };
   };
   readonly Config: {
+    /** As given at the creation. */
+    readonly Image?: string;
     readonly Env: readonly string[] | null;
     readonly Labels: Readonly<Record<string, string>> | null;
   };

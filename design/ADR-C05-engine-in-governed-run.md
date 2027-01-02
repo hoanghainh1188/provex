@@ -717,7 +717,7 @@ quét secret, đo kích thước và G5 đều là code đang có. Phần riêng
 | Trường | Lấy từ |
 | --- | --- |
 | `envelope` | Canonical JSON của contract vừa kiểm và chữ ký đang lưu |
-| `public_keys` | Cấu hình của runner: `SDLC_RUNNER_CONTRACT_PUBLIC_KEYS`, dạng `<version>:<base64>`, cách nhau bằng dấu phẩy. Thiếu version đã ký contract thì run dừng trước khi tạo container |
+| `public_keys` | Cấu hình của runner: `SDLC_RUNNER_CONTRACT_VERIFIERS`, dạng `<version>:<base64>`, cách nhau bằng dấu phẩy. Thiếu version đã ký contract thì run dừng trước khi tạo container |
 | `task.spec` | File spec ở commit đã duyệt, đọc từ bản clone của runner, so với hash đã duyệt ở G2 |
 | `task.plan` | Text của plan như hiện nay; plan cũ không có file thì dùng `summary` |
 | `task.feedback` | Yêu cầu sửa ở G7. Run chạy lại vì CI hỏng thì là một câu cố định của platform, không có log CI |
@@ -750,7 +750,7 @@ quét secret, đo kích thước và G5 đều là code đang có. Phần riêng
 
 1. Chỉ run `succeeded` mới có báo cáo. Runner làm sạch nó, cắt còn 16.000 ký tự, rồi quét secret bằng đúng Gitleaks và cấu hình
    đang dùng cho diff. Có secret, có virtual key của run, hoặc quét lỗi thì báo cáo bị bỏ (`report_withheld`, chỉ có mã).
-2. Runner lưu nó trong evidence store, cạnh diff, với loại mới `run_report` (migration 0069). Event `report_stored` chỉ có
+2. Runner lưu nó trong evidence store, cạnh diff, với loại mới `run_report` (migration 0070). Event `report_stored` chỉ có
    hash và kích thước. Text không vào Temporal, bảng, log hay Evidence Pack.
 3. Worker đọc lại bằng credential đang có, so hash, rồi đặt vào cuối phần mô tả PR: dưới tiêu đề nói rõ "do agent viết, chưa được
    platform kiểm", trong một khối code. Trong khối code, GitHub không xử lý mention, link, ảnh, HTML hay `Closes #…`.

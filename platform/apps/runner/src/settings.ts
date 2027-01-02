@@ -48,6 +48,7 @@ export const RUNNER_ENV = {
   gpu: 'SDLC_RUNNER_GPU',
   gitleaksPath: 'SDLC_RUNNER_GITLEAKS_PATH',
   secretScanTimeoutSeconds: 'SDLC_RUNNER_SECRET_SCAN_TIMEOUT_SECONDS',
+  contractPublicKeys: 'SDLC_RUNNER_CONTRACT_VERIFIERS',
 } as const;
 
 /**
@@ -179,6 +180,17 @@ export interface RunnerSettings {
   readonly evaluation: EvaluationSettings;
   /** The secret scan of every run's diff (task H04, ADR-M93): always on, never configurable off. */
   readonly secretScan: SecretScanSettings;
+  /**
+   * #120 (ADR-C05 D4): the public keys of the contract signing key, by version, sorted. The engine
+   * checks the signature of its contract with them. Public, so they are not in OpenBao's KV.
+   */
+  readonly contractPublicKeys: readonly ContractPublicKey[];
+}
+
+export interface ContractPublicKey {
+  readonly version: number;
+  /** Base64 of the 32 bytes of an Ed25519 public key. */
+  readonly key: string;
 }
 
 export interface SecretScanSettings {
@@ -463,7 +475,26 @@ export function runnerSettingsFromEnv(env: NodeJS.ProcessEnv = process.env): Run
     agent: agentSettings(env),
     evaluation: evaluationSettings(env),
     secretScan: secretScanSettings(env),
+    contractPublicKeys: contractPublicKeys(env[RUNNER_ENV.contractPublicKeys]),
   };
+}
+
+/** As `public_key` in contracts/schema/engine-api.v1.schema.json, which takes at most 20. */
+const PUBLIC_KEY = /^([1-9][0-9]{0,8}):([A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=)$/;
+const MAX_PUBLIC_KEYS = 20;
+
+/** Parses `<version>:<base64>,<version>:<base64>`. */
+function contractPublicKeys(raw: string | undefined): ContractPublicKey[] {
+  if (raw === undefined || raw.trim() === '') return [];
+  const keys = raw.split(',').map((entry) => {
+    const [, version, key] = PUBLIC_KEY.exec(entry.trim()) ?? [];
+    if (version === undefined || key === undefined) throw invalid(RUNNER_ENV.contractPublicKeys);
+    return { version: Number(version), key };
+  });
+  if (keys.length > MAX_PUBLIC_KEYS || new Set(keys.map((k) => k.version)).size !== keys.length) {
+    throw invalid(RUNNER_ENV.contractPublicKeys);
+  }
+  return keys.sort((a, b) => a.version - b.version);
 }
 
 function sandboxRuntime(raw: string | undefined): SandboxRuntime | undefined {

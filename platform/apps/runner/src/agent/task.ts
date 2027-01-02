@@ -16,6 +16,7 @@ import {
   type AgentTask,
   type EvidenceStore,
   type PlanTaskTextBlock,
+  type SpecTextBlock,
   type RunContractView,
 } from '@provex/platform-contracts';
 import {
@@ -44,6 +45,10 @@ export const PLAN_FIELD_MAX_CHARS = 2_000;
 
 const FIELD_CUT_NOTE = ' [The platform cut this field here.]';
 const TEXT_CUT_NOTE = '\n[The platform cut the plan text here.]';
+
+/** The cap of a spec's text, in characters, for an agent that gets it from the runner (#120). */
+export const SPEC_TEXT_MAX_CHARS = 64_000;
+const SPEC_CUT_NOTE = '\n[The platform cut the spec here.]';
 
 /** Why a plan file cannot be used (run event `plan_unavailable`). */
 type PlanUnavailable =
@@ -193,12 +198,30 @@ async function followsCiFailure(scope: TenantScope, intentId: string): Promise<b
   return last?.decision === 'fail' && last.reason_code === 'ci_failed';
 }
 
+/** The text of the spec approved at G2, read from the run's clone. Fails closed. */
+async function readSpecText(
+  spec: { readonly path: string; readonly commit_sha: string; readonly content_sha256: string },
+  reader: PlanFileReader | undefined,
+): Promise<SpecTextBlock> {
+  const read = await reader?.(spec.commit_sha, spec.path);
+  if (read?.kind !== 'ok') throw new AgentRunError('task_unavailable');
+  if (createHash('sha256').update(read.bytes).digest('hex') !== spec.content_sha256) {
+    throw new AgentRunError('task_unavailable');
+  }
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(read.bytes);
+  const block = capText(cleanText(text), SPEC_TEXT_MAX_CHARS, SPEC_CUT_NOTE);
+  if (block.text === '') throw new AgentRunError('task_unavailable');
+  return block;
+}
+
 export async function loadAgentTask(
   scope: TenantScope,
   contract: RunContractView,
   feedback: FeedbackAccess = {},
   planFile?: PlanFileReader,
   planStore?: Pick<EvidenceStore, 'get'>,
+  /** #120: set for an agent that does not read the spec itself. */
+  specText?: { readonly reader: PlanFileReader | undefined },
 ): Promise<AgentTask> {
   // E01 PR 2: the feedback of a request for changes at G7, read before the agent starts. Throws
   // `feedback_unavailable` itself (fail closed).
@@ -224,6 +247,7 @@ export async function loadAgentTask(
         path: spec.path,
         commitSha: spec.commit_sha,
         contentSha256: spec.content_sha256,
+        ...(specText ? { text: await readSpecText(spec, specText.reader) } : {}),
       },
       plan: {
         summary: plan.summary,

@@ -22,6 +22,7 @@ import { EVALUATION_RUNNER_TASK_QUEUE, RUNNER_TASK_QUEUE } from '@provex/platfor
 import { NativeConnection, Worker } from '@temporalio/worker';
 
 import { createRunnerActivities } from './activities.js';
+import { EngineAdapter } from './engine/adapter.js';
 import { createEvaluationActivities } from './evaluation/activities.js';
 import { DockerClient } from './docker/client.js';
 import { assertEngineApi, assertEngineRuntime } from './docker/runtime.js';
@@ -130,7 +131,16 @@ async function main(): Promise<void> {
   const spendReader = new LiteLLMKeySpendReader({ baseUrl: settings.agent.llmBaseUrl });
   // The agent adapters of this process, by code (X03, ADR-M88): one instance each, shared by the
   // runs and the evaluations, because the OpenCode adapter keeps each run's cap and fingerprint.
-  const adapters = { openhands: new OpenHandsAdapter(), opencode: new OpenCodeAdapter() };
+  const adapters = {
+    openhands: new OpenHandsAdapter(),
+    opencode: new OpenCodeAdapter(),
+    'provex-engine': new EngineAdapter({
+      db,
+      docker,
+      settings,
+      onProblem: (code) => logger.log('warn', 'runner.engine_problem', { reason: code }),
+    }),
+  };
   // Revokes the run's GitHub tokens right after their use (C11, ADR-M42 §2.4). Token-only: the
   // runner never reads the GitHub App key (QUESTIONS #44), so every App call is refused.
   const tokenRevoker = proc.githubApiUrl

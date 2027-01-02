@@ -33,7 +33,12 @@ export interface EngineRun extends EventRun {
 export interface EngineRunOptions {
   readonly autonomyLevel?: 'L1' | 'L2';
   readonly toolGrants?: readonly ToolGrant[];
+  /** Links a spec with this text, as G2 approves it. */
+  readonly spec?: string;
 }
+
+export const SPEC_PATH = 'docs/specs/labels.md';
+export const PLAN_SUMMARY = 'Add Japanese labels to the product list.';
 
 export async function seedEngineRun(
   t: TestDatabase,
@@ -60,8 +65,20 @@ export async function seedEngineRun(
     riskTier: 'low',
     dataClass: 'internal',
   });
+  if (options.spec !== undefined) {
+    await registry.linkSpec(scope, intent.id, {
+      path: SPEC_PATH,
+      commitSha: 'a'.repeat(40),
+      contentSha256: crypto.createHash('sha256').update(options.spec).digest('hex'),
+      structure: 'manual_heading',
+      acceptanceCriteria: 1,
+      actorType: 'human',
+      actorId: personA,
+    });
+  }
   const plan = await registry.submitPlan(scope, intent.id, {
     plannedFiles: ['src/products/**'],
+    summary: PLAN_SUMMARY,
     planSha256: SHA('b'),
     actorType: 'human',
     actorId: personA,

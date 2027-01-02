@@ -16,6 +16,7 @@ const TEXT_CUT_NOTE = '\n[The platform cut the notes here.]';
 type MemoryReason =
   | 'read'
   | 'off'
+  | 'unsupported' // #120: the agent has no input for notes
   | Exclude<NonNullable<RunContractView['memory']>['reason'], 'approved'>
   | 'hash_mismatch'
   | 'unreadable';
@@ -64,11 +65,13 @@ export async function loadMemory(
   contract: RunContractView,
   limits: ProjectConfig['memory'],
   reader: MemoryFilesReader | undefined,
+  supported = true,
 ): Promise<MemoryTextBlock | undefined> {
   const memory = contract.memory;
   if (memory === undefined) return undefined;
   // Turned off since G4: off at once, whatever the contract says.
   if (limits.mode === 'off') return record(scope, contract, 'off').then(() => undefined);
+  if (!supported) return record(scope, contract, 'unsupported').then(() => undefined);
   if (memory.reason !== 'approved') {
     return record(scope, contract, memory.reason).then(() => undefined);
   }

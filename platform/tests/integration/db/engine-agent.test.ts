@@ -3,7 +3,7 @@
 //   version, and a version that is not approved starts no run.
 // - D3: the trust tier comes from the platform.
 // - D4: `prepareRun` issues a Run Contract v6 for it, with the real Cost Controller; the runner
-//   refuses it until #120, and that ends after `run.contract_attempts_max` contracts.
+//   refuses it until the gateway applies its interceptors (#122), and that ends after `run.contract_attempts_max` contracts.
 import type { ModelGateway } from '@provex/platform-contracts';
 import { parseContract } from '@provex/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -330,7 +330,7 @@ describeDb('#114: the ProvEx Engine in the agent register', () => {
       expect(await t.f.scope.runs.listForIntent(intent.id)).toEqual([]);
     });
 
-    it('until #120 the runner refuses it; after three contracts the intent pauses', async () => {
+    it('the runner refuses it while the gateway applies no interceptor; after three contracts the intent pauses', async () => {
       const intent = await toRunning();
       let clock = T0.getTime();
       for (let attempt = 1; attempt <= 3; attempt += 1) {

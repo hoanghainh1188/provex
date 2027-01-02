@@ -52,6 +52,8 @@ export interface ChangesDeps {
   readonly db: PlatformDatabase;
   readonly docker: DockerClient;
   readonly settings: RunnerSettings;
+  /** #120: the folder of the sandbox with the change. Default: `/workspace`. */
+  readonly changePath?: string;
   /** The evidence store of diffs (key prefix `diffs/`). */
   readonly evidence: EvidenceStore;
   /** The scope check of the project's policy engine. */

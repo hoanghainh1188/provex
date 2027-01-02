@@ -12,7 +12,7 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 
-import { PLAN_MAX_BYTES } from '@provex/core';
+import { isSpecPath, PLAN_MAX_BYTES, SPEC_MAX_BYTES } from '@provex/core';
 
 import { gitArgs, gitEnv } from './proposal.js';
 
@@ -80,8 +80,19 @@ export async function readPlanBlob(
   filePath: string,
   timeoutMs: number,
 ): Promise<PlanBlobRead> {
+  if (!PLAN_FILE.test(filePath)) return { kind: 'unreadable', cause: 'missing' };
+  return readRepoFile(cloneDir, commitSha, filePath, timeoutMs, PLAN_MAX_BYTES);
+}
+
+async function readRepoFile(
+  cloneDir: string,
+  commitSha: string,
+  filePath: string,
+  timeoutMs: number,
+  maxBytes: number,
+): Promise<PlanBlobRead> {
   try {
-    return await readBlob(cloneDir, commitSha, filePath, timeoutMs);
+    return await readBlob(cloneDir, commitSha, filePath, timeoutMs, maxBytes);
   } catch (error) {
     if (error instanceof GitFailed) return { kind: 'unreadable', cause: 'git_failed' };
     throw error;
@@ -93,10 +104,9 @@ async function readBlob(
   commitSha: string,
   filePath: string,
   timeoutMs: number,
+  maxBytes: number,
 ): Promise<PlanBlobRead> {
-  if (!SHA.test(commitSha) || !PLAN_FILE.test(filePath)) {
-    return { kind: 'unreadable', cause: 'missing' };
-  }
+  if (!SHA.test(commitSha)) return { kind: 'unreadable', cause: 'missing' };
   const small = 64 * 1024;
   try {
     await gitIn(cloneDir, ['cat-file', '-e', `${commitSha}^{commit}`], timeoutMs, small);
@@ -123,10 +133,10 @@ async function readBlob(
   const size = Number(
     (await gitIn(cloneDir, ['cat-file', '-s', oid], timeoutMs, small)).toString(),
   );
-  if (!Number.isSafeInteger(size) || size > PLAN_MAX_BYTES) {
+  if (!Number.isSafeInteger(size) || size > maxBytes) {
     return { kind: 'unreadable', cause: 'too_large' };
   }
-  const bytes = await gitIn(cloneDir, ['cat-file', 'blob', oid], timeoutMs, PLAN_MAX_BYTES + 1);
+  const bytes = await gitIn(cloneDir, ['cat-file', 'blob', oid], timeoutMs, maxBytes + 1);
   if (bytes.length !== size) return { kind: 'unreadable', cause: 'not_a_file' };
   return { kind: 'ok', bytes };
 }
@@ -134,4 +144,15 @@ async function readBlob(
 /** The reader of one run's kept clone. */
 export function planFileReader(cloneDir: string, timeoutMs: number): PlanFileReader {
   return (commitSha, filePath) => readPlanBlob(cloneDir, commitSha, filePath, timeoutMs);
+}
+
+/**
+ * #120: reads the spec of a run from its kept clone, with the same rules as the plan file: the
+ * Markdown file at the commit approved at G2, at most `SPEC_MAX_BYTES`.
+ */
+export function specFileReader(cloneDir: string, timeoutMs: number): PlanFileReader {
+  return (commitSha, filePath) =>
+    isSpecPath(filePath)
+      ? readRepoFile(cloneDir, commitSha, filePath, timeoutMs, SPEC_MAX_BYTES)
+      : Promise.resolve({ kind: 'unreadable', cause: 'missing' });
 }

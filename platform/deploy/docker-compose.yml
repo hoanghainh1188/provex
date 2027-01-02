@@ -1153,6 +1153,9 @@ services:
       SDLC_RUNNER_MAX_EVAL_SANDBOXES: ${SDLC_RUNNER_MAX_EVAL_SANDBOXES:-1}
       # H06 (ADR-M25 §2.12): runsc or kata on a rootful runner Engine only; empty = the Engine default.
       SDLC_RUNNER_SANDBOX_RUNTIME: ${SDLC_RUNNER_SANDBOX_RUNTIME:-}
+      # #120 (ADR-C05 D4): public keys a Run Contract is checked with, `<version>:<base64>`, comma separated.
+      # Only ProvEx Engine runs need them; empty = they stop before a container is created.
+      SDLC_RUNNER_CONTRACT_VERIFIERS: ${SDLC_RUNNER_CONTRACT_VERIFIERS:-}
       SDLC_RUNNER_SWEEP_INTERVAL_SECONDS: ${SDLC_RUNNER_SWEEP_INTERVAL_SECONDS:-300}
       SDLC_RUNNER_EGRESS_SERVICES: litellm=${COMPOSE_PROJECT_NAME:-sdlc}-litellm-1:4000,npm-proxy=${COMPOSE_PROJECT_NAME:-sdlc}-npm-proxy-1:4873
       SDLC_RUNNER_NPM_REGISTRY: http://npm-proxy:4873/

@@ -2,16 +2,27 @@
 // Contract names the adapter of its agent (`agent_adapter`); the runner drives the run with that
 // adapter only, and refuses a contract whose adapter it does not have (`adapter_unavailable`)
 // before it clones anything.
-import type { AgentAdapter, AgentAdapterCode } from '@provex/platform-contracts';
+import type {
+  AgentAdapter,
+  AgentAdapterCode,
+  SandboxAdapterCode,
+  WorkspaceAgentAdapter,
+} from '@provex/platform-contracts';
 
 /** The adapters this runner has, by code. */
-export type AgentAdapters = Readonly<Partial<Record<AgentAdapterCode, AgentAdapter>>>;
+export type AgentAdapters = Readonly<
+  Partial<{
+    [Code in AgentAdapterCode]: Code extends SandboxAdapterCode
+      ? WorkspaceAgentAdapter
+      : AgentAdapter;
+  }>
+>;
 
 /** The adapter of `code`, or undefined when this runner has none. */
-export function adapterFor(
+export function adapterFor<Code extends AgentAdapterCode>(
   adapters: AgentAdapters | undefined,
-  code: AgentAdapterCode,
-): AgentAdapter | undefined {
+  code: Code,
+): AgentAdapters[Code] | undefined {
   return adapters && Object.hasOwn(adapters, code) ? adapters[code] : undefined;
 }
 
