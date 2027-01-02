@@ -488,10 +488,10 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
 
 | Kiểm | Mã |
 | --- | --- |
-| `parseEvent` nhận. Schema cũng giới hạn loại theo `source`, nên loại engine không được gửi bị từ chối ở đây | `invalid_event` |
+| Run chưa kết thúc | `run_over` |
+| `parseEvent` nhận, và `occurred_at` là thời điểm có thật. Schema cũng giới hạn loại theo `source`, nên loại engine không được gửi bị từ chối ở đây | `invalid_event` |
 | `source` là `engine` | `source_not_allowed` |
 | `run_id`, `tenant_id`, `correlation_id` đúng như contract v6 đã lưu của run | `other_run`, `other_tenant`, `other_correlation` |
-| Run chưa kết thúc | `run_over` |
 | Đã có `seq` này: phải cùng `event_id` và cùng nội dung, khi đó không làm gì | `seq_conflict` |
 | `event_id` chưa dùng cho `seq` khác | `event_id_reused` |
 | `seq` là số kế tiếp | `seq_gap` |
@@ -504,7 +504,8 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
   hai giá trị đó. Run kết thúc `failed` / `engine_events_refused`, và container bị kill.
 - Cả câu trả lời `poll` không qua được `parsePollResponse` cũng bị xử lý như trên, với mã `invalid_event`. Khi đó
   không có số event, vì không đọc được câu trả lời.
-- Lỗi database không phải là từ chối: runner giữ nguyên `last_seq` và `poll` lại.
+- Lỗi database không phải là từ chối: runner giữ nguyên `last_seq` và `poll` lại. Lỗi mà thử lại
+  cũng không hết, ví dụ thiếu quyền, thì runner kill engine và báo lỗi lên trên.
 
 *`run_ended`.* Chỉ ghi cho run có contract v6, vì event cần `correlation_id`, và contract 3 đến 5 không có.
 
@@ -516,7 +517,7 @@ Engine API được sinh từ schema như hai tài liệu kia (ADR-C02), và c�
   `stopped`; `cancelled` là `refused`, vì run chưa từng chạy; `failed` là `failed`, trừ khi engine từ chối
   contract (`contract_rejected`) thì là `refused`.
 
-*Khi nào bằng chứng là đủ.* Platform tính lại từ bảng, không lưu cờ. Đủ khi có cả ba điều sau; thiếu điều nào
+*Khi nào bằng chứng là đủ.* Platform tính lại từ bảng, không lưu cờ. Đủ khi có cả bốn điều sau; thiếu điều nào
 thì báo mã của điều đó:
 
 | Điều kiện | Mã khi thiếu |
@@ -524,6 +525,7 @@ thì báo mã của điều đó:
 | Mỗi `source` có `seq` liền nhau từ 1 | `seq_missing` |
 | Có event của engine, và event cuối của engine nằm trong danh sách ở trên | `engine_events_missing`, `engine_not_ended` |
 | Có `run_ended` | `run_not_ended` |
+| Không có event nào của engine bị từ chối (`engine_events_refused`) | `engine_events_refused` |
 
 Run bị huỷ trước khi tới engine cũng báo `engine_events_missing`: nó không có bằng chứng nào của engine.
 

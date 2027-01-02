@@ -628,6 +628,23 @@ describe('#118: evidence of a ProvEx Engine run', () => {
     expect(run.engine_evidence).toEqual({ complete: false, gaps: ['seq_missing'] });
   });
 
+  it('refused events are a gap, also after the last event of the engine', () => {
+    const s = withEvents(events);
+    const refusal = event('engine_events_refused', { reason: 'after_last_event', events: 1 }, 9);
+    const refused = { ...s, runEvents: new Map([[ID(20), [refusal]]]) };
+    expect(runOf(refused).engine_evidence).toEqual({
+      complete: false,
+      gaps: ['engine_events_refused'],
+    });
+    const markdown = renderPackMarkdown({
+      source: refused,
+      build,
+      names: new Map(),
+      locale: 'en',
+    });
+    expect(markdown).toContain('| `engine_events_refused` |');
+  });
+
   it('a run without a contract v6 has none of it, so its hash stays', () => {
     const run = runOf(source());
     for (const key of ['correlation_id', 'engine_evidence', 'engine_events']) {

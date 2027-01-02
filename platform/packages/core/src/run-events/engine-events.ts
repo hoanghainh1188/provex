@@ -79,9 +79,16 @@ export function acceptedEvent(event: RunEvent): AcceptedEvent {
   };
 }
 
+/** The schema checks the form of a time only: 30 February has it, and the database refuses it. */
+function exists(time: string): boolean {
+  const date = new Date(time);
+  return !Number.isNaN(date.getTime()) && date.toISOString() === time;
+}
+
 function parsed(document: string): RunEvent | undefined {
   try {
-    return parseEvent(document);
+    const event = parseEvent(document);
+    return exists(event.occurred_at) ? event : undefined;
   } catch (error) {
     if (error instanceof ParseError) return undefined;
     throw error;
@@ -142,11 +149,19 @@ export function acceptEngineEvents(
 }
 
 export type EvidenceGap =
-  'seq_missing' | 'engine_events_missing' | 'engine_not_ended' | 'run_not_ended';
+  | 'seq_missing'
+  | 'engine_events_missing'
+  | 'engine_not_ended'
+  | 'run_not_ended'
+  | 'engine_events_refused';
 
-/** Why the events of a run are not its complete evidence; empty when they are. */
+/**
+ * Why the events of a run are not its complete evidence; empty when they are. `refused`: the
+ * platform refused events of the engine (`engine_events_refused`), so some are not stored.
+ */
 export function evidenceGaps(
   events: readonly Pick<StoredEvent, 'source' | 'seq' | 'event_type'>[],
+  refused: boolean,
 ): EvidenceGap[] {
   const gaps: EvidenceGap[] = [];
   const sources = new Set(events.map((e) => e.source));
@@ -163,6 +178,7 @@ export function evidenceGaps(
     if (!isLastEngineEvent(last.event_type)) gaps.push('engine_not_ended');
   }
   if (!events.some((e) => e.event_type === 'run_ended')) gaps.push('run_not_ended');
+  if (refused) gaps.push('engine_events_refused');
   return gaps;
 }
 

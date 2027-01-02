@@ -27,7 +27,7 @@ import type {
   RunEventV1Row,
   SpecRef,
 } from '../db/schema.js';
-import { evidenceGaps } from '../run-events/engine-events.js';
+import { evidenceGaps, type EvidenceGap } from '../run-events/engine-events.js';
 import { disclosureFacts, type DisclosureFacts } from './disclosure.js';
 
 export const EVIDENCE_PACK_SCHEMA_VERSION = 1;
@@ -108,10 +108,18 @@ function modelOf(run: Run, agents: ReadonlyMap<string, Agent>): string | null {
   return agent && agent.version === run.agent_version ? agent.model_ref : null;
 }
 
+export function engineGaps(source: PackSource, runId: string): EvidenceGap[] {
+  const refused = (source.runEvents.get(runId) ?? []).some(
+    (e) => e.event_type === 'engine_events_refused',
+  );
+  return evidenceGaps(source.engineEvidence.get(runId)?.events ?? [], refused);
+}
+
 /** Nothing for other runs: the hash of their packs must not change. */
-function engineSection(evidence: EngineEvidence | undefined): Record<string, unknown> {
+function engineSection(source: PackSource, runId: string): Record<string, unknown> {
+  const evidence = source.engineEvidence.get(runId);
   if (evidence === undefined) return {};
-  const gaps = evidenceGaps(evidence.events);
+  const gaps = engineGaps(source, runId);
   return {
     correlation_id: evidence.correlationId,
     engine_evidence: { complete: gaps.length === 0, gaps },
@@ -146,7 +154,7 @@ function runSection(source: PackSource): Record<string, unknown>[] {
     started_at: iso(run.started_at),
     finished_at: iso(run.finished_at),
     events: latestEvents(source.runEvents.get(run.id) ?? []),
-    ...engineSection(source.engineEvidence.get(run.id)),
+    ...engineSection(source, run.id),
   }));
 }
 

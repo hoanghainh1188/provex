@@ -35,11 +35,18 @@ function eventsOf(db: Kysely<Database>, tenantId: TenantId, runId: string) {
     .execute();
 }
 
+const INSERT_ROWS = 1_000;
+
 async function insert(
   db: Kysely<Database>,
   tenantId: TenantId,
   events: readonly AcceptedEvent[],
 ): Promise<void> {
+  // One statement takes at most 65,535 values, and the queue of a lost engine can be long.
+  if (events.length > INSERT_ROWS) {
+    await insert(db, tenantId, events.slice(0, INSERT_ROWS));
+    return insert(db, tenantId, events.slice(INSERT_ROWS));
+  }
   if (events.length === 0) return;
   await db
     .insertInto('run_events_v1')

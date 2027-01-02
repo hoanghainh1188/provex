@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { PollResponse } from '@provex/contracts';
 import {
+  DbError,
   isLastEngineEvent,
   RunEventsRefused,
   type RunEventV1Row,
@@ -37,7 +38,10 @@ export interface FollowEngine {
   readonly settings: Pick<RunnerSettings, 'instance'>;
   readonly client: Pick<EngineClient, 'poll'>;
   readonly runId: string;
-  /** Stops following, for a kill or a limit: the caller then stops the engine and ends the run. */
+  /**
+   * Stops following, for a kill or a limit. The caller waits for the result, then stops the engine
+   * and ends the run.
+   */
   readonly signal: AbortSignal;
   /** Gets every answer once its events are stored: its `step`, `progress` and `state`. */
   readonly onAnswer?: (answer: PollResponse) => void;
@@ -48,23 +52,28 @@ export interface FollowEngine {
 }
 
 export type Followed =
-  /** The engine sent its last event, and every event is stored and confirmed. */
+  /**
+   * The engine sent its last event, and every event is stored and confirmed. Its result can come a
+   * moment later: it is there once the engine is `finished`.
+   */
   | { readonly outcome: 'ended'; readonly lastEvent: string }
   | { readonly outcome: 'aborted' }
   /** The run is over: `status` is undefined when someone else ended it first. */
   | { readonly outcome: 'lost' | 'refused'; readonly status: FinalRunStatus | undefined };
 
-/** Rejects only when the database fails while it ends the run; the engine is killed by then. */
+/** Rejects only when the database refuses a write for good; the engine is killed by then. */
 export async function followEngine(input: FollowEngine): Promise<Followed> {
   const timing = { ...DEFAULT_TIMING, ...input.timing };
   const { signal } = input;
   let lastSeq = 0;
   let lastEvent: string | undefined;
+  let finishedBefore = false;
   let answeredAt = performance.now();
   const pause = () => sleep(timing.pollMs, undefined, { signal }).catch(() => undefined);
 
   while (!signal.aborted) {
     const answer = await ask(input, lastSeq, timing.requestMs);
+    if (signal.aborted) break;
     if (answer instanceof RunEventsRefused) return refused(input, answer);
     if (answer === undefined) {
       if (performance.now() - answeredAt >= timing.silentMs || (await hasExited(input))) {
@@ -78,13 +87,14 @@ export async function followEngine(input: FollowEngine): Promise<Followed> {
     if (answer.events.length > 0) {
       const stored = await store(input, answer);
       if (stored instanceof RunEventsRefused) return refused(input, stored);
-      if (stored === undefined) {
-        await pause();
-        continue;
+      const isNew = stored !== undefined && stored.seq > lastSeq;
+      if (stored !== undefined) {
+        lastSeq = stored.seq;
+        lastEvent = stored.event_type;
+        input.onAnswer?.(answer);
       }
-      lastSeq = stored.seq;
-      lastEvent = stored.event_type;
-      input.onAnswer?.(answer);
+      // More events can be waiting; the same ones again are not worth a busy loop.
+      if (!isNew) await pause();
       continue;
     }
     input.onAnswer?.(answer);
@@ -92,8 +102,11 @@ export async function followEngine(input: FollowEngine): Promise<Followed> {
     if (lastEvent !== undefined && isLastEngineEvent(lastEvent)) {
       return { outcome: 'ended', lastEvent };
     }
-    // Finished without a last event: nothing will come.
-    if (answer.state === 'finished') return lost(input);
+    // Finished without a last event, and nothing the engine wrote while it answered: none will come.
+    if (answer.state === 'finished') {
+      if (finishedBefore) return lost(input);
+      finishedBefore = true;
+    }
     await pause();
   }
   return { outcome: 'aborted' };
@@ -101,12 +114,12 @@ export async function followEngine(input: FollowEngine): Promise<Followed> {
 
 /** Undefined when the engine does not answer. */
 async function ask(
-  { client }: FollowEngine,
+  { client, signal }: FollowEngine,
   lastSeq: number,
   timeoutMs: number,
 ): Promise<PollResponse | RunEventsRefused | undefined> {
   try {
-    return await client.poll(lastSeq, timeoutMs);
+    return await client.poll(lastSeq, timeoutMs, signal);
   } catch (error) {
     if (error instanceof RunEventsRefused) return error;
     if (error instanceof EngineSilent) return undefined;
@@ -114,7 +127,10 @@ async function ask(
   }
 }
 
-/** The last stored event. Undefined when the database failed: the engine sends them again. */
+/**
+ * The last stored event. Undefined when the database does not answer: the engine sends them again.
+ * Rejects for an error that another try does not change.
+ */
 async function store(
   input: FollowEngine,
   answer: PollResponse,
@@ -127,6 +143,10 @@ async function store(
     return events.filter((event) => event.source === 'engine').at(-1);
   } catch (error) {
     if (error instanceof RunEventsRefused) return error;
+    if (error instanceof DbError) {
+      await killEngine(input);
+      throw error;
+    }
     input.onProblem?.('events_not_stored');
     return undefined;
   }

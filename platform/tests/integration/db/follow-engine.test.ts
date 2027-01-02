@@ -13,6 +13,7 @@ import {
 } from '../../../apps/runner/src/index.js';
 import { LABELS, runLabels, runNames } from '../../../apps/runner/src/names.js';
 import { packTar } from '../../../apps/runner/src/workspace/tar.js';
+import { DbError } from '../../../packages/core/src/db/errors.js';
 import { evidenceGaps } from '../../../packages/core/src/run-events/index.js';
 import { engineEvent, finished, gateStep, json } from '../../run-contract/engine-event-helpers.js';
 import { settings } from '../../runner/helpers.js';
@@ -201,6 +202,11 @@ describeDb('#118: the runner follows the engine', () => {
       'runner:2:run_ended',
     ]);
     expect(docker.trace.some((call) => call.startsWith('DELETE'))).toBe(false);
+    expect(docker.containers.get('c1')!.exportedPaths).toEqual(['/state/events.jsonl']);
+    const kill = docker.trace.findIndex((call) => call.endsWith('/kill'));
+    const read = docker.trace.findIndex((call) => call.includes('/archive'));
+    expect(kill).toBeGreaterThanOrEqual(0);
+    expect(read).toBeGreaterThan(kill);
   });
 
   it('keeps what it has when the queue cannot be read or is wrong; the evidence is not complete', async () => {
@@ -216,7 +222,10 @@ describeDb('#118: the runner follows the engine', () => {
       'runner:1:agent_failed',
       'runner:2:run_ended',
     ]);
-    expect(evidenceGaps(await run.scope.runEventsV1.list(run.runId))).toEqual(['engine_not_ended']);
+    expect(evidenceGaps(await run.scope.runEventsV1.list(run.runId), true)).toEqual([
+      'engine_not_ended',
+      'engine_events_refused',
+    ]);
   });
 
   it.each([
@@ -287,4 +296,99 @@ describeDb('#118: the runner follows the engine', () => {
     expect(await follow({ signal: abort.signal })).toEqual({ outcome: 'aborted' });
     expect(await status()).toEqual(['running', null]);
   });
+
+  it('does not read a queue that may still change: the kill was not confirmed', async () => {
+    queue(lines([gateStep(1, run)]));
+    docker.failures.set(/\/kill$/, 500);
+    engine.answer = (res) => res.writeHead(500).end();
+    expect(await follow()).toEqual({ outcome: 'lost', status: 'failed' });
+    expect(docker.containers.get('c1')!.exportedPaths).toBeUndefined();
+    expect(await stored()).toEqual(['runner:1:agent_failed', 'runner:2:run_ended']);
+    expect(problems).toHaveLength(1);
+  });
+
+  it('refuses an event after the last one, and a time that does not exist', async () => {
+    const last = finished(1, run);
+    await run.scope.runEventsV1.receive(run.runId, [json(last)]);
+    engine.events = [last, gateStep(2, run)];
+    expect(await follow()).toEqual({ outcome: 'refused', status: 'failed' });
+    expect(problems).toEqual([['after_last_event', 1]]);
+
+    run = await seedEngineRun(t, 'running');
+    engine.events = [{ ...gateStep(1, run), occurred_at: '2027-13-45T99:99:99.999Z' }];
+    expect(await follow()).toMatchObject({ outcome: 'refused', status: 'failed' });
+  });
+
+  it('kills the engine and stops when the database refuses for good', async () => {
+    engine.events = [gateStep(1, run)];
+    const runEventsV1 = {
+      receive: () => Promise.reject(new DbError('permission_denied', 'no grant')),
+    };
+    const scope = Object.create(run.scope, { runEventsV1: { value: runEventsV1 } }) as never;
+    await expect(follow({ scope })).rejects.toMatchObject({ code: 'permission_denied' });
+    expect(docker.containers.get('c1')!.running).toBe(false);
+  });
+
+  it('waits between polls when the engine sends the same events again and again', async () => {
+    const same = gateStep(1, run);
+    engine.answer = (res) =>
+      res.end(
+        json({
+          api_version: 1,
+          state: 'running',
+          progress: { model_calls: 0, tool_calls: 0, gate_steps: 0 },
+          events: [same],
+          step: null,
+        }),
+      );
+    await follow({
+      signal: AbortSignal.timeout(300),
+      timing: { pollMs: 100, requestMs: 200, silentMs: 5_000 },
+    });
+    expect(engine.confirmed.length).toBeLessThanOrEqual(6);
+  });
+
+  it('an abort ends an open poll at once, and is never a lost engine', async () => {
+    engine.answer = () => undefined;
+    docker.containers.get('c1')!.running = false;
+    const started = performance.now();
+    expect(
+      await follow({
+        signal: AbortSignal.timeout(50),
+        timing: { pollMs: 5, requestMs: 5_000, silentMs: 5_000 },
+      }),
+    ).toEqual({ outcome: 'aborted' });
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(await status()).toEqual(['running', null]);
+  });
+
+  it('asks once more when a finished engine sent no last event with that answer', async () => {
+    engine.state = 'finished';
+    engine.answer = (res) => {
+      // The engine read its queue just before it wrote the last event.
+      engine.answer = undefined;
+      const late = engine.events;
+      engine.events = [];
+      queueMicrotask(() => (engine.events = late));
+      res.end(
+        json({
+          api_version: 1,
+          state: 'finished',
+          progress: { model_calls: 0, tool_calls: 0, gate_steps: 0 },
+          events: [],
+          step: null,
+        }),
+      );
+    };
+    engine.events = [finished(1, run)];
+    expect(await follow()).toMatchObject({ outcome: 'ended' });
+  });
+
+  it('stores a long queue', async () => {
+    queue(lines(Array.from({ length: 7_000 }, (_, i) => gateStep(i + 1, run))));
+    docker.containers.get('c1')!.running = false;
+    engine.stop();
+    expect(await follow()).toEqual({ outcome: 'lost', status: 'failed' });
+    expect(await stored()).toHaveLength(7_002);
+  }, 30_000);
 });

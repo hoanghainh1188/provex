@@ -119,7 +119,7 @@ describe('#118: complete evidence', () => {
   ];
 
   it('is complete with every seq, the last event of the engine and run_ended', () => {
-    expect(evidenceGaps(whole)).toEqual([]);
+    expect(evidenceGaps(whole, false)).toEqual([]);
   });
 
   it.each([
@@ -129,7 +129,7 @@ describe('#118: complete evidence', () => {
     ['engine_events_missing', [whole[2]!]],
     ['run_not_ended', [whole[0]!, whole[1]!]],
   ])('reports %s', (code, rows) => {
-    expect(evidenceGaps(rows)).toEqual([code]);
+    expect(evidenceGaps(rows, false)).toEqual([code]);
   });
 });
 
@@ -143,4 +143,12 @@ it.each([
   ['failed', 'engine_lost', 'failed'],
 ] as const)('#118: a run that is %s (%s) ended %s', (status, reason, expected) => {
   expect(runEndStatus(status, reason)).toBe(expected);
+});
+
+describe('a time that does not exist', () => {
+  it.each(['2027-13-45T99:99:99.999Z', '2027-02-30T08:00:00.000Z'])('refuses %s', (occurred_at) => {
+    const run = ENGINE_RUN;
+    const event = { ...gateStep(1), occurred_at };
+    expect(() => acceptEngineEvents([json(event)], run, [])).toThrow('invalid_event');
+  });
 });

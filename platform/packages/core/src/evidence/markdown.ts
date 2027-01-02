@@ -9,8 +9,13 @@
 import { t, type MessageKey } from '@provex/messages';
 
 import { disclosureFacts, disclosureText } from './disclosure.js';
-import { evidenceGaps } from '../run-events/engine-events.js';
-import { PACK_RUN_EVENTS, planFilePath, type PackBuildInfo, type PackSource } from './manifest.js';
+import {
+  engineGaps,
+  PACK_RUN_EVENTS,
+  planFilePath,
+  type PackBuildInfo,
+  type PackSource,
+} from './manifest.js';
 
 const MAX_TEXT = 120;
 /** Codes, hashes and links (an `https://` reference is at most 512 characters). */
@@ -74,7 +79,7 @@ function engineGate(
   return [...source.engineEvidence].flatMap(([runId, { correlationId, events }]) => {
     const steps = events.filter((e) => e.event_type === 'gate_step_finished');
     const last = steps.at(-1)?.payload.attempt;
-    const gaps = evidenceGaps(events);
+    const gaps = engineGaps(source, runId);
     return [
       `## ${l('evidence.md.section.engine')}`,
       '',

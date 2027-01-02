@@ -31,8 +31,9 @@ export class EngineClient {
    * engine counts every event up to it as stored. Throws `EngineSilent`, or `RunEventsRefused` for
    * an answer that is not an Engine API answer.
    */
-  async poll(lastSeq: number, timeoutMs: number): Promise<PollResponse> {
-    const body = await this.#post('/v1/poll', { api_version: 1, last_seq: lastSeq }, timeoutMs);
+  async poll(lastSeq: number, timeoutMs: number, signal: AbortSignal): Promise<PollResponse> {
+    const limit = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
+    const body = await this.#post('/v1/poll', { api_version: 1, last_seq: lastSeq }, limit);
     try {
       return parsePollResponse(body);
     } catch (error) {
@@ -41,7 +42,7 @@ export class EngineClient {
     }
   }
 
-  async #post(path: string, body: unknown, timeoutMs: number): Promise<Uint8Array> {
+  async #post(path: string, body: unknown, signal: AbortSignal): Promise<Uint8Array> {
     try {
       const response = await fetch(new URL(path, this.#options.baseUrl), {
         method: 'POST',
@@ -50,7 +51,7 @@ export class EngineClient {
           'content-type': 'application/json',
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
         redirect: 'error',
       });
       if (response.status !== 200) {
