@@ -380,7 +380,7 @@ Control plane viết bằng TypeScript, Execution engine viết bằng Rust. Hai
 | Policy Engine | Trả lời `decide(action, intent, env) → mode + yêu cầu duyệt`; kiểm tra policy sàn | Thư viện TypeScript có type, chạy trong process |
 | Approval Service | Pool, grant, delegation, hàm `eligible()`, passkey, approval gắn digest | NestJS, WebAuthn |
 | Evidence & Audit | Audit hash chain, Evidence Pack, AI record, export | PostgreSQL, lưu trữ S3 WORM |
-| Cost Controller | Budget theo run/project/tenant, ledger tập trung | PostgreSQL, đọc từ LiteLLM và aegis-ledger |
+| Cost Controller | Budget theo run/project/tenant, ledger tập trung | PostgreSQL, chỉ đọc từ LiteLLM. Tổng của engine chỉ để đối chiếu (ADR-C09) |
 | Kill Switch | Dừng theo phạm vi: hệ thống, tenant, project, agent, artifact | Valkey (lan nhanh) + PostgreSQL (nguồn sự thật) |
 
 ### Agent Supply Chain plane
@@ -759,7 +759,7 @@ Trong 39 thành phần: 10 giữ nguyên, 18 điều chỉnh, 8 làm mới, 3 ng
 | Passkey, web session, OIDC | Giữ nguyên |  |
 | Break-glass (ADR-M111) | Điều chỉnh | Vai trò cấu hình qua pool; bất biến giữ nguyên |
 | Audit hash chain, Evidence Pack, AI record, retention, xóa dữ liệu khách hàng | Giữ nguyên |  |
-| Cost controller (LiteLLM) | Điều chỉnh | Nhận thêm ledger chi tiết từ aegis |
+| Cost controller (LiteLLM) | Điều chỉnh | So tổng chi phí của run với tổng engine gửi (ADR-C09) |
 | Kill switch | Điều chỉnh | Thêm phạm vi artifact |
 | Agent register (ADR-M31), tool register (ADR-M69) | Điều chỉnh | Thêm skill, interceptor, manifest, trust tier, scope, subscription |
 | Eval engine, plan, report, eval trong approval agent (L04–L10, ADR-M86) | Giữ nguyên | Fingerprint mở rộng thêm skill |
@@ -784,7 +784,7 @@ Trong 39 thành phần: 10 giữ nguyên, 18 điều chỉnh, 8 làm mới, 3 ng
 | `aegis-pr`: PR đa forge, review round | Điều chỉnh | Chỉ dùng ở `standalone`; ở governed, platform push và mở PR (ADR-C05 D5). Nguồn để port các forge khác ở M3 |
 | Eval harness, dataset, test injection | Điều chỉnh | Chạy qua Eval Service |
 | Tenant, AMS report, incident memory (`aegis-store`) | Điều chỉnh | Dữ liệu chuyển sang DB chung |
-| `aegis-ledger` | Điều chỉnh | Gửi ledger event về Cost Controller |
+| `aegis-ledger` | Điều chỉnh | Gửi tổng chi phí trong event kết thúc của run, chỉ để đối chiếu (ADR-C09) |
 | `aegis-server`: API, webhook, RBAC, OIDC | Ngừng | Ngừng ở chế độ governed; queue nội bộ giữ lại |
 | `aegis-web`, `aegis-client` | Ngừng | Gộp vào dashboard và CLI chung |
 | Kill switch và tenant riêng của aegis | Ngừng | Dùng của Control plane |
